@@ -1,6 +1,7 @@
 export * as TuiConfig from "."
 
 import { createBindingLookup } from "@opentui/keymap/extras"
+import { StatusLine } from "@apexo/schema/status-line"
 import { Schema } from "effect"
 import { createContext, type JSX, useContext } from "solid-js"
 import { TuiKeybind } from "./keybind"
@@ -58,6 +59,16 @@ export const Prompt = Schema.Struct({
   }),
 }).annotate({ description: "Prompt size settings" })
 
+export const StatusLineInput = Schema.Struct({
+  type: Schema.optional(StatusLine.Type),
+  items: Schema.optional(Schema.Array(StatusLine.Item)),
+  command: Schema.optional(Schema.String),
+  padding: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 8 }))),
+  refresh_interval: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 3600 }))),
+  refreshInterval: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 3600 }))),
+}).annotate({ description: "Customizable footer status line settings" })
+export type StatusLineInput = Schema.Schema.Type<typeof StatusLineInput>
+
 export const Info = Schema.Struct({
   $schema: Schema.optional(Schema.String),
   theme: Schema.optional(Schema.String),
@@ -72,10 +83,11 @@ export const Info = Schema.Struct({
   diff_style: Schema.optional(DiffStyle),
   cursor: Schema.optional(Cursor),
   mouse: Schema.optional(Schema.Boolean).annotate({ description: "Enable or disable mouse capture (default: true)" }),
+  status_line: Schema.optional(StatusLineInput),
 })
 export type Info = Schema.Schema.Type<typeof Info>
 
-export type Resolved = Omit<Info, "attention" | "keybinds" | "leader_timeout" | "mouse" | "cursor"> & {
+export type Resolved = Omit<Info, "attention" | "keybinds" | "leader_timeout" | "mouse" | "cursor" | "status_line"> & {
   attention: {
     enabled: boolean
     notifications: boolean
@@ -91,6 +103,7 @@ export type Resolved = Omit<Info, "attention" | "keybinds" | "leader_timeout" | 
     style: "block" | "underline" | "line" | "default"
     blinking: boolean
   }
+  status_line?: StatusLine.Config
 }
 
 export const ResolveOptions = Schema.Struct({
@@ -130,6 +143,17 @@ export function resolve(input: Info, options: ResolveOptions): Resolved {
       ? {
           style: input.cursor.style ?? "block",
           blinking: input.cursor.blinking ?? true,
+        }
+      : undefined,
+    status_line: input.status_line
+      ? {
+          ...(input.status_line.type !== undefined ? { type: input.status_line.type } : {}),
+          ...(input.status_line.items !== undefined ? { items: [...input.status_line.items] } : {}),
+          ...(input.status_line.command !== undefined ? { command: input.status_line.command } : {}),
+          ...(input.status_line.padding !== undefined ? { padding: input.status_line.padding } : {}),
+          ...((input.status_line.refreshInterval ?? input.status_line.refresh_interval) !== undefined
+            ? { refreshInterval: input.status_line.refreshInterval ?? input.status_line.refresh_interval }
+            : {}),
         }
       : undefined,
   }

@@ -308,6 +308,12 @@ async function runInteractiveRuntime(input: RunRuntimeInput, deps: RunRuntimeDep
     variant: state.activeVariant,
     tuiConfig,
     backgroundSubagents: input.backgroundSubagents,
+    renderStatusLine: async (context, signal) => {
+      const response = await ctx.sdk.v2.statusLine
+        .render({ statusLineRenderRequest: { context } }, { signal })
+        .catch(() => undefined)
+      return response?.data
+    },
     onPermissionReply: async (next) => {
       if (state.demo?.permission(next)) {
         return

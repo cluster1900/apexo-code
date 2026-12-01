@@ -2,6 +2,7 @@ export * as SessionInput from "./session-input"
 
 import { Schema } from "effect"
 import { Model } from "./model"
+import { Permission } from "./permission"
 import { Prompt } from "./prompt"
 import { DateTimeUtcFromMillis, NonNegativeInt, PositiveInt, optional } from "./schema"
 import { SessionDelivery } from "./session-delivery"
@@ -28,6 +29,10 @@ export const ExecutionPolicy = Schema.Struct({
   fallbackModel: Model.Ref.pipe(optional),
   outputSchema: Schema.Record(Schema.String, Schema.Json).pipe(optional),
   systemPrompt: Schema.String.pipe(optional),
+  tools: Schema.Array(Schema.String).pipe(optional),
+  disallowedTools: Schema.Array(Schema.String).pipe(optional),
+  disallowedAgents: Schema.Union([Schema.Literal("*"), Schema.Array(Schema.String)]).pipe(optional),
+  permissionRules: Permission.Ruleset.pipe(optional),
 }).annotate({ identifier: "SessionInput.ExecutionPolicy" })
 export type ExecutionPolicy = typeof ExecutionPolicy.Type
 

@@ -7,6 +7,7 @@ import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/unstable/
 import { Config } from "@/config/config"
 import { InstanceState } from "@/effect/instance-state"
 import { RuntimeFlags } from "@/effect/runtime-flags"
+import { CursorRules } from "@apexo/core/cursor-rules"
 import { Flag } from "@apexo/core/flag/flag"
 import { FSUtil } from "@apexo/core/fs-util"
 import { withTransientReadRetry } from "@/util/effect-http-client"
@@ -164,8 +165,15 @@ const layer: Layer.Layer<
 
       const files = yield* Effect.forEach(Array.from(paths), read, { concurrency: 8 })
       const remote = yield* Effect.forEach(urls, fetch, { concurrency: 4 })
+      const ctx = yield* InstanceState.context
+      const cursorGlobal = Flag.APEXO_DISABLE_PROJECT_CONFIG
+        ? []
+        : yield* CursorRules.discoverGlobalRules(fs, ctx.worktree || ctx.directory)
       return [
         ...Array.from(paths).flatMap((item, i) => (files[i] ? [`Instructions from: ${item}\n${files[i]}`] : [])),
+        ...cursorGlobal
+          .filter((rule) => !paths.has(rule.fullPath))
+          .map((rule) => `Instructions from: ${rule.fullPath}\n${rule.body}`),
         ...urls.flatMap((item, i) => (remote[i] ? [`Instructions from: ${item}\n${remote[i]}`] : [])),
       ]
     })
@@ -217,6 +225,31 @@ const layer: Layer.Layer<
         }
 
         current = path.dirname(current)
+      }
+
+      if (!Flag.APEXO_DISABLE_PROJECT_CONFIG) {
+        const ctx = yield* InstanceState.context
+        const claimSet = s.claims.get(messageID) ?? new Set<string>()
+        const alreadyLoaded = new Set<string>([...sys, ...already, ...claimSet])
+        const cursorMatched = yield* CursorRules.matchRulesForRead(fs, {
+          workspaceRoot: ctx.worktree || root,
+          readPath: target,
+          alreadyLoaded,
+        })
+        if (cursorMatched.length > 0) {
+          let set = s.claims.get(messageID)
+          if (!set) {
+            set = new Set()
+            s.claims.set(messageID, set)
+          }
+          for (const rule of cursorMatched) {
+            set.add(rule.fullPath)
+            results.push({
+              filepath: rule.fullPath,
+              content: `Instructions from: ${rule.fullPath}\n${rule.body}`,
+            })
+          }
+        }
       }
 
       return results

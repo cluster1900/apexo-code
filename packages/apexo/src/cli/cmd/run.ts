@@ -29,6 +29,7 @@ import {
   formatInactivityTimeoutMessage,
   hasRunGuardrailFlags,
   loadOutputSchema,
+  loadPromptFile,
   loadSystemPromptFile,
   parseRunGuardrails,
   parseStructuredText,
@@ -37,6 +38,7 @@ import {
   writeLastMessage,
   type LoadedOutputSchema,
 } from "../run-output-options"
+import { attachmentMetadata, streamingToolContent } from "../native-headless-output"
 import { INTERACTIVE_INPUT_ERROR, readPipedStdin, resolveInteractiveStdin } from "./run/runtime.stdin"
 import { GrokBuildTools } from "@/tool/grok-build"
 import { Permission } from "@/permission"
@@ -297,6 +299,35 @@ const CompatibilityRunCommand = effectCmd({
         type: "string",
         describe: "override the agent system prompt with the contents of a file (headless only)",
       })
+      .option("prompt-file", {
+        type: "string",
+        describe: "read the prompt text from a file",
+      })
+      .option("tools", {
+        type: "string",
+        array: true,
+        describe: "comma-separated allowlist of built-in tools (headless only)",
+      })
+      .option("disallowed-tools", {
+        type: "string",
+        array: true,
+        describe: "comma-separated denylist of built-in tools or Agent(...) entries (headless only)",
+      })
+      .option("allow", {
+        type: "string",
+        array: true,
+        describe: "permission allow rule, e.g. Bash(git *) or Edit(src/**) (repeatable)",
+      })
+      .option("deny", {
+        type: "string",
+        array: true,
+        describe: "permission deny rule, e.g. Bash(rm *) or Read(.env*) (repeatable)",
+      })
+      .option("image", {
+        type: "string",
+        array: true,
+        describe: "image file(s) to attach to message",
+      })
       .option("inactivity-timeout", {
         type: "number",
         describe: `seconds of inactivity before aborting a headless run (default: ${DEFAULT_HEADLESS_INACTIVITY_TIMEOUT_SECONDS}, 0 disables)`,
@@ -504,12 +535,17 @@ const CompatibilityRunCommand = effectCmd({
             outputSchema: args["output-schema"],
             outputLastMessage: args["output-last-message"],
             systemPromptFile: args["system-prompt-file"],
+            promptFile: args["prompt-file"],
             inactivityTimeout: args["inactivity-timeout"],
             model: args.model,
             maxTurns: args["max-turns"],
             maxTokens: args["max-tokens"],
             maxBudgetUsd: args["max-budget-usd"],
             fallbackModel: args["fallback-model"],
+            tools: args.tools,
+            disallowedTools: args["disallowed-tools"],
+            allow: args.allow,
+            deny: args.deny,
           })
           return parseRunGuardrails({
             interactive,
@@ -519,6 +555,10 @@ const CompatibilityRunCommand = effectCmd({
             maxTokens: args["max-tokens"],
             maxBudgetUsd: args["max-budget-usd"],
             fallbackModel: args["fallback-model"],
+            tools: args.tools,
+            disallowedTools: args["disallowed-tools"],
+            allow: args.allow,
+            deny: args.deny,
           })
         } catch (error) {
           return die(error instanceof Error ? error.message : String(error))
@@ -543,6 +583,11 @@ const CompatibilityRunCommand = effectCmd({
         : undefined
       const systemPrompt: string | undefined = args["system-prompt-file"]
         ? await loadSystemPromptFile(args["system-prompt-file"], root).catch((error) =>
+            die(error instanceof Error ? error.message : String(error)),
+          )
+        : undefined
+      const promptFileText: string | undefined = args["prompt-file"]
+        ? await loadPromptFile(args["prompt-file"], root).catch((error) =>
             die(error instanceof Error ? error.message : String(error)),
           )
         : undefined
@@ -596,22 +641,49 @@ const CompatibilityRunCommand = effectCmd({
             files.push(await readRunAttachment(resolvedPath))
             continue
           }
-          files.push({
-            type: "file",
-            url: pathToFileURL(resolvedPath).href,
-            filename: path.basename(resolvedPath),
-            mime: isDirectory ? "application/x-directory" : "text/plain",
-          })
+          if (isDirectory) {
+            files.push({
+              type: "file",
+              url: pathToFileURL(resolvedPath).href,
+              filename: path.basename(resolvedPath),
+              mime: "application/x-directory",
+            })
+            continue
+          }
+          const { readRunAttachment } = await import("../file-attachment")
+          files.push(await readRunAttachment(resolvedPath))
+        }
+      }
+      if (args.image) {
+        const list = Array.isArray(args.image) ? args.image : [args.image]
+        const { readRunImageAttachment } = await import("../file-attachment")
+        for (const imagePath of list) {
+          const resolvedPath = path.resolve(root, imagePath)
+          if (!(await Filesystem.exists(resolvedPath))) {
+            UI.error(`Image file not found: ${imagePath}`)
+            process.exit(1)
+          }
+          files.push(
+            await readRunImageAttachment(resolvedPath).catch((error) =>
+              die(error instanceof Error ? error.message : String(error)),
+            ),
+          )
         }
       }
 
       const piped = await readPipedStdin(
-        message.trim().length > 0 || Boolean(args.command) || Boolean(args.file?.length) || interactive,
+        message.trim().length > 0 ||
+          Boolean(promptFileText?.trim()) ||
+          Boolean(args.command) ||
+          Boolean(files.length) ||
+          interactive,
       )
-      message = resolveRunInput(message, piped) ?? ""
-      const initialInput = resolveRunInput(rawMessage, piped)
+      const combinedMessage = [promptFileText, message].filter(Boolean).join("\n")
+      const combinedRawMessage = [promptFileText, rawMessage].filter(Boolean).join("\n")
+      message = resolveRunInput(combinedMessage, piped) ?? ""
+      const initialInput = resolveRunInput(combinedRawMessage, piped)
 
-      if (message.trim().length === 0 && !args.command && !interactive) {
+      if (message.trim().length === 0 && files.length === 0 && !args.command && !interactive) {
         UI.error("You must provide a message or a command")
         process.exit(1)
       }
@@ -621,8 +693,20 @@ const CompatibilityRunCommand = effectCmd({
         process.exit(1)
       }
 
+      const cliPermissionRules: PermissionV1.Ruleset = [
+        ...(guardrails.permissionRules ?? []).map((rule) => ({
+          permission: rule.action,
+          action: rule.effect,
+          pattern: rule.resource,
+        })),
+        ...(guardrails.disallowedTools ?? []).map((toolName) => ({
+          permission: toolName,
+          action: "deny" as const,
+          pattern: "*",
+        })),
+      ]
       const rules: PermissionV1.Ruleset = interactive
-        ? []
+        ? cliPermissionRules
         : [
             {
               permission: "question",
@@ -639,6 +723,7 @@ const CompatibilityRunCommand = effectCmd({
               action: "deny",
               pattern: "*",
             },
+            ...cliPermissionRules,
           ]
 
       function title() {
@@ -917,6 +1002,7 @@ const CompatibilityRunCommand = effectCmd({
               replay,
               replayLimit: args["replay-limit"],
               sandbox: args.sandbox,
+              permissions: guardrails.permissionRules?.length ? guardrails.permissionRules : undefined,
             })
           }
           if (args.sandbox) {
@@ -1009,13 +1095,15 @@ const CompatibilityRunCommand = effectCmd({
             return
           }
           if (part.state.status === "completed") {
+            const filesSummary = attachmentMetadata(part.state.attachments)
             emit("tool_call_update", {
               toolCallId: part.callID,
               status: "completed",
-              content: toolContent(part.state.output),
+              content: streamingToolContent(part.state.output, part.state.attachments),
               rawOutput: {
                 output: part.state.output,
                 ...(part.state.metadata ? { metadata: part.state.metadata } : {}),
+                ...(filesSummary ? { attachments: filesSummary } : {}),
               },
             })
             return
@@ -1642,7 +1730,7 @@ export const RunCommand: typeof CompatibilityRunCommand = {
     const guardrailsRequested = hasRunGuardrailFlags(args)
     if (guardrailsRequested && args["session-protocol"] === "compatibility") {
       throw new Error(
-        "Execution guardrails (--max-turns, --max-tokens, --max-budget-usd, --fallback-model) require --session-protocol native or auto",
+        "Execution guardrails (--max-turns, --max-tokens, --max-budget-usd, --fallback-model, --tools, --disallowed-tools) require --session-protocol native or auto",
       )
     }
     if (
@@ -1683,6 +1771,14 @@ function defaultRunArgs(subcommand: string): RunHandlerArgs {
     outputLastMessage: undefined,
     "system-prompt-file": undefined,
     systemPromptFile: undefined,
+    "prompt-file": undefined,
+    promptFile: undefined,
+    tools: undefined,
+    "disallowed-tools": undefined,
+    disallowedTools: undefined,
+    allow: undefined,
+    deny: undefined,
+    image: undefined,
     "inactivity-timeout": undefined,
     inactivityTimeout: undefined,
     o: undefined,
@@ -1742,6 +1838,8 @@ type MiniCommandInput = {
   model?: string
   agent?: string
   prompt?: string
+  allow?: string[]
+  deny?: string[]
   replay?: boolean
   replayLimit?: number
   demo?: boolean
@@ -1757,6 +1855,8 @@ export async function runMini(input: MiniCommandInput) {
     fork: input.fork,
     model: input.model,
     agent: input.agent,
+    allow: input.allow,
+    deny: input.deny,
     attach: input.attach,
     "session-protocol": input.sessionProtocol ?? "auto",
     sessionProtocol: input.sessionProtocol ?? "auto",

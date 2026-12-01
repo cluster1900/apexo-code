@@ -272,6 +272,19 @@ export async function runNativeHeadless(input: {
           ? {}
           : { outputSchema: input.outputSchema.schema as Record<string, never> }),
         ...(input.systemPrompt === undefined ? {} : { systemPrompt: input.systemPrompt }),
+        ...(input.guardrails?.tools === undefined ? {} : { tools: [...input.guardrails.tools] }),
+        ...(input.guardrails?.disallowedTools === undefined
+          ? {}
+          : { disallowedTools: [...input.guardrails.disallowedTools] }),
+        ...(input.guardrails?.disallowedAgents === undefined
+          ? {}
+          : {
+              disallowedAgents:
+                input.guardrails.disallowedAgents === "*" ? ("*" as const) : [...input.guardrails.disallowedAgents],
+            }),
+        ...(input.guardrails?.permissionRules === undefined
+          ? {}
+          : { permissionRules: [...input.guardrails.permissionRules] }),
       },
     }
     const decode = Schema.decodeUnknownSync(SessionInput.Execution)

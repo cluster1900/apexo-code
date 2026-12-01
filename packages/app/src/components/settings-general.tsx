@@ -1,4 +1,5 @@
 import { SettingsRuntimeProfile } from "./settings-runtime-profile"
+import { SettingsStatusLine } from "./settings-status-line"
 import { Component, Show, createMemo, createResource, onMount, type JSX } from "solid-js"
 import { Button } from "@apexo/ui/button"
 import { Icon } from "@apexo/ui/icon"
@@ -728,6 +729,7 @@ export const SettingsGeneral: Component = () => {
         <GeneralSection />
 
         <SettingsRuntimeProfile />
+        <SettingsStatusLine />
 
         <NotificationsSection />
 

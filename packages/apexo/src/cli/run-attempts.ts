@@ -30,6 +30,7 @@ import {
   appendOutputSchemaPrompt,
   formatInactivityTimeoutMessage,
   loadOutputSchema,
+  loadPromptFile,
   loadSystemPromptFile,
   parseRunGuardrails,
   parseStructuredText,
@@ -68,6 +69,12 @@ export interface ParallelAttemptsArgs {
   readonly message?: ReadonlyArray<string>
   readonly "--"?: ReadonlyArray<string>
   readonly file?: ReadonlyArray<string>
+  readonly image?: ReadonlyArray<string>
+  readonly "prompt-file"?: string
+  readonly tools?: ReadonlyArray<string>
+  readonly "disallowed-tools"?: ReadonlyArray<string>
+  readonly allow?: ReadonlyArray<string>
+  readonly deny?: ReadonlyArray<string>
   readonly dir?: string
   readonly model?: string
   readonly variant?: string
@@ -313,6 +320,19 @@ async function runSingleWorktreeAttempt(options: {
               },
             }),
         ...(options.systemPrompt === undefined ? {} : { systemPrompt: options.systemPrompt }),
+        ...(options.guardrails?.tools === undefined ? {} : { tools: [...options.guardrails.tools] }),
+        ...(options.guardrails?.disallowedTools === undefined
+          ? {}
+          : { disallowedTools: [...options.guardrails.disallowedTools] }),
+        ...(options.guardrails?.disallowedAgents === undefined
+          ? {}
+          : {
+              disallowedAgents:
+                options.guardrails.disallowedAgents === "*" ? ("*" as const) : [...options.guardrails.disallowedAgents],
+            }),
+        ...(options.guardrails?.permissionRules === undefined
+          ? {}
+          : { permissionRules: [...options.guardrails.permissionRules] }),
       },
     }
 
@@ -509,12 +529,17 @@ export async function runParallelAttempts(args: ParallelAttemptsArgs) {
         outputSchema: args["output-schema"],
         outputLastMessage: rawLastMessage,
         systemPromptFile: args["system-prompt-file"],
+        promptFile: args["prompt-file"],
         inactivityTimeout: args["inactivity-timeout"],
         model: args.model,
         maxTurns: args["max-turns"],
         maxTokens: args["max-tokens"],
         maxBudgetUsd: args["max-budget-usd"],
         fallbackModel: args["fallback-model"],
+        tools: args.tools,
+        disallowedTools: args["disallowed-tools"],
+        allow: args.allow,
+        deny: args.deny,
       })
       return parseRunGuardrails({
         interactive: false,
@@ -523,6 +548,10 @@ export async function runParallelAttempts(args: ParallelAttemptsArgs) {
         maxTokens: args["max-tokens"],
         maxBudgetUsd: args["max-budget-usd"],
         fallbackModel: args["fallback-model"],
+        tools: args.tools,
+        disallowedTools: args["disallowed-tools"],
+        allow: args.allow,
+        deny: args.deny,
       })
     } catch (error) {
       return failCli(error instanceof Error ? error.message : String(error))
@@ -546,6 +575,11 @@ export async function runParallelAttempts(args: ParallelAttemptsArgs) {
         failCli(error instanceof Error ? error.message : String(error)),
       )
     : undefined
+  const promptFileText = args["prompt-file"]
+    ? await loadPromptFile(args["prompt-file"], callerRoot).catch((error) =>
+        failCli(error instanceof Error ? error.message : String(error)),
+      )
+    : undefined
   const inactivityTimeoutMs = resolveInactivityTimeoutMs(args["inactivity-timeout"])
   const outputLastMessage = rawLastMessage ? path.resolve(callerRoot, rawLastMessage) : undefined
   const startDirectory = await nativeLocalDirectory(args.dir).catch((error) =>
@@ -553,15 +587,28 @@ export async function runParallelAttempts(args: ParallelAttemptsArgs) {
   )
 
   const positional = [...(args.message ?? []), ...(args["--"] ?? [])].join(" ")
-  const piped = await readPipedStdin(positional.trim().length > 0 || Boolean(args.file?.length))
-  const text = [positional, piped].filter(Boolean).join("\n")
+  const hasExplicitPrompt =
+    positional.trim().length > 0 ||
+    Boolean(promptFileText?.trim()) ||
+    Boolean(args.file?.length) ||
+    Boolean(args.image?.length)
+  const piped = await readPipedStdin(hasExplicitPrompt)
+  const text = [promptFileText, positional, piped].filter(Boolean).join("\n")
   const filenames = args.file ?? []
-  const files: RunInput["files"] = filenames.length
-    ? await (async () => {
-        const { readRunAttachment } = await import("./file-attachment")
-        return Promise.all(filenames.map((filename) => readRunAttachment(path.resolve(startDirectory, filename))))
-      })()
-    : []
+  const images = args.image ?? []
+  const files: RunInput["files"] =
+    filenames.length || images.length
+      ? await (async () => {
+          const { readRunAttachment, readRunImageAttachment } = await import("./file-attachment")
+          const attachedFiles = await Promise.all(
+            filenames.map((filename) => readRunAttachment(path.resolve(startDirectory, filename))),
+          )
+          const attachedImages = await Promise.all(
+            images.map((filename) => readRunImageAttachment(path.resolve(callerRoot, filename))),
+          )
+          return [...attachedFiles, ...attachedImages]
+        })()
+      : []
   if (!text.trim() && files.length === 0) {
     failCli("A prompt message or file attachment is required for --attempts")
   }

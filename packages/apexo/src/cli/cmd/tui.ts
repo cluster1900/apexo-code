@@ -116,6 +116,16 @@ export const TuiThreadCommand = cmd({
         type: "string",
         describe: "command sandbox profile for new native sessions",
       })
+      .option("allow", {
+        type: "string",
+        array: true,
+        describe: "permission allow rule, e.g. Bash(git *) or Edit(src/**) (repeatable)",
+      })
+      .option("deny", {
+        type: "string",
+        array: true,
+        describe: "permission deny rule, e.g. Bash(rm *) or Read(.env*) (repeatable)",
+      })
       .option("auto", {
         type: "boolean",
         describe: "auto-approve permissions that are not explicitly denied (dangerous!)",
@@ -167,7 +177,11 @@ export const TuiThreadCommand = cmd({
       process.exitCode = 1
       return
     }
-    if (args["session-protocol"] === "native" || (args["session-protocol"] === "auto" && Boolean(args.sandbox))) {
+    if (
+      args["session-protocol"] === "native" ||
+      (args["session-protocol"] === "auto" &&
+        (Boolean(args.sandbox) || Boolean(args.allow?.length) || Boolean(args.deny?.length)))
+    ) {
       const { runNativeLocalMini, validateNativeLocal } = await import("../native-local")
       validateNativeLocal({ ...args, port: undefined })
       const network = ["--port", "--hostname", "--mdns", "--no-mdns", "--mdns-domain", "--cors"].find((option) =>
@@ -196,6 +210,8 @@ export const TuiThreadCommand = cmd({
         agent: args.agent,
         model: args.model,
         sandbox: args.sandbox,
+        allow: args.allow,
+        deny: args.deny,
       })
     }
     if (args["session-protocol"] !== "auto") {
@@ -232,6 +248,8 @@ export const TuiThreadCommand = cmd({
         model: args.model,
         agent: args.agent,
         prompt: args.prompt,
+        allow: args.allow,
+        deny: args.deny,
         replay: noReplay ? false : undefined,
         replayLimit: args.replayLimit,
         demo: args.demo,

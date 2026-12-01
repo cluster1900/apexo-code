@@ -220,6 +220,7 @@ import type {
   PermissionReviewResponses,
   PermissionRuleset,
   PermissionV2Reply,
+  PermissionV2Ruleset,
   PermissionV2Source,
   PluginsDetailErrors,
   PluginsDetailResponses,
@@ -336,6 +337,8 @@ import type {
   SideQuestionListResponses,
   SkillReloadErrors,
   SkillReloadResponses,
+  StatusLineConfig,
+  StatusLineRenderRequest,
   SubtaskPartInput,
   SyncHistoryListErrors,
   SyncHistoryListResponses,
@@ -670,6 +673,12 @@ import type {
   V2SkillListResponses,
   V2SkillReloadErrors,
   V2SkillReloadResponses,
+  V2StatusLineGetConfigErrors,
+  V2StatusLineGetConfigResponses,
+  V2StatusLineRenderErrors,
+  V2StatusLineRenderResponses,
+  V2StatusLineUpdateConfigErrors,
+  V2StatusLineUpdateConfigResponses,
   V2TaskCancelErrors,
   V2TaskCancelResponses,
   V2TaskListErrors,
@@ -7423,6 +7432,7 @@ export class Session3 extends HeyApiClient {
       model?: ModelRef
       location?: LocationRef
       commandSandbox?: SandboxProfile
+      permissions?: PermissionV2Ruleset
     },
     options?: Options<never, ThrowOnError>,
   ) {
@@ -7436,6 +7446,7 @@ export class Session3 extends HeyApiClient {
             { in: "body", key: "model" },
             { in: "body", key: "location" },
             { in: "body", key: "commandSandbox" },
+            { in: "body", key: "permissions" },
           ],
         },
       ],
@@ -11551,6 +11562,73 @@ export class ProjectCopy2 extends HeyApiClient {
   }
 }
 
+export class StatusLine extends HeyApiClient {
+  /**
+   * Get user status line configuration
+   *
+   * Return the user-scoped status line configuration from global tui.json.
+   */
+  public getConfig<ThrowOnError extends boolean = false>(options?: Options<never, ThrowOnError>) {
+    return (options?.client ?? this.client).get<
+      V2StatusLineGetConfigResponses,
+      V2StatusLineGetConfigErrors,
+      ThrowOnError
+    >({ url: "/api/status-line/config", ...options })
+  }
+
+  /**
+   * Update user status line configuration
+   *
+   * Persist user-scoped status line configuration to global tui.json.
+   */
+  public updateConfig<ThrowOnError extends boolean = false>(
+    parameters: {
+      statusLineConfig: StatusLineConfig
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams([parameters], [{ args: [{ key: "statusLineConfig", map: "body" }] }])
+    return (options?.client ?? this.client).patch<
+      V2StatusLineUpdateConfigResponses,
+      V2StatusLineUpdateConfigErrors,
+      ThrowOnError
+    >({
+      url: "/api/status-line/config",
+      ...options,
+      ...params,
+      headers: {
+        "Content-Type": "application/json",
+        ...options?.headers,
+        ...params.headers,
+      },
+    })
+  }
+
+  /**
+   * Render status line
+   *
+   * Render the active user-configured status line (builtin segments or user-level command script) for the provided session context.
+   */
+  public render<ThrowOnError extends boolean = false>(
+    parameters: {
+      statusLineRenderRequest: StatusLineRenderRequest
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams([parameters], [{ args: [{ key: "statusLineRenderRequest", map: "body" }] }])
+    return (options?.client ?? this.client).post<V2StatusLineRenderResponses, V2StatusLineRenderErrors, ThrowOnError>({
+      url: "/api/status-line/render",
+      ...options,
+      ...params,
+      headers: {
+        "Content-Type": "application/json",
+        ...options?.headers,
+        ...params.headers,
+      },
+    })
+  }
+}
+
 export class V2 extends HeyApiClient {
   private _health?: Health
   get health(): Health {
@@ -11720,6 +11798,11 @@ export class V2 extends HeyApiClient {
   private _projectCopy?: ProjectCopy2
   get projectCopy(): ProjectCopy2 {
     return (this._projectCopy ??= new ProjectCopy2({ client: this.client }))
+  }
+
+  private _statusLine?: StatusLine
+  get statusLine(): StatusLine {
+    return (this._statusLine ??= new StatusLine({ client: this.client }))
   }
 }
 

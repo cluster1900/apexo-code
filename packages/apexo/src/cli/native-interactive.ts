@@ -1,3 +1,4 @@
+import type { Permission } from "@apexo/schema/permission"
 import type { ApexoClient } from "@apexo/sdk/v2"
 import { nativeSessionTransport, restorationNotice } from "@apexo/tui/transport/native-session"
 import type { RunInput } from "./cmd/run/types"
@@ -19,6 +20,7 @@ export async function runNativeInteractive(input: {
   replay?: boolean
   replayLimit?: number
   sandbox?: string
+  permissions?: Permission.Ruleset
 }) {
   if (input.fork && !input.session && !input.continue) throw new Error("--fork requires --continue or --session")
   let preferredSandbox = input.sandbox?.trim() || "off"
@@ -58,6 +60,7 @@ export async function runNativeInteractive(input: {
               }
             : undefined,
           ...(preferredSandbox !== "off" ? { commandSandbox: preferredSandbox } : {}),
+          ...(input.permissions?.length ? { permissions: [...input.permissions] } : {}),
         })
     const { runInteractiveMode } = await import("./cmd/run/runtime")
     const located = nativeSessionTransport(input.sdk, next.location.directory, owner.signal)
@@ -108,6 +111,7 @@ export async function runNativeInteractive(input: {
             ? { providerID: selection.model.providerID, id: selection.model.modelID, variant: selection.variant }
             : undefined,
           ...(preferredSandbox !== "off" ? { commandSandbox: preferredSandbox } : {}),
+          ...(input.permissions?.length ? { permissions: [...input.permissions] } : {}),
         }),
     })
   } finally {

@@ -7,6 +7,8 @@ import type { AssistantMessage } from "@apexo/sdk/v2"
 import { Locale } from "../../util/locale"
 import { useTerminalDimensions } from "@opentui/solid"
 import { useCommandShortcut, useApexoKeymap } from "../../keymap"
+import { useDialog } from "../../ui/dialog"
+import { DialogSubagentMessage } from "./dialog-subagent-message"
 
 export function SubagentFooter() {
   const route = useRouteData("session")
@@ -55,12 +57,25 @@ export function SubagentFooter() {
   })
 
   const { theme } = useTheme()
+  const dialog = useDialog()
   const keymap = useApexoKeymap()
   const parentShortcut = useCommandShortcut("session.parent")
   const previousShortcut = useCommandShortcut("session.child.previous")
   const nextShortcut = useCommandShortcut("session.child.next")
-  const [hover, setHover] = createSignal<"parent" | "prev" | "next" | null>(null)
+  const [hover, setHover] = createSignal<"message" | "parent" | "prev" | "next" | null>(null)
   useTerminalDimensions()
+
+  const openMessage = () => {
+    const parentID = session()?.parentID
+    if (!parentID) return
+    dialog.replace(() => (
+      <DialogSubagentMessage
+        parentID={parentID}
+        sessionID={route.sessionID}
+        label={subagentInfo().label}
+      />
+    ))
+  }
 
   return (
     <box flexShrink={0}>
@@ -94,6 +109,16 @@ export function SubagentFooter() {
             </Show>
           </box>
           <box flexDirection="row" gap={2}>
+            <Show when={session()?.parentID}>
+              <box
+                onMouseOver={() => setHover("message")}
+                onMouseOut={() => setHover(null)}
+                onMouseUp={openMessage}
+                backgroundColor={hover() === "message" ? theme.backgroundElement : theme.backgroundPanel}
+              >
+                <text fg={theme.text}>Message</text>
+              </box>
+            </Show>
             <box
               onMouseOver={() => setHover("parent")}
               onMouseOut={() => setHover(null)}

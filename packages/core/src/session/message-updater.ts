@@ -388,6 +388,8 @@ export function update(adapter: Adapter, event: SessionEvent.Event) {
             reason: event.data.reason,
             summary: event.data.text,
             recent: event.data.recent,
+            ...(event.data.files?.length ? { files: event.data.files } : {}),
+            ...(event.data.imageFiles?.length ? { imageFiles: event.data.imageFiles } : {}),
             time: { created: event.data.timestamp },
           }),
         )

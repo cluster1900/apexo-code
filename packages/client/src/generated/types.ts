@@ -349,6 +349,11 @@ export type SessionsCreateInput = {
     readonly model?: { readonly id: string; readonly providerID: string; readonly variant?: string } | null
     readonly location?: { readonly directory: string; readonly workspaceID?: string } | null
     readonly commandSandbox?: string
+    readonly permissions?: ReadonlyArray<{
+      readonly action: string
+      readonly resource: string
+      readonly effect: "allow" | "deny" | "ask"
+    }> | null
   }["id"]
   readonly agent?: {
     readonly id?: string | null
@@ -356,6 +361,11 @@ export type SessionsCreateInput = {
     readonly model?: { readonly id: string; readonly providerID: string; readonly variant?: string } | null
     readonly location?: { readonly directory: string; readonly workspaceID?: string } | null
     readonly commandSandbox?: string
+    readonly permissions?: ReadonlyArray<{
+      readonly action: string
+      readonly resource: string
+      readonly effect: "allow" | "deny" | "ask"
+    }> | null
   }["agent"]
   readonly model?: {
     readonly id?: string | null
@@ -363,6 +373,11 @@ export type SessionsCreateInput = {
     readonly model?: { readonly id: string; readonly providerID: string; readonly variant?: string } | null
     readonly location?: { readonly directory: string; readonly workspaceID?: string } | null
     readonly commandSandbox?: string
+    readonly permissions?: ReadonlyArray<{
+      readonly action: string
+      readonly resource: string
+      readonly effect: "allow" | "deny" | "ask"
+    }> | null
   }["model"]
   readonly location?: {
     readonly id?: string | null
@@ -370,6 +385,11 @@ export type SessionsCreateInput = {
     readonly model?: { readonly id: string; readonly providerID: string; readonly variant?: string } | null
     readonly location?: { readonly directory: string; readonly workspaceID?: string } | null
     readonly commandSandbox?: string
+    readonly permissions?: ReadonlyArray<{
+      readonly action: string
+      readonly resource: string
+      readonly effect: "allow" | "deny" | "ask"
+    }> | null
   }["location"]
   readonly commandSandbox?: {
     readonly id?: string | null
@@ -377,7 +397,24 @@ export type SessionsCreateInput = {
     readonly model?: { readonly id: string; readonly providerID: string; readonly variant?: string } | null
     readonly location?: { readonly directory: string; readonly workspaceID?: string } | null
     readonly commandSandbox?: string
+    readonly permissions?: ReadonlyArray<{
+      readonly action: string
+      readonly resource: string
+      readonly effect: "allow" | "deny" | "ask"
+    }> | null
   }["commandSandbox"]
+  readonly permissions?: {
+    readonly id?: string | null
+    readonly agent?: string | null
+    readonly model?: { readonly id: string; readonly providerID: string; readonly variant?: string } | null
+    readonly location?: { readonly directory: string; readonly workspaceID?: string } | null
+    readonly commandSandbox?: string
+    readonly permissions?: ReadonlyArray<{
+      readonly action: string
+      readonly resource: string
+      readonly effect: "allow" | "deny" | "ask"
+    }> | null
+  }["permissions"]
 }
 
 export type SessionsCreateOutput = {
@@ -573,6 +610,14 @@ export type SessionsPromptInput = {
       readonly fallbackModel?: { readonly id: string; readonly providerID: string; readonly variant?: string }
       readonly outputSchema?: { readonly [x: string]: JsonValue }
       readonly systemPrompt?: string
+      readonly tools?: ReadonlyArray<string>
+      readonly disallowedTools?: ReadonlyArray<string>
+      readonly disallowedAgents?: "*" | ReadonlyArray<string>
+      readonly permissionRules?: ReadonlyArray<{
+        readonly action: string
+        readonly resource: string
+        readonly effect: "allow" | "deny" | "ask"
+      }>
     } | null
     readonly resume?: boolean | null
   }["id"]
@@ -601,6 +646,14 @@ export type SessionsPromptInput = {
       readonly fallbackModel?: { readonly id: string; readonly providerID: string; readonly variant?: string }
       readonly outputSchema?: { readonly [x: string]: JsonValue }
       readonly systemPrompt?: string
+      readonly tools?: ReadonlyArray<string>
+      readonly disallowedTools?: ReadonlyArray<string>
+      readonly disallowedAgents?: "*" | ReadonlyArray<string>
+      readonly permissionRules?: ReadonlyArray<{
+        readonly action: string
+        readonly resource: string
+        readonly effect: "allow" | "deny" | "ask"
+      }>
     } | null
     readonly resume?: boolean | null
   }["prompt"]
@@ -629,6 +682,14 @@ export type SessionsPromptInput = {
       readonly fallbackModel?: { readonly id: string; readonly providerID: string; readonly variant?: string }
       readonly outputSchema?: { readonly [x: string]: JsonValue }
       readonly systemPrompt?: string
+      readonly tools?: ReadonlyArray<string>
+      readonly disallowedTools?: ReadonlyArray<string>
+      readonly disallowedAgents?: "*" | ReadonlyArray<string>
+      readonly permissionRules?: ReadonlyArray<{
+        readonly action: string
+        readonly resource: string
+        readonly effect: "allow" | "deny" | "ask"
+      }>
     } | null
     readonly resume?: boolean | null
   }["delivery"]
@@ -657,6 +718,14 @@ export type SessionsPromptInput = {
       readonly fallbackModel?: { readonly id: string; readonly providerID: string; readonly variant?: string }
       readonly outputSchema?: { readonly [x: string]: JsonValue }
       readonly systemPrompt?: string
+      readonly tools?: ReadonlyArray<string>
+      readonly disallowedTools?: ReadonlyArray<string>
+      readonly disallowedAgents?: "*" | ReadonlyArray<string>
+      readonly permissionRules?: ReadonlyArray<{
+        readonly action: string
+        readonly resource: string
+        readonly effect: "allow" | "deny" | "ask"
+      }>
     } | null
     readonly resume?: boolean | null
   }["executionPolicy"]
@@ -685,6 +754,14 @@ export type SessionsPromptInput = {
       readonly fallbackModel?: { readonly id: string; readonly providerID: string; readonly variant?: string }
       readonly outputSchema?: { readonly [x: string]: JsonValue }
       readonly systemPrompt?: string
+      readonly tools?: ReadonlyArray<string>
+      readonly disallowedTools?: ReadonlyArray<string>
+      readonly disallowedAgents?: "*" | ReadonlyArray<string>
+      readonly permissionRules?: ReadonlyArray<{
+        readonly action: string
+        readonly resource: string
+        readonly effect: "allow" | "deny" | "ask"
+      }>
     } | null
     readonly resume?: boolean | null
   }["resume"]
@@ -720,6 +797,14 @@ export type SessionsPromptOutput = {
       readonly fallbackModel?: { readonly id: string; readonly providerID: string; readonly variant?: string }
       readonly outputSchema?: { readonly [x: string]: JsonValue }
       readonly systemPrompt?: string
+      readonly tools?: ReadonlyArray<string>
+      readonly disallowedTools?: ReadonlyArray<string>
+      readonly disallowedAgents?: "*" | ReadonlyArray<string>
+      readonly permissionRules?: ReadonlyArray<{
+        readonly action: string
+        readonly resource: string
+        readonly effect: "allow" | "deny" | "ask"
+      }>
     }
     readonly timeCreated: number
     readonly promotedSeq?: number
@@ -745,6 +830,14 @@ export type SessionsInputExecutionOutput = {
       readonly fallbackModel?: { readonly id: string; readonly providerID: string; readonly variant?: string }
       readonly outputSchema?: { readonly [x: string]: JsonValue }
       readonly systemPrompt?: string
+      readonly tools?: ReadonlyArray<string>
+      readonly disallowedTools?: ReadonlyArray<string>
+      readonly disallowedAgents?: "*" | ReadonlyArray<string>
+      readonly permissionRules?: ReadonlyArray<{
+        readonly action: string
+        readonly resource: string
+        readonly effect: "allow" | "deny" | "ask"
+      }>
     }
     readonly status: "admitted" | "active" | "completed" | "failed" | "interrupted" | "superseded"
     readonly admittedSeq: number
@@ -786,6 +879,14 @@ export type SessionsInputWaitOutput = {
         readonly fallbackModel?: { readonly id: string; readonly providerID: string; readonly variant?: string }
         readonly outputSchema?: { readonly [x: string]: JsonValue }
         readonly systemPrompt?: string
+        readonly tools?: ReadonlyArray<string>
+        readonly disallowedTools?: ReadonlyArray<string>
+        readonly disallowedAgents?: "*" | ReadonlyArray<string>
+        readonly permissionRules?: ReadonlyArray<{
+          readonly action: string
+          readonly resource: string
+          readonly effect: "allow" | "deny" | "ask"
+        }>
       }
       readonly status: "admitted" | "active" | "completed" | "failed" | "interrupted" | "superseded"
       readonly admittedSeq: number
@@ -827,6 +928,14 @@ export type SessionsInputInterruptOutput = {
       readonly fallbackModel?: { readonly id: string; readonly providerID: string; readonly variant?: string }
       readonly outputSchema?: { readonly [x: string]: JsonValue }
       readonly systemPrompt?: string
+      readonly tools?: ReadonlyArray<string>
+      readonly disallowedTools?: ReadonlyArray<string>
+      readonly disallowedAgents?: "*" | ReadonlyArray<string>
+      readonly permissionRules?: ReadonlyArray<{
+        readonly action: string
+        readonly resource: string
+        readonly effect: "allow" | "deny" | "ask"
+      }>
     }
     readonly status: "admitted" | "active" | "completed" | "failed" | "interrupted" | "superseded"
     readonly admittedSeq: number
@@ -1059,6 +1168,14 @@ export type SessionsContextOutput = {
         readonly reason: "auto" | "manual"
         readonly summary: string
         readonly recent: string
+        readonly files?: ReadonlyArray<{
+          readonly uri: string
+          readonly mime: string
+          readonly name?: string
+          readonly description?: string
+          readonly source?: { readonly start: number; readonly end: number; readonly text: string }
+        }>
+        readonly imageFiles?: ReadonlyArray<string>
         readonly id: string
         readonly metadata?: { readonly [x: string]: JsonValue }
         readonly time: { readonly created: number }
@@ -1263,6 +1380,14 @@ export type SessionsHistoryOutput = {
                 readonly reason: "auto" | "manual"
                 readonly summary: string
                 readonly recent: string
+                readonly files?: ReadonlyArray<{
+                  readonly uri: string
+                  readonly mime: string
+                  readonly name?: string
+                  readonly description?: string
+                  readonly source?: { readonly start: number; readonly end: number; readonly text: string }
+                }>
+                readonly imageFiles?: ReadonlyArray<string>
                 readonly id: string
                 readonly metadata?: { readonly [x: string]: JsonValue }
                 readonly time: { readonly created: number }
@@ -1361,6 +1486,14 @@ export type SessionsHistoryOutput = {
             readonly fallbackModel?: { readonly id: string; readonly providerID: string; readonly variant?: string }
             readonly outputSchema?: { readonly [x: string]: JsonValue }
             readonly systemPrompt?: string
+            readonly tools?: ReadonlyArray<string>
+            readonly disallowedTools?: ReadonlyArray<string>
+            readonly disallowedAgents?: "*" | ReadonlyArray<string>
+            readonly permissionRules?: ReadonlyArray<{
+              readonly action: string
+              readonly resource: string
+              readonly effect: "allow" | "deny" | "ask"
+            }>
           }
         }
       }
@@ -1399,6 +1532,14 @@ export type SessionsHistoryOutput = {
             readonly fallbackModel?: { readonly id: string; readonly providerID: string; readonly variant?: string }
             readonly outputSchema?: { readonly [x: string]: JsonValue }
             readonly systemPrompt?: string
+            readonly tools?: ReadonlyArray<string>
+            readonly disallowedTools?: ReadonlyArray<string>
+            readonly disallowedAgents?: "*" | ReadonlyArray<string>
+            readonly permissionRules?: ReadonlyArray<{
+              readonly action: string
+              readonly resource: string
+              readonly effect: "allow" | "deny" | "ask"
+            }>
           }
         }
       }
@@ -1748,6 +1889,14 @@ export type SessionsHistoryOutput = {
           readonly reason: "auto" | "manual"
           readonly text: string
           readonly recent: string
+          readonly files?: ReadonlyArray<{
+            readonly uri: string
+            readonly mime: string
+            readonly name?: string
+            readonly description?: string
+            readonly source?: { readonly start: number; readonly end: number; readonly text: string }
+          }>
+          readonly imageFiles?: ReadonlyArray<string>
         }
       }
     | {
@@ -1989,6 +2138,14 @@ export type SessionsEventsOutput =
               readonly reason: "auto" | "manual"
               readonly summary: string
               readonly recent: string
+              readonly files?: ReadonlyArray<{
+                readonly uri: string
+                readonly mime: string
+                readonly name?: string
+                readonly description?: string
+                readonly source?: { readonly start: number; readonly end: number; readonly text: string }
+              }>
+              readonly imageFiles?: ReadonlyArray<string>
               readonly id: string
               readonly metadata?: { readonly [x: string]: unknown }
               readonly time: { readonly created: number }
@@ -2083,6 +2240,14 @@ export type SessionsEventsOutput =
           readonly fallbackModel?: { readonly id: string; readonly providerID: string; readonly variant?: string }
           readonly outputSchema?: { readonly [x: string]: JsonValue }
           readonly systemPrompt?: string
+          readonly tools?: ReadonlyArray<string>
+          readonly disallowedTools?: ReadonlyArray<string>
+          readonly disallowedAgents?: "*" | ReadonlyArray<string>
+          readonly permissionRules?: ReadonlyArray<{
+            readonly action: string
+            readonly resource: string
+            readonly effect: "allow" | "deny" | "ask"
+          }>
         }
       }
     }
@@ -2121,6 +2286,14 @@ export type SessionsEventsOutput =
           readonly fallbackModel?: { readonly id: string; readonly providerID: string; readonly variant?: string }
           readonly outputSchema?: { readonly [x: string]: JsonValue }
           readonly systemPrompt?: string
+          readonly tools?: ReadonlyArray<string>
+          readonly disallowedTools?: ReadonlyArray<string>
+          readonly disallowedAgents?: "*" | ReadonlyArray<string>
+          readonly permissionRules?: ReadonlyArray<{
+            readonly action: string
+            readonly resource: string
+            readonly effect: "allow" | "deny" | "ask"
+          }>
         }
       }
     }
@@ -2470,6 +2643,14 @@ export type SessionsEventsOutput =
         readonly reason: "auto" | "manual"
         readonly text: string
         readonly recent: string
+        readonly files?: ReadonlyArray<{
+          readonly uri: string
+          readonly mime: string
+          readonly name?: string
+          readonly description?: string
+          readonly source?: { readonly start: number; readonly end: number; readonly text: string }
+        }>
+        readonly imageFiles?: ReadonlyArray<string>
       }
     }
   | {
@@ -2669,6 +2850,14 @@ export type SessionsMessageOutput = {
         readonly reason: "auto" | "manual"
         readonly summary: string
         readonly recent: string
+        readonly files?: ReadonlyArray<{
+          readonly uri: string
+          readonly mime: string
+          readonly name?: string
+          readonly description?: string
+          readonly source?: { readonly start: number; readonly end: number; readonly text: string }
+        }>
+        readonly imageFiles?: ReadonlyArray<string>
         readonly id: string
         readonly metadata?: { readonly [x: string]: JsonValue }
         readonly time: { readonly created: number }
@@ -6500,6 +6689,14 @@ export type ServerCodeReviewStartInput = {
       readonly fallbackModel?: { readonly id: string; readonly providerID: string; readonly variant?: string }
       readonly outputSchema?: { readonly [x: string]: JsonValue }
       readonly systemPrompt?: string
+      readonly tools?: ReadonlyArray<string>
+      readonly disallowedTools?: ReadonlyArray<string>
+      readonly disallowedAgents?: "*" | ReadonlyArray<string>
+      readonly permissionRules?: ReadonlyArray<{
+        readonly action: string
+        readonly resource: string
+        readonly effect: "allow" | "deny" | "ask"
+      }>
     }
   }["id"]
   readonly target: {
@@ -6523,6 +6720,14 @@ export type ServerCodeReviewStartInput = {
       readonly fallbackModel?: { readonly id: string; readonly providerID: string; readonly variant?: string }
       readonly outputSchema?: { readonly [x: string]: JsonValue }
       readonly systemPrompt?: string
+      readonly tools?: ReadonlyArray<string>
+      readonly disallowedTools?: ReadonlyArray<string>
+      readonly disallowedAgents?: "*" | ReadonlyArray<string>
+      readonly permissionRules?: ReadonlyArray<{
+        readonly action: string
+        readonly resource: string
+        readonly effect: "allow" | "deny" | "ask"
+      }>
     }
   }["target"]
   readonly focus?: {
@@ -6546,6 +6751,14 @@ export type ServerCodeReviewStartInput = {
       readonly fallbackModel?: { readonly id: string; readonly providerID: string; readonly variant?: string }
       readonly outputSchema?: { readonly [x: string]: JsonValue }
       readonly systemPrompt?: string
+      readonly tools?: ReadonlyArray<string>
+      readonly disallowedTools?: ReadonlyArray<string>
+      readonly disallowedAgents?: "*" | ReadonlyArray<string>
+      readonly permissionRules?: ReadonlyArray<{
+        readonly action: string
+        readonly resource: string
+        readonly effect: "allow" | "deny" | "ask"
+      }>
     }
   }["focus"]
   readonly title?: {
@@ -6569,6 +6782,14 @@ export type ServerCodeReviewStartInput = {
       readonly fallbackModel?: { readonly id: string; readonly providerID: string; readonly variant?: string }
       readonly outputSchema?: { readonly [x: string]: JsonValue }
       readonly systemPrompt?: string
+      readonly tools?: ReadonlyArray<string>
+      readonly disallowedTools?: ReadonlyArray<string>
+      readonly disallowedAgents?: "*" | ReadonlyArray<string>
+      readonly permissionRules?: ReadonlyArray<{
+        readonly action: string
+        readonly resource: string
+        readonly effect: "allow" | "deny" | "ask"
+      }>
     }
   }["title"]
   readonly model?: {
@@ -6592,6 +6813,14 @@ export type ServerCodeReviewStartInput = {
       readonly fallbackModel?: { readonly id: string; readonly providerID: string; readonly variant?: string }
       readonly outputSchema?: { readonly [x: string]: JsonValue }
       readonly systemPrompt?: string
+      readonly tools?: ReadonlyArray<string>
+      readonly disallowedTools?: ReadonlyArray<string>
+      readonly disallowedAgents?: "*" | ReadonlyArray<string>
+      readonly permissionRules?: ReadonlyArray<{
+        readonly action: string
+        readonly resource: string
+        readonly effect: "allow" | "deny" | "ask"
+      }>
     }
   }["model"]
   readonly variant?: {
@@ -6615,6 +6844,14 @@ export type ServerCodeReviewStartInput = {
       readonly fallbackModel?: { readonly id: string; readonly providerID: string; readonly variant?: string }
       readonly outputSchema?: { readonly [x: string]: JsonValue }
       readonly systemPrompt?: string
+      readonly tools?: ReadonlyArray<string>
+      readonly disallowedTools?: ReadonlyArray<string>
+      readonly disallowedAgents?: "*" | ReadonlyArray<string>
+      readonly permissionRules?: ReadonlyArray<{
+        readonly action: string
+        readonly resource: string
+        readonly effect: "allow" | "deny" | "ask"
+      }>
     }
   }["variant"]
   readonly agent?: {
@@ -6638,6 +6875,14 @@ export type ServerCodeReviewStartInput = {
       readonly fallbackModel?: { readonly id: string; readonly providerID: string; readonly variant?: string }
       readonly outputSchema?: { readonly [x: string]: JsonValue }
       readonly systemPrompt?: string
+      readonly tools?: ReadonlyArray<string>
+      readonly disallowedTools?: ReadonlyArray<string>
+      readonly disallowedAgents?: "*" | ReadonlyArray<string>
+      readonly permissionRules?: ReadonlyArray<{
+        readonly action: string
+        readonly resource: string
+        readonly effect: "allow" | "deny" | "ask"
+      }>
     }
   }["agent"]
   readonly limits?: {
@@ -6661,6 +6906,14 @@ export type ServerCodeReviewStartInput = {
       readonly fallbackModel?: { readonly id: string; readonly providerID: string; readonly variant?: string }
       readonly outputSchema?: { readonly [x: string]: JsonValue }
       readonly systemPrompt?: string
+      readonly tools?: ReadonlyArray<string>
+      readonly disallowedTools?: ReadonlyArray<string>
+      readonly disallowedAgents?: "*" | ReadonlyArray<string>
+      readonly permissionRules?: ReadonlyArray<{
+        readonly action: string
+        readonly resource: string
+        readonly effect: "allow" | "deny" | "ask"
+      }>
     }
   }["limits"]
 }
@@ -6691,6 +6944,14 @@ export type ServerCodeReviewStartOutput = {
       readonly fallbackModel?: { readonly id: string; readonly providerID: string; readonly variant?: string }
       readonly outputSchema?: { readonly [x: string]: JsonValue }
       readonly systemPrompt?: string
+      readonly tools?: ReadonlyArray<string>
+      readonly disallowedTools?: ReadonlyArray<string>
+      readonly disallowedAgents?: "*" | ReadonlyArray<string>
+      readonly permissionRules?: ReadonlyArray<{
+        readonly action: string
+        readonly resource: string
+        readonly effect: "allow" | "deny" | "ask"
+      }>
     }
   }
   readonly revision: number
@@ -6779,6 +7040,14 @@ export type ServerCodeReviewListOutput = {
         readonly fallbackModel?: { readonly id: string; readonly providerID: string; readonly variant?: string }
         readonly outputSchema?: { readonly [x: string]: JsonValue }
         readonly systemPrompt?: string
+        readonly tools?: ReadonlyArray<string>
+        readonly disallowedTools?: ReadonlyArray<string>
+        readonly disallowedAgents?: "*" | ReadonlyArray<string>
+        readonly permissionRules?: ReadonlyArray<{
+          readonly action: string
+          readonly resource: string
+          readonly effect: "allow" | "deny" | "ask"
+        }>
       }
     }
     readonly revision: number
@@ -6868,6 +7137,14 @@ export type ServerCodeReviewGetOutput = {
       readonly fallbackModel?: { readonly id: string; readonly providerID: string; readonly variant?: string }
       readonly outputSchema?: { readonly [x: string]: JsonValue }
       readonly systemPrompt?: string
+      readonly tools?: ReadonlyArray<string>
+      readonly disallowedTools?: ReadonlyArray<string>
+      readonly disallowedAgents?: "*" | ReadonlyArray<string>
+      readonly permissionRules?: ReadonlyArray<{
+        readonly action: string
+        readonly resource: string
+        readonly effect: "allow" | "deny" | "ask"
+      }>
     }
   }
   readonly revision: number
@@ -6966,6 +7243,14 @@ export type ServerCodeReviewCancelOutput = {
       readonly fallbackModel?: { readonly id: string; readonly providerID: string; readonly variant?: string }
       readonly outputSchema?: { readonly [x: string]: JsonValue }
       readonly systemPrompt?: string
+      readonly tools?: ReadonlyArray<string>
+      readonly disallowedTools?: ReadonlyArray<string>
+      readonly disallowedAgents?: "*" | ReadonlyArray<string>
+      readonly permissionRules?: ReadonlyArray<{
+        readonly action: string
+        readonly resource: string
+        readonly effect: "allow" | "deny" | "ask"
+      }>
     }
   }
   readonly revision: number
@@ -7272,6 +7557,14 @@ export type MessagesListOutput = {
         readonly reason: "auto" | "manual"
         readonly summary: string
         readonly recent: string
+        readonly files?: ReadonlyArray<{
+          readonly uri: string
+          readonly mime: string
+          readonly name?: string
+          readonly description?: string
+          readonly source?: { readonly start: number; readonly end: number; readonly text: string }
+        }>
+        readonly imageFiles?: ReadonlyArray<string>
         readonly id: string
         readonly metadata?: { readonly [x: string]: JsonValue }
         readonly time: { readonly created: number }
@@ -8230,3 +8523,177 @@ export type ProjectCopiesRefreshInput = {
 export type ProjectCopiesRefreshOutput = void
 
 export type ServerCodeReviewCapabilitiesCapabilitiesOutput = { readonly inputFields: ReadonlyArray<string> }
+
+export type ServerStatusLineGetConfigOutput = {
+  readonly config: {
+    readonly type?: "builtin" | "command"
+    readonly items?: ReadonlyArray<
+      "cwd" | "model" | "context" | "cost" | "turn_timer" | "session_name" | "branch" | "mcp" | "lsp" | "permissions"
+    >
+    readonly command?: string
+    readonly padding?: number
+    readonly refreshInterval?: number
+  }
+  readonly source: "user" | "default"
+  readonly warning?: string
+}
+
+export type ServerStatusLineUpdateConfigInput = {
+  readonly type?: {
+    readonly type?: "builtin" | "command"
+    readonly items?: ReadonlyArray<
+      "cwd" | "model" | "context" | "cost" | "turn_timer" | "session_name" | "branch" | "mcp" | "lsp" | "permissions"
+    >
+    readonly command?: string
+    readonly padding?: number
+    readonly refreshInterval?: number
+  }["type"]
+  readonly items?: {
+    readonly type?: "builtin" | "command"
+    readonly items?: ReadonlyArray<
+      "cwd" | "model" | "context" | "cost" | "turn_timer" | "session_name" | "branch" | "mcp" | "lsp" | "permissions"
+    >
+    readonly command?: string
+    readonly padding?: number
+    readonly refreshInterval?: number
+  }["items"]
+  readonly command?: {
+    readonly type?: "builtin" | "command"
+    readonly items?: ReadonlyArray<
+      "cwd" | "model" | "context" | "cost" | "turn_timer" | "session_name" | "branch" | "mcp" | "lsp" | "permissions"
+    >
+    readonly command?: string
+    readonly padding?: number
+    readonly refreshInterval?: number
+  }["command"]
+  readonly padding?: {
+    readonly type?: "builtin" | "command"
+    readonly items?: ReadonlyArray<
+      "cwd" | "model" | "context" | "cost" | "turn_timer" | "session_name" | "branch" | "mcp" | "lsp" | "permissions"
+    >
+    readonly command?: string
+    readonly padding?: number
+    readonly refreshInterval?: number
+  }["padding"]
+  readonly refreshInterval?: {
+    readonly type?: "builtin" | "command"
+    readonly items?: ReadonlyArray<
+      "cwd" | "model" | "context" | "cost" | "turn_timer" | "session_name" | "branch" | "mcp" | "lsp" | "permissions"
+    >
+    readonly command?: string
+    readonly padding?: number
+    readonly refreshInterval?: number
+  }["refreshInterval"]
+}
+
+export type ServerStatusLineUpdateConfigOutput = {
+  readonly config: {
+    readonly type?: "builtin" | "command"
+    readonly items?: ReadonlyArray<
+      "cwd" | "model" | "context" | "cost" | "turn_timer" | "session_name" | "branch" | "mcp" | "lsp" | "permissions"
+    >
+    readonly command?: string
+    readonly padding?: number
+    readonly refreshInterval?: number
+  }
+  readonly source: "user" | "default"
+  readonly warning?: string
+}
+
+export type ServerStatusLineRenderInput = {
+  readonly context: {
+    readonly context: {
+      readonly schema_version?: 1
+      readonly cwd: string
+      readonly session_id?: string
+      readonly session_name?: string
+      readonly prompt_id?: string
+      readonly model: { readonly id?: string; readonly display_name?: string }
+      readonly workspace: {
+        readonly current_dir: string
+        readonly repo_root?: string
+        readonly branch?: string
+        readonly git_worktree?: string
+      }
+      readonly version: string
+      readonly cost: {
+        readonly total_cost_usd?: number
+        readonly total_duration_ms?: number
+        readonly total_api_duration_ms?: number
+      }
+      readonly context_window: {
+        readonly context_window_size?: number
+        readonly context_tokens?: number
+        readonly session_input_tokens?: number
+        readonly session_output_tokens?: number
+        readonly used_percentage?: number
+        readonly remaining_percentage?: number
+        readonly auto_compact_threshold_percent?: number
+      }
+      readonly effort?: { readonly level?: string }
+      readonly turn?: { readonly started_at_ms?: number }
+      readonly trigger?: "state" | "refresh_interval"
+      readonly apexo?: {
+        readonly mcp_connected?: number
+        readonly mcp_error?: boolean
+        readonly lsp_count?: number
+        readonly pending_permissions?: number
+      }
+    }
+    readonly items?: ReadonlyArray<
+      "cwd" | "model" | "context" | "cost" | "turn_timer" | "session_name" | "branch" | "mcp" | "lsp" | "permissions"
+    >
+  }["context"]
+  readonly items?: {
+    readonly context: {
+      readonly schema_version?: 1
+      readonly cwd: string
+      readonly session_id?: string
+      readonly session_name?: string
+      readonly prompt_id?: string
+      readonly model: { readonly id?: string; readonly display_name?: string }
+      readonly workspace: {
+        readonly current_dir: string
+        readonly repo_root?: string
+        readonly branch?: string
+        readonly git_worktree?: string
+      }
+      readonly version: string
+      readonly cost: {
+        readonly total_cost_usd?: number
+        readonly total_duration_ms?: number
+        readonly total_api_duration_ms?: number
+      }
+      readonly context_window: {
+        readonly context_window_size?: number
+        readonly context_tokens?: number
+        readonly session_input_tokens?: number
+        readonly session_output_tokens?: number
+        readonly used_percentage?: number
+        readonly remaining_percentage?: number
+        readonly auto_compact_threshold_percent?: number
+      }
+      readonly effort?: { readonly level?: string }
+      readonly turn?: { readonly started_at_ms?: number }
+      readonly trigger?: "state" | "refresh_interval"
+      readonly apexo?: {
+        readonly mcp_connected?: number
+        readonly mcp_error?: boolean
+        readonly lsp_count?: number
+        readonly pending_permissions?: number
+      }
+    }
+    readonly items?: ReadonlyArray<
+      "cwd" | "model" | "context" | "cost" | "turn_timer" | "session_name" | "branch" | "mcp" | "lsp" | "permissions"
+    >
+  }["items"]
+}
+
+export type ServerStatusLineRenderOutput = {
+  readonly mode: "default" | "builtin" | "command"
+  readonly segments: ReadonlyArray<{ readonly text: string; readonly tone: "dim" | "warn" | "error" | "ok" }>
+  readonly text?: string
+  readonly padding: number
+  readonly refreshInterval?: number
+  readonly warning?: string
+}

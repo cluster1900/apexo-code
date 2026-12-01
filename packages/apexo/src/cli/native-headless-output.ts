@@ -3,6 +3,55 @@ import { SessionEvent } from "@apexo/schema/session-event"
 import { nativeSessionView } from "@apexo/tui/transport/native-session-view"
 import type { SessionInput } from "@apexo/schema/session-input"
 
+export type StreamingToolAttachment = {
+  readonly mime: string
+  readonly url: string
+  readonly filename?: string
+}
+
+function parseBase64DataUrl(url: string): { readonly mimeType: string; readonly data: string } | undefined {
+  const match = /^data:([^;,]+);base64,([A-Za-z0-9+/=]+)$/.exec(url.trim())
+  if (!match) return undefined
+  return { mimeType: match[1]!, data: match[2]! }
+}
+
+export function streamingToolContent(
+  output: string | undefined,
+  attachments?: ReadonlyArray<StreamingToolAttachment>,
+): Array<{ type: "content"; content: { type: "text"; text: string } | { type: "image"; data: string; mimeType: string } }> {
+  const imageBlocks: Array<{ type: "content"; content: { type: "image"; data: string; mimeType: string } }> = []
+  for (const attachment of attachments ?? []) {
+    if (!attachment.mime.toLowerCase().startsWith("image/")) continue
+    const parsed = parseBase64DataUrl(attachment.url)
+    if (!parsed) continue
+    imageBlocks.push({
+      type: "content",
+      content: {
+        type: "image",
+        data: parsed.data,
+        mimeType: attachment.mime || parsed.mimeType,
+      },
+    })
+  }
+  const blocks: Array<{
+    type: "content"
+    content: { type: "text"; text: string } | { type: "image"; data: string; mimeType: string }
+  }> = []
+  if (output !== undefined && (output.length > 0 || imageBlocks.length === 0)) {
+    blocks.push({ type: "content", content: { type: "text", text: output } })
+  }
+  blocks.push(...imageBlocks)
+  return blocks
+}
+
+export function attachmentMetadata(attachments?: ReadonlyArray<StreamingToolAttachment>) {
+  if (!attachments?.length) return undefined
+  return attachments.map((item) => ({
+    mime: item.mime,
+    ...(item.filename ? { filename: item.filename } : {}),
+  }))
+}
+
 /** Presentation over the canonical native projection; no execution or synthetic transcript events. */
 export function nativeHeadlessOutput(input: {
   sessionID: string
@@ -130,12 +179,20 @@ export function nativeHeadlessOutput(input: {
               if (state.status === "pending") return
               const output =
                 state.status === "completed" ? state.output : state.status === "error" ? state.error : undefined
+              const attachments = state.status === "completed" ? state.attachments : undefined
+              const filesSummary = attachmentMetadata(attachments)
               emit("tool_call_update", {
                 ...common,
                 status: state.status === "running" ? "in_progress" : state.status === "error" ? "failed" : "completed",
-                content: output === undefined ? [] : [{ type: "content", content: { type: "text", text: output } }],
+                content: streamingToolContent(output, attachments),
                 ...(state.status === "completed"
-                  ? { rawOutput: { output: state.output, metadata: state.metadata } }
+                  ? {
+                      rawOutput: {
+                        output: state.output,
+                        metadata: state.metadata,
+                        ...(filesSummary ? { attachments: filesSummary } : {}),
+                      },
+                    }
                   : state.status === "error"
                     ? { rawOutput: { error: state.error, metadata: state.metadata } }
                     : {}),

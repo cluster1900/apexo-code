@@ -15,8 +15,15 @@ export async function runNativeLocalFullscreen(input: {
   agent?: string
   model?: string
   sandbox?: string
+  allow?: string[]
+  deny?: string[]
 }) {
   if (input.fork && !input.session && !input.continue) throw new Error("--fork requires --continue or --session")
+  const { PermissionCliRules } = await import("@apexo/core/permission/cli-rules")
+  const permissions = PermissionCliRules.parsePermissionRules({
+    allow: input.allow,
+    deny: input.deny,
+  })
   if (!process.stdout.isTTY) throw new Error("Native fullscreen requires a TTY stdout")
   const directory = await nativeLocalDirectory(input.directory)
   process.chdir(directory)
@@ -52,8 +59,9 @@ export async function runNativeLocalFullscreen(input: {
     })
     const sandboxProfile = input.sandbox?.trim()
     const needsSandboxCheck = Boolean(sandboxProfile && sandboxProfile !== "off")
+    const needsInitialSession = permissions.length > 0 && !validatedSessionID && !input.continue && !input.fork
     const sdk =
-      input.fork || needsSandboxCheck
+      input.fork || needsSandboxCheck || needsInitialSession
         ? await (async () => {
             const { createApexoClient } = await import("@apexo/sdk/v2/client")
             return createApexoClient({ baseUrl: transport.url, directory, headers: transport.headers })
@@ -70,7 +78,25 @@ export async function runNativeLocalFullscreen(input: {
             if (!sourceID) throw new Error("No native Session is available to continue")
             return (await scoped.fork({ sessionID: sourceID })).id
           })()
-        : validatedSessionID
+        : needsInitialSession && sdk
+          ? await (async () => {
+              const { nativeSessionTransport } = await import("@apexo/tui/transport/native-session")
+              const scoped = nativeSessionTransport(sdk, directory, lifetime.signal)
+              const modelParts = input.model?.split("/")
+              const model =
+                modelParts && modelParts[0] && modelParts.slice(1).join("/")
+                  ? { providerID: modelParts[0], id: modelParts.slice(1).join("/") }
+                  : undefined
+              return (
+                await scoped.create({
+                  agent: input.agent,
+                  model,
+                  ...(needsSandboxCheck && sandboxProfile ? { commandSandbox: sandboxProfile } : {}),
+                  permissions: [...permissions],
+                })
+              ).id
+            })()
+          : validatedSessionID
     if (needsSandboxCheck && sandboxProfile && sdk) {
       const catalog = (await sdk.v2.sandbox.catalog(undefined, { throwOnError: true })).data
       const names = catalog.profiles.map((item) => item.name)

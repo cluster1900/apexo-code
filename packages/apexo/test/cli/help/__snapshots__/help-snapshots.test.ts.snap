@@ -109,6 +109,15 @@ Options:
   -o, --output-last-message      write the final assistant message to a file                [string]
       --system-prompt-file       override the agent system prompt with the contents of a file
                                  (headless only)                                            [string]
+      --prompt-file              read the prompt text from a file                           [string]
+      --tools                    comma-separated allowlist of built-in tools (headless only) [array]
+      --disallowed-tools         comma-separated denylist of built-in tools or Agent(...) entries
+                                 (headless only)                                             [array]
+      --allow                    permission allow rule, e.g. Bash(git *) or Edit(src/**)
+                                 (repeatable)                                                [array]
+      --deny                     permission deny rule, e.g. Bash(rm *) or Read(.env*) (repeatable)
+                                                                                             [array]
+      --image                    image file(s) to attach to message                          [array]
       --inactivity-timeout       seconds of inactivity before aborting a headless run (default: 300,
                                  0 disables)                                                [number]
       --ephemeral                run in a temporary session and delete it on exit without persisting

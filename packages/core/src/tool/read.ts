@@ -4,9 +4,13 @@ import { ToolFailure } from "@apexo/llm"
 import { Effect, Layer, Schema } from "effect"
 import nodePath from "node:path"
 import { CommandSandbox } from "../command-sandbox"
+import { CursorRules } from "../cursor-rules"
 import { makeLocationNode } from "../effect/app-node"
 import { FileSystem } from "../filesystem"
+import { Flag } from "../flag/flag"
+import { FSUtil } from "../fs-util"
 import { Image } from "../image"
+import { Location } from "../location"
 import { LocationMutation } from "../location-mutation"
 import { PermissionV2 } from "../permission"
 import { AbsolutePath } from "../schema"
@@ -42,6 +46,21 @@ const layer = Layer.effectDiscard(
     const image = yield* Image.Service
     const permission = yield* PermissionV2.Service
     const sandbox = yield* CommandSandbox.Service
+    const fs = yield* FSUtil.Service
+    const location = yield* Location.Service
+    const loadedRulesBySession = new Map<string, Set<string>>()
+    const ruleReminders = new WeakMap<object, string>()
+    const sessionLoadedSet = (sessionID: string) => {
+      const existing = loadedRulesBySession.get(sessionID)
+      if (existing) return existing
+      if (loadedRulesBySession.size >= 512) {
+        const oldest = loadedRulesBySession.keys().next().value
+        if (oldest !== undefined) loadedRulesBySession.delete(oldest)
+      }
+      const fresh = new Set<string>()
+      loadedRulesBySession.set(sessionID, fresh)
+      return fresh
+    }
 
     yield* tools
       .register({
@@ -51,12 +70,17 @@ const layer = Layer.effectDiscard(
           input: Input,
           output: Output,
           toModelOutput: ({ input, output }) => {
-            if (!("encoding" in output) || output.encoding !== "base64" || !SUPPORTED_IMAGE_MIMES.has(output.mime))
-              return []
-            return [
-              { type: "text", text: "Image read successfully" },
-              { type: "file", data: output.content, mime: output.mime, name: input.path ?? input.filePath ?? "" },
-            ]
+            if ("encoding" in output && output.encoding === "base64" && SUPPORTED_IMAGE_MIMES.has(output.mime)) {
+              return [
+                { type: "text", text: "Image read successfully" },
+                { type: "file", data: output.content, mime: output.mime, name: input.path ?? input.filePath ?? "" },
+              ]
+            }
+            const reminder = ruleReminders.get(output)
+            if (reminder && "type" in output && output.type === "text-page") {
+              return [{ type: "text", text: `${output.content}\n\n${reminder}` }]
+            }
+            return []
           },
           execute: (input, context) => {
             return Effect.gen(function* () {
@@ -107,6 +131,23 @@ const layer = Layer.effectDiscard(
               }
               if ("encoding" in content && content.encoding === "base64")
                 return yield* Effect.fail(new ReadToolFileSystem.BinaryFileError({ resource }))
+              if (!Flag.APEXO_DISABLE_PROJECT_CONFIG && "type" in content && content.type === "text-page") {
+                const alreadyLoaded = sessionLoadedSet(context.sessionID)
+                const matched = yield* CursorRules.matchRulesForRead(fs, {
+                  workspaceRoot: location.project.directory,
+                  readPath: absolute,
+                  alreadyLoaded,
+                })
+                if (matched.length > 0) {
+                  for (const rule of matched) alreadyLoaded.add(rule.fullPath)
+                  const annotated = new ReadToolFileSystem.TextPage({
+                    ...content,
+                    loaded: matched.map((rule) => rule.fullPath),
+                  })
+                  ruleReminders.set(annotated, CursorRules.formatRulesReminder(matched))
+                  return annotated
+                }
+              }
               return content
             }).pipe(
               Effect.mapError((error) => {
@@ -137,5 +178,7 @@ export const node = makeLocationNode({
     Image.node,
     PermissionV2.node,
     CommandSandbox.node,
+    FSUtil.node,
+    Location.node,
   ],
 })

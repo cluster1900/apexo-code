@@ -42,6 +42,9 @@ import { showToast } from "@/utils/toast"
 import { base64Encode, checksum } from "@apexo/core/util/encode"
 import { useLocation, useNavigate, useParams, useSearchParams } from "@solidjs/router"
 import { NewSessionView, SessionHeader } from "@/components/session"
+import { SessionStatusLine } from "@/components/session-status-line"
+import { TaskMessage } from "@/components/task-message"
+import { taskItem } from "@/utils/session-tasks"
 import { ErrorPage } from "@/pages/error"
 import { CommentsProvider, useComments } from "@/context/comments"
 import { useCommand } from "@/context/command"
@@ -537,6 +540,23 @@ export default function Page() {
 
   const info = createMemo(() => (params.id ? sync().session.get(params.id) : undefined))
   const isChildSession = createMemo(() => !!info()?.parentID)
+  const childTaskQuery = createQuery(() => {
+    const childID = params.id
+    const parentID = info()?.parentID
+    const status = childID ? sync().data.session_status[childID]?.type : undefined
+    return {
+      queryKey: ["session-child-task", sdk().url, parentID ?? "", childID ?? "", status ?? "idle"] as const,
+      enabled: Boolean(parentID && childID),
+      retry: false,
+      queryFn: async () => {
+        if (!parentID || !childID) return undefined
+        const response = await sdk()
+          .client.v2.task.output({ sessionID: parentID, taskID: childID })
+          .catch(() => undefined)
+        return response?.data ? taskItem(response.data) : undefined
+      },
+    }
+  })
   const canReview = createMemo(() => !!sync().project)
   const reviewTab = createMemo(() => isDesktop())
   const tabState = createSessionTabs({
@@ -2329,6 +2349,18 @@ export default function Page() {
           return (
             <SessionComposerRegion
               controller={controller}
+              childMessage={
+                <Show
+                  when={
+                    childTaskQuery.data &&
+                    (childTaskQuery.data.status === "running" || childTaskQuery.data.status === "completed")
+                      ? childTaskQuery.data
+                      : undefined
+                  }
+                >
+                  {(task) => <TaskMessage client={sdk().client} task={task()} />}
+                </Show>
+              }
               promptInput={
                 <Show
                   when={newSessionDesign()}
@@ -2548,6 +2580,7 @@ export default function Page() {
       <Show when={!newSessionDesign()}>
         <TerminalPanel />
       </Show>
+      <SessionStatusLine sessionID={() => params.id} />
     </SessionRouteFrame>
   )
 }

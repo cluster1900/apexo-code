@@ -74,6 +74,7 @@ type Endpoint4_1Input = {
   readonly model?: Endpoint4_1Request["payload"]["model"]
   readonly location?: Endpoint4_1Request["payload"]["location"]
   readonly commandSandbox?: Endpoint4_1Request["payload"]["commandSandbox"]
+  readonly permissions?: Endpoint4_1Request["payload"]["permissions"]
 }
 const Endpoint4_1 = (raw: RawClient["server.session"]) => (input?: Endpoint4_1Input) =>
   raw["session.create"]({
@@ -83,6 +84,7 @@ const Endpoint4_1 = (raw: RawClient["server.session"]) => (input?: Endpoint4_1In
       model: input?.["model"],
       location: input?.["location"],
       commandSandbox: input?.["commandSandbox"],
+      permissions: input?.["permissions"],
     },
   }).pipe(
     Effect.mapError(mapClientError),
@@ -1876,6 +1878,44 @@ const Endpoint36_0 = (raw: RawClient["server.codeReviewCapabilities"]) => () =>
 
 const adaptGroup36 = (raw: RawClient["server.codeReviewCapabilities"]) => ({ capabilities: Endpoint36_0(raw) })
 
+const Endpoint37_0 = (raw: RawClient["server.statusLine"]) => () =>
+  raw["statusLine.getConfig"]({}).pipe(Effect.mapError(mapClientError))
+
+type Endpoint37_1Request = Parameters<RawClient["server.statusLine"]["statusLine.updateConfig"]>[0]
+type Endpoint37_1Input = {
+  readonly type?: Endpoint37_1Request["payload"]["type"]
+  readonly items?: Endpoint37_1Request["payload"]["items"]
+  readonly command?: Endpoint37_1Request["payload"]["command"]
+  readonly padding?: Endpoint37_1Request["payload"]["padding"]
+  readonly refreshInterval?: Endpoint37_1Request["payload"]["refreshInterval"]
+}
+const Endpoint37_1 = (raw: RawClient["server.statusLine"]) => (input?: Endpoint37_1Input) =>
+  raw["statusLine.updateConfig"]({
+    payload: {
+      type: input?.["type"],
+      items: input?.["items"],
+      command: input?.["command"],
+      padding: input?.["padding"],
+      refreshInterval: input?.["refreshInterval"],
+    },
+  }).pipe(Effect.mapError(mapClientError))
+
+type Endpoint37_2Request = Parameters<RawClient["server.statusLine"]["statusLine.render"]>[0]
+type Endpoint37_2Input = {
+  readonly context: Endpoint37_2Request["payload"]["context"]
+  readonly items?: Endpoint37_2Request["payload"]["items"]
+}
+const Endpoint37_2 = (raw: RawClient["server.statusLine"]) => (input: Endpoint37_2Input) =>
+  raw["statusLine.render"]({ payload: { context: input["context"], items: input["items"] } }).pipe(
+    Effect.mapError(mapClientError),
+  )
+
+const adaptGroup37 = (raw: RawClient["server.statusLine"]) => ({
+  getConfig: Endpoint37_0(raw),
+  updateConfig: Endpoint37_1(raw),
+  render: Endpoint37_2(raw),
+})
+
 const adaptClient = (raw: RawClient) => ({
   health: adaptGroup0(raw["server.health"]),
   "server.project": adaptGroup1(raw["server.project"]),
@@ -1914,6 +1954,7 @@ const adaptClient = (raw: RawClient) => ({
   references: adaptGroup34(raw["server.reference"]),
   projectCopies: adaptGroup35(raw["server.projectCopy"]),
   "server.codeReviewCapabilities": adaptGroup36(raw["server.codeReviewCapabilities"]),
+  "server.statusLine": adaptGroup37(raw["server.statusLine"]),
 })
 
 export const make = (options?: { readonly baseUrl?: URL | string }) =>

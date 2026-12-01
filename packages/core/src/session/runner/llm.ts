@@ -765,7 +765,7 @@ const layer = Layer.effect(
               : managedTools
           const plannedTools = plan && roleTools ? SessionPlan.materialize(roleTools) : roleTools
           const toolMaterialization =
-            execution && plannedTools ? SessionExecutionPolicy.materialize(plannedTools) : plannedTools
+            execution && plannedTools ? SessionExecutionPolicy.materialize(plannedTools, execution.policy) : plannedTools
           const interactionPolicies = yield* SessionExecutionPolicy.Current
           const scheduledOrigin = yield* SessionTaskOrigin.Current
           const allowMcpInteraction =

@@ -243,9 +243,19 @@ const layer = Layer.effect(
         resource: rule.pattern,
         effect: rule.action,
       }))
+      const sessionAllows = sessionRules.filter((rule) => rule.effect !== "deny")
+      const sessionDenies = sessionRules.filter((rule) => rule.effect === "deny")
+      const policy = yield* SessionExecutionPolicy.forSession(sessionID)
+      const policyRules = (policy?.permissionRules ?? []).map((rule) => ({
+        action: PermissionV1.canonicalPermission(rule.action),
+        resource: rule.resource,
+        effect: rule.effect,
+      }))
+      const policyAllows = policyRules.filter((rule) => rule.effect !== "deny")
+      const policyDenies = policyRules.filter((rule) => rule.effect === "deny")
       return {
-        rules,
-        all: [...rules, ...sessionRules, ...(yield* savedRules())],
+        rules: [...rules, ...sessionDenies, ...policyDenies],
+        all: [...rules, ...sessionAllows, ...(yield* savedRules()), ...policyAllows, ...sessionDenies, ...policyDenies],
         consent: sessionRules,
         inherited: (yield* Inherited).get(sessionID) ?? [],
       }

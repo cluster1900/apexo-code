@@ -111,6 +111,10 @@ type RunFooterOptions = {
   hooksActions?: import("@apexo/tui/component/hooks-browser").HooksActions
   feedbackActions?: import("@apexo/tui/component/feedback-browser").FeedbackActions
   memoryActions?: import("@apexo/tui/component/memory-browser").MemoryBrowserActions
+  renderStatusLine?: (
+    context: import("@apexo/schema/status-line").StatusLine.Context,
+    signal: AbortSignal,
+  ) => Promise<import("@apexo/schema/status-line").StatusLine.Rendered | undefined>
   onEditorOpen: (input: { value: string }) => Promise<string | undefined>
   onExit?: () => void
   onSubagentSelect?: (sessionID: string | undefined) => void
@@ -366,6 +370,7 @@ export class RunFooter implements FooterApi {
               feedbackActions: options.feedbackActions,
               hooksActions: options.hooksActions,
               commandSandboxActions: options.commandSandboxActions,
+              renderStatusLine: options.renderStatusLine,
               onEditorOpen: options.onEditorOpen,
               onInputClear: footer.handleInputClear,
               onExitRequest: footer.handleExit,

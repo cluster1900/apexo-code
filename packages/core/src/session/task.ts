@@ -268,6 +268,16 @@ const make = Effect.gen(function* () {
         const agent = yield* agents.resolve(existing?.agent ?? resumed?.selection.agent ?? input.subagent_type)
         if (!agent || agent.hidden || (!inheritedAgent && agent.mode === "primary"))
           return yield* new SessionTaskStore.Failure({ code: "invalid", message: "Requested subagent is unavailable" })
+        const blockedAgents = executionPolicy?.disallowedAgents
+        if (
+          blockedAgents === "*" ||
+          (Array.isArray(blockedAgents) &&
+            blockedAgents.some((entry) => entry.toLowerCase() === agent.id.toLowerCase()))
+        )
+          return yield* new SessionTaskStore.Failure({
+            code: "denied",
+            message: `Subagent "${agent.id}" is disallowed by execution policy`,
+          })
         yield* permission.assert({
           sessionID: parent.id,
           agent: context.agent,

@@ -88,6 +88,10 @@ export type LifecycleInput = {
   hooksActions?: import("@apexo/tui/component/hooks-browser").HooksActions
   feedbackActions?: import("@apexo/tui/component/feedback-browser").FeedbackActions
   memoryActions?: import("@apexo/tui/component/memory-browser").MemoryBrowserActions
+  renderStatusLine?: (
+    context: import("@apexo/schema/status-line").StatusLine.Context,
+    signal: AbortSignal,
+  ) => Promise<import("@apexo/schema/status-line").StatusLine.Rendered | undefined>
   onSubagentSelect?: (sessionID: string | undefined) => void
 }
 
@@ -282,6 +286,7 @@ export async function createRuntimeLifecycle(input: LifecycleInput): Promise<Lif
       feedbackActions: input.feedbackActions,
       hooksActions: input.hooksActions,
       commandSandboxActions: input.commandSandboxActions,
+      renderStatusLine: input.renderStatusLine,
       onEditorOpen: async ({ value }) => {
         if (closed || renderer.isDestroyed) {
           return

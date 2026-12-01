@@ -20,6 +20,39 @@ const DEFAULT_BUFFER = 20_000
 const DEFAULT_KEEP_TOKENS = 8_000
 const TOOL_OUTPUT_MAX_CHARS = 2_000
 const SUMMARY_OUTPUT_TOKENS = 4_096
+const MAX_CARRIED_IMAGE_PATHS = 64
+
+function isImageAttachment(mime: string) {
+  return mime.toLowerCase().startsWith("image/")
+}
+
+function collectImageContext(entries: readonly Entry[]) {
+  const lastUser = entries.findLast((entry) => entry.message.type === "user")?.message
+  const files =
+    lastUser?.type === "user" ? (lastUser.files ?? []).filter((file) => isImageAttachment(file.mime)) : []
+  const lastTurnLabels = new Set(files.map((file) => file.name?.trim()).filter((label): label is string => Boolean(label)))
+  const ordered: string[] = []
+  const addLabel = (raw: string | undefined) => {
+    const label = raw?.trim()
+    if (!label || label.startsWith("data:")) return
+    const existing = ordered.indexOf(label)
+    if (existing !== -1) ordered.splice(existing, 1)
+    ordered.push(label)
+  }
+  for (const entry of entries) {
+    if (entry.message.type === "compaction") {
+      for (const item of entry.message.imageFiles ?? []) addLabel(item)
+      continue
+    }
+    if (entry.message.type === "user") {
+      for (const file of entry.message.files ?? []) {
+        if (isImageAttachment(file.mime)) addLabel(file.name ?? file.uri)
+      }
+    }
+  }
+  const imageFiles = ordered.filter((label) => !lastTurnLabels.has(label)).slice(-MAX_CARRIED_IMAGE_PATHS)
+  return { files, imageFiles }
+}
 const SUMMARY_TEMPLATE = `Output exactly the Markdown structure shown inside <template> and keep the section order unchanged. Do not include the <template> tags in your response.
 <template>
 ## Objective
@@ -292,6 +325,7 @@ export const make = (dependencies: Dependencies) => {
     const summary = chunks.join("")
     if (!summarized || failed || !finished || !summary.trim())
       return yield* unavailable("The provider did not finish a usable compaction summary")
+    const imageContext = collectImageContext(input.entries)
     yield* dependencies.events.publish(SessionEvent.Compaction.Ended, {
       sessionID: input.sessionID,
       messageID,
@@ -299,6 +333,8 @@ export const make = (dependencies: Dependencies) => {
       reason,
       text: summary,
       recent: selected?.recent ?? "",
+      ...(imageContext.files.length ? { files: imageContext.files } : {}),
+      ...(imageContext.imageFiles.length ? { imageFiles: imageContext.imageFiles } : {}),
     })
     yield* observe("PostCompact")
     return true
