@@ -3,16 +3,35 @@ import { Schema } from "effect"
 import { SessionMessage } from "@apexo/schema/session-message"
 import { SessionInput } from "@apexo/schema/session-input"
 import { nativeSessionTransport } from "@apexo/tui/transport/native-session"
+import { isRecord } from "@/util/record"
 import { nativeHeadlessOutput } from "./native-headless-output"
 import {
   appendOutputSchemaPrompt,
+  formatInactivityTimeoutMessage,
   parseStructuredText,
+  resolveInactivityTimeoutMs,
   validateRunOutputOptions,
   writeLastMessage,
   type LoadedOutputSchema,
   type ParsedRunGuardrails,
 } from "./run-output-options"
 import type { RunInput } from "./cmd/run/types"
+
+function isNativeSessionActivity(event: unknown, sessions: Set<string>): boolean {
+  if (!isRecord(event) || typeof event.type !== "string" || !isRecord(event.data)) return false
+  if (event.type === "server.connected" || event.type === "server.heartbeat") return false
+  const sessionID = typeof event.data.sessionID === "string" ? event.data.sessionID : undefined
+  if (!sessionID) return false
+  if (
+    event.type === "session.next.created" &&
+    typeof event.data.parentID === "string" &&
+    sessions.has(event.data.parentID)
+  ) {
+    sessions.add(sessionID)
+    return true
+  }
+  return sessions.has(sessionID)
+}
 
 export function validateNativeInputID(input: {
   inputID?: string
@@ -45,6 +64,8 @@ export async function runNativeHeadless(input: {
   format: "default" | "json" | "streaming-json"
   outputSchema?: LoadedOutputSchema
   outputLastMessage?: string
+  systemPrompt?: string
+  inactivityTimeoutMs?: number
   ephemeral?: boolean
   guardrails?: ParsedRunGuardrails
   dispose?: () => Promise<void>
@@ -57,8 +78,7 @@ export async function runNativeHeadless(input: {
     fork: input.fork,
     inputID: input.inputID,
   })
-  if (input.fork && !input.session && !input.continue)
-    throw new Error("--fork requires --continue or --session")
+  if (input.fork && !input.session && !input.continue) throw new Error("--fork requires --continue or --session")
   if (!input.text.trim() && !input.files.length)
     throw new Error("A new prompt or file is required for native headless execution")
   const requests = new AbortController()
@@ -162,6 +182,9 @@ export async function runNativeHeadless(input: {
     // so a reconnect never skips a terminal full-value event or consumes another input's output.
     // The SSE generator opens its HTTP request lazily; durable receipt/history reads
     // remain authoritative if the advisory connection never produces its first event.
+    const activity = { at: Date.now() }
+    const trackedSessions = new Set([session.id])
+    const inactivityTimeoutMs = input.inactivityTimeoutMs ?? resolveInactivityTimeoutMs()
     const handshake = setTimeout(() => streamOwner.abort(), 10000)
     handshake.unref()
     const subscription = await transport.subscribe(streamOwner.signal)
@@ -169,6 +192,7 @@ export async function runNativeHeadless(input: {
       try {
         for await (const event of subscription.stream) {
           clearTimeout(handshake)
+          if (isNativeSessionActivity(event, trackedSessions)) activity.at = Date.now()
           if (live.length < 4096) live.push(event)
         }
       } finally {
@@ -204,6 +228,7 @@ export async function runNativeHeadless(input: {
           }
           output.apply(event)
           playback.sequence = durable.seq
+          activity.at = Date.now()
           if (boundary !== undefined && durable.seq >= boundary) {
             playback.closed = true
             break
@@ -246,6 +271,7 @@ export async function runNativeHeadless(input: {
         ...(input.outputSchema === undefined
           ? {}
           : { outputSchema: input.outputSchema.schema as Record<string, never> }),
+        ...(input.systemPrompt === undefined ? {} : { systemPrompt: input.systemPrompt }),
       },
     }
     const decode = Schema.decodeUnknownSync(SessionInput.Execution)
@@ -279,6 +305,7 @@ export async function runNativeHeadless(input: {
     state.admissionAttempted = true
     const admitted = await transport.admit({ ...request, resume: false }, AbortSignal.timeout(10000))
     playback.sequence = admitted.admittedSeq - 1
+    activity.at = Date.now()
     if (!state.signal) await transport.admit(request, AbortSignal.timeout(10000))
     while (true) {
       if (state.signal) {
@@ -294,7 +321,24 @@ export async function runNativeHeadless(input: {
       ).data.data
       const execution = decode(waited.execution)
       await replay(execution.endedSeq)
-      if (waited.timedOut) continue
+      if (waited.timedOut) {
+        if (inactivityTimeoutMs > 0 && Date.now() - activity.at >= inactivityTimeoutMs) {
+          const message = formatInactivityTimeoutMessage(inactivityTimeoutMs)
+          if (input.format === "default") process.stderr.write(`${message}\n`)
+          if (input.format !== "default")
+            process.stdout.write(
+              JSON.stringify(
+                input.format === "json"
+                  ? { type: "error", timestamp: Date.now(), sessionID: session.id, message }
+                  : { type: "error", message },
+              ) + "\n",
+            )
+          await cancel()
+          process.exitCode = 1
+          return
+        }
+        continue
+      }
       output.finish(execution)
       if (execution.status !== "completed") {
         process.exitCode = 1

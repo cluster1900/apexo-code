@@ -32,6 +32,8 @@ export interface NativeLocalOptions {
   "replay-limit"?: number
   "output-schema"?: string
   "output-last-message"?: string
+  "system-prompt-file"?: string
+  "inactivity-timeout"?: number
   o?: string
   ephemeral?: boolean
   "max-turns"?: number
@@ -42,8 +44,8 @@ export interface NativeLocalOptions {
 }
 
 export function validateNativeLocal(input: NativeLocalOptions) {
+  if (input.fork && !input.session && !input.continue) throw new Error("--fork requires --continue or --session")
   const unsupported = [
-    ["--fork", input.fork],
     ["--command", input.command !== undefined],
     ["--demo", input.demo],
     ["--profile", input.profile !== undefined],
@@ -54,6 +56,8 @@ export function validateNativeLocal(input: NativeLocalOptions) {
     ["--format", input.format !== undefined && input.format !== "default"],
     ["--output-schema", input["output-schema"] !== undefined],
     ["--output-last-message", (input["output-last-message"] ?? input.o) !== undefined],
+    ["--system-prompt-file", input["system-prompt-file"] !== undefined],
+    ["--inactivity-timeout", input["inactivity-timeout"] !== undefined],
     ["--ephemeral", input.ephemeral],
     ["--max-turns", input["max-turns"] !== undefined],
     ["--max-tokens", input["max-tokens"] !== undefined],
@@ -74,7 +78,13 @@ export async function nativeLocalDirectory(directory?: string) {
 export async function runNativeLocalMini(input: NativeLocalOptions) {
   if (!input.mini && !input.interactive) {
     const { runNativeHeadless, validateNativeInputID } = await import("./native-headless")
-    const { loadOutputSchema, parseRunGuardrails, validateRunOutputOptions } = await import("./run-output-options")
+    const {
+      loadOutputSchema,
+      loadSystemPromptFile,
+      parseRunGuardrails,
+      resolveInactivityTimeoutMs,
+      validateRunOutputOptions,
+    } = await import("./run-output-options")
     const rawLastMessage = input["output-last-message"] ?? input.o
     validateNativeInputID({
       inputID: input["input-id"],
@@ -92,6 +102,8 @@ export async function runNativeLocalMini(input: NativeLocalOptions) {
       inputID: input["input-id"],
       outputSchema: input["output-schema"],
       outputLastMessage: rawLastMessage,
+      systemPromptFile: input["system-prompt-file"],
+      inactivityTimeout: input["inactivity-timeout"],
       model: input.model,
       maxTurns: input["max-turns"],
       maxTokens: input["max-tokens"],
@@ -107,8 +119,7 @@ export async function runNativeLocalMini(input: NativeLocalOptions) {
       maxBudgetUsd: input["max-budget-usd"],
       fallbackModel: input["fallback-model"],
     })
-    if (input.fork && !input.session && !input.continue)
-      throw new Error("--fork requires --continue or --session")
+    if (input.fork && !input.session && !input.continue) throw new Error("--fork requires --continue or --session")
     const unsupported = [
       ["--command", input.command !== undefined],
       ["--demo", input.demo],
@@ -123,16 +134,15 @@ export async function runNativeLocalMini(input: NativeLocalOptions) {
     const parts = input.model?.split("/")
     if (parts && (!parts[0] || !parts.slice(1).join("/"))) throw new Error("Model must use provider/model syntax")
     const callerRoot = path.resolve(process.env.PWD ?? process.cwd())
-    const outputSchema = input["output-schema"]
-      ? await loadOutputSchema(input["output-schema"], callerRoot)
+    const outputSchema = input["output-schema"] ? await loadOutputSchema(input["output-schema"], callerRoot) : undefined
+    const systemPrompt = input["system-prompt-file"]
+      ? await loadSystemPromptFile(input["system-prompt-file"], callerRoot)
       : undefined
+    const inactivityTimeoutMs = resolveInactivityTimeoutMs(input["inactivity-timeout"])
     const outputLastMessage = rawLastMessage ? path.resolve(callerRoot, rawLastMessage) : undefined
     const directory = await nativeLocalDirectory(input.dir)
     const positional = [...(input.message ?? []), ...(input["--"] ?? [])].join(" ")
-    const text = [
-      positional,
-      await readPipedStdin(positional.trim().length > 0 || Boolean(input.file?.length)),
-    ]
+    const text = [positional, await readPipedStdin(positional.trim().length > 0 || Boolean(input.file?.length))]
       .filter(Boolean)
       .join("\n")
     const filenames = input.file ?? []
@@ -167,6 +177,8 @@ export async function runNativeLocalMini(input: NativeLocalOptions) {
         auto: input.auto || input.yolo || input["dangerously-skip-permissions"],
         outputSchema,
         outputLastMessage,
+        systemPrompt,
+        inactivityTimeoutMs,
         ephemeral: input.ephemeral,
         guardrails,
         sandbox: input.sandbox,
@@ -204,6 +216,7 @@ export async function runNativeLocalMini(input: NativeLocalOptions) {
       signal: lifetime.signal,
       session: input.session,
       continue: input.continue,
+      fork: input.fork,
       agent: input.agent,
       model: parts ? { providerID: parts[0], modelID: parts.slice(1).join("/") } : undefined,
       variant: input.variant,

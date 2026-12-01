@@ -15,7 +15,7 @@ import { httpClient } from "./effect/app-node-platform"
 export const providerID = "antigravity"
 export const methodID = "agy"
 export const endpoint = "https://daily-cloudcode-pa.googleapis.com"
-export const userAgent = "antigravity/cli/1.4.2"
+export const userAgent = "antigravity/cli/1.5.16"
 
 export class Error extends Schema.TaggedErrorClass<Error>()("Antigravity.Error", {
   message: Schema.String,
@@ -83,19 +83,18 @@ type NativeModel = typeof Model.Type & { id: string; name: string }
 export function modelGroups(models: readonly NativeModel[]) {
   const groups = new Map<string, NativeModel[]>()
   models.forEach((model) => {
-    const id = model.id.replace(/-(low|medium|high|tiered)$/, "")
+    const id = model.id.replace(/-(low|medium|high|xhigh|tiered)$/, "")
     groups.set(id, [...(groups.get(id) ?? []), model])
   })
   return [...groups].flatMap(([id, members]) => {
     const primary = members.find((model) => model.id === id) ?? members[0]
     const tiered = members.find((model) => model.id === `${id}-tiered` && model.supportsThinking)
-    const variants = ["low", "medium", "high"].flatMap((effort) => {
+    const variants = ["low", "medium", "high", "xhigh"].flatMap((effort) => {
       const fixed = members.find((model) => model.id === `${id}-${effort}`)
-      return fixed || tiered
-        ? [{ id: effort, modelID: (fixed ?? tiered)!.id, thinkingLevel: fixed ? undefined : effort }]
-        : []
+      const target = fixed ?? (effort !== "xhigh" ? tiered : undefined)
+      return target ? [{ id: effort, modelID: target.id, thinkingLevel: fixed ? undefined : effort }] : []
     })
-    const name = primary.name === primary.id ? id : primary.name.replace(/\s*\((low|medium|high|tiered)\)$/i, "")
+    const name = primary.name === primary.id ? id : primary.name.replace(/\s*\((low|medium|high|xhigh|tiered)\)$/i, "")
     return [
       { ...primary, id, name, nativeID: primary.id, variants, status: "active" as const },
       ...members

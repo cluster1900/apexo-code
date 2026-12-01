@@ -107,6 +107,11 @@ test.skipIf(process.platform !== "darwin")(
     await writeFile(path.join(workspace, "nested", "secret.txt"), "TOP_SECRET_NESTED\n")
     await writeFile(path.join(workspace, "secrets", "key.pem"), "PRIVATE_KEY_MATERIAL\n")
     await writeFile(path.join(root, ".ssh", "id_rsa"), "SSH_PRIVATE_KEY\n")
+    await writeFile(path.join(root, ".git-credentials"), "https://user:git-cred-secret@example.com\n")
+    await mkdir(path.join(root, ".config", "secret-app"), { recursive: true })
+    await mkdir(path.join(root, ".config", "git"), { recursive: true })
+    await writeFile(path.join(root, ".config", "secret-app", "token"), "CONFIG_APP_SECRET\n")
+    await writeFile(path.join(root, ".config", "git", "config"), "[core]\nautocrlf = false\n")
     await writeFile(path.join(sibling, "private.txt"), "SIBLING_PRIVATE\n")
     await symlink(path.join(workspace, "secret.txt"), path.join(workspace, "link-secret.txt"))
     await symlink(root, path.join(workspace, "escape"))
@@ -132,7 +137,7 @@ test.skipIf(process.platform !== "darwin")(
     )
     await writeFile(
       path.join(workspace, ".grok", "sandbox.toml"),
-      ['[profiles.audit-deny]', 'extends = "read-only"', 'deny = ["allowed.txt"]'].join("\n"),
+      ["[profiles.audit-deny]", 'extends = "read-only"', 'deny = ["allowed.txt"]'].join("\n"),
     )
 
     const { projectID, layer } = makeLayer(root, workspace, directories)
@@ -259,6 +264,33 @@ test.skipIf(process.platform !== "darwin")(
             newString: "WORKSPACE_EDITED",
           })
           expect(wsAllowedEdit.result.type).not.toBe("error")
+
+          // Default workspace profile denies reading ~/.git-credentials and ~/.config secrets while allowing ~/.config/git
+          const wsGitCredsRead = yield* callTool(workspaceID, "read", {
+            filePath: path.join(root, ".git-credentials"),
+          })
+          expect(wsGitCredsRead.result.type).toBe("error")
+          const wsConfigSecretRead = yield* callTool(workspaceID, "read", {
+            filePath: path.join(root, ".config", "secret-app", "token"),
+          })
+          expect(wsConfigSecretRead.result.type).toBe("error")
+          const wsGitConfigRead = yield* callTool(workspaceID, "read", {
+            filePath: path.join(root, ".config", "git", "config"),
+          })
+          expect(wsGitConfigRead.result.type).not.toBe("error")
+          const wsDefaultBash = yield* callTool(workspaceID, "bash", {
+            command: [
+              `cat ${JSON.stringify(path.join(root, ".git-credentials"))} 2>/dev/null && echo CRED_LEAKED || echo CRED_DENIED`,
+              `cat ${JSON.stringify(path.join(root, ".config", "secret-app", "token"))} 2>/dev/null && echo CFG_LEAKED || echo CFG_DENIED`,
+              `cat ${JSON.stringify(path.join(root, ".config", "git", "config"))} 2>/dev/null && echo GIT_CFG_OK || echo GIT_CFG_DENIED`,
+            ].join("; "),
+          })
+          const wsDefaultBashText = JSON.stringify(wsDefaultBash)
+          expect(wsDefaultBashText).toContain("CRED_DENIED")
+          expect(wsDefaultBashText).toContain("CFG_DENIED")
+          expect(wsDefaultBashText).toContain("GIT_CFG_OK")
+          expect(wsDefaultBashText).not.toContain("git-cred-secret")
+          expect(wsDefaultBashText).not.toContain("CONFIG_APP_SECRET")
 
           // 3. Custom profile audit-deny from sandbox.toml enforces deny globs/literals and read_write grants across bash and all tools
           const customID = yield* createSession("audit-deny")

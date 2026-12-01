@@ -572,6 +572,7 @@ export type SessionsPromptInput = {
       readonly maxBudgetUsd?: number
       readonly fallbackModel?: { readonly id: string; readonly providerID: string; readonly variant?: string }
       readonly outputSchema?: { readonly [x: string]: JsonValue }
+      readonly systemPrompt?: string
     } | null
     readonly resume?: boolean | null
   }["id"]
@@ -599,6 +600,7 @@ export type SessionsPromptInput = {
       readonly maxBudgetUsd?: number
       readonly fallbackModel?: { readonly id: string; readonly providerID: string; readonly variant?: string }
       readonly outputSchema?: { readonly [x: string]: JsonValue }
+      readonly systemPrompt?: string
     } | null
     readonly resume?: boolean | null
   }["prompt"]
@@ -626,6 +628,7 @@ export type SessionsPromptInput = {
       readonly maxBudgetUsd?: number
       readonly fallbackModel?: { readonly id: string; readonly providerID: string; readonly variant?: string }
       readonly outputSchema?: { readonly [x: string]: JsonValue }
+      readonly systemPrompt?: string
     } | null
     readonly resume?: boolean | null
   }["delivery"]
@@ -653,6 +656,7 @@ export type SessionsPromptInput = {
       readonly maxBudgetUsd?: number
       readonly fallbackModel?: { readonly id: string; readonly providerID: string; readonly variant?: string }
       readonly outputSchema?: { readonly [x: string]: JsonValue }
+      readonly systemPrompt?: string
     } | null
     readonly resume?: boolean | null
   }["executionPolicy"]
@@ -680,6 +684,7 @@ export type SessionsPromptInput = {
       readonly maxBudgetUsd?: number
       readonly fallbackModel?: { readonly id: string; readonly providerID: string; readonly variant?: string }
       readonly outputSchema?: { readonly [x: string]: JsonValue }
+      readonly systemPrompt?: string
     } | null
     readonly resume?: boolean | null
   }["resume"]
@@ -714,6 +719,7 @@ export type SessionsPromptOutput = {
       readonly maxBudgetUsd?: number
       readonly fallbackModel?: { readonly id: string; readonly providerID: string; readonly variant?: string }
       readonly outputSchema?: { readonly [x: string]: JsonValue }
+      readonly systemPrompt?: string
     }
     readonly timeCreated: number
     readonly promotedSeq?: number
@@ -738,6 +744,7 @@ export type SessionsInputExecutionOutput = {
       readonly maxBudgetUsd?: number
       readonly fallbackModel?: { readonly id: string; readonly providerID: string; readonly variant?: string }
       readonly outputSchema?: { readonly [x: string]: JsonValue }
+      readonly systemPrompt?: string
     }
     readonly status: "admitted" | "active" | "completed" | "failed" | "interrupted" | "superseded"
     readonly admittedSeq: number
@@ -778,6 +785,7 @@ export type SessionsInputWaitOutput = {
         readonly maxBudgetUsd?: number
         readonly fallbackModel?: { readonly id: string; readonly providerID: string; readonly variant?: string }
         readonly outputSchema?: { readonly [x: string]: JsonValue }
+        readonly systemPrompt?: string
       }
       readonly status: "admitted" | "active" | "completed" | "failed" | "interrupted" | "superseded"
       readonly admittedSeq: number
@@ -818,6 +826,7 @@ export type SessionsInputInterruptOutput = {
       readonly maxBudgetUsd?: number
       readonly fallbackModel?: { readonly id: string; readonly providerID: string; readonly variant?: string }
       readonly outputSchema?: { readonly [x: string]: JsonValue }
+      readonly systemPrompt?: string
     }
     readonly status: "admitted" | "active" | "completed" | "failed" | "interrupted" | "superseded"
     readonly admittedSeq: number
@@ -1351,6 +1360,7 @@ export type SessionsHistoryOutput = {
             readonly maxBudgetUsd?: number
             readonly fallbackModel?: { readonly id: string; readonly providerID: string; readonly variant?: string }
             readonly outputSchema?: { readonly [x: string]: JsonValue }
+            readonly systemPrompt?: string
           }
         }
       }
@@ -1388,6 +1398,7 @@ export type SessionsHistoryOutput = {
             readonly maxBudgetUsd?: number
             readonly fallbackModel?: { readonly id: string; readonly providerID: string; readonly variant?: string }
             readonly outputSchema?: { readonly [x: string]: JsonValue }
+            readonly systemPrompt?: string
           }
         }
       }
@@ -2071,6 +2082,7 @@ export type SessionsEventsOutput =
           readonly maxBudgetUsd?: number
           readonly fallbackModel?: { readonly id: string; readonly providerID: string; readonly variant?: string }
           readonly outputSchema?: { readonly [x: string]: JsonValue }
+          readonly systemPrompt?: string
         }
       }
     }
@@ -2108,6 +2120,7 @@ export type SessionsEventsOutput =
           readonly maxBudgetUsd?: number
           readonly fallbackModel?: { readonly id: string; readonly providerID: string; readonly variant?: string }
           readonly outputSchema?: { readonly [x: string]: JsonValue }
+          readonly systemPrompt?: string
         }
       }
     }
@@ -6486,6 +6499,7 @@ export type ServerCodeReviewStartInput = {
       readonly maxBudgetUsd?: number
       readonly fallbackModel?: { readonly id: string; readonly providerID: string; readonly variant?: string }
       readonly outputSchema?: { readonly [x: string]: JsonValue }
+      readonly systemPrompt?: string
     }
   }["id"]
   readonly target: {
@@ -6508,6 +6522,7 @@ export type ServerCodeReviewStartInput = {
       readonly maxBudgetUsd?: number
       readonly fallbackModel?: { readonly id: string; readonly providerID: string; readonly variant?: string }
       readonly outputSchema?: { readonly [x: string]: JsonValue }
+      readonly systemPrompt?: string
     }
   }["target"]
   readonly focus?: {
@@ -6530,6 +6545,7 @@ export type ServerCodeReviewStartInput = {
       readonly maxBudgetUsd?: number
       readonly fallbackModel?: { readonly id: string; readonly providerID: string; readonly variant?: string }
       readonly outputSchema?: { readonly [x: string]: JsonValue }
+      readonly systemPrompt?: string
     }
   }["focus"]
   readonly title?: {
@@ -6552,6 +6568,7 @@ export type ServerCodeReviewStartInput = {
       readonly maxBudgetUsd?: number
       readonly fallbackModel?: { readonly id: string; readonly providerID: string; readonly variant?: string }
       readonly outputSchema?: { readonly [x: string]: JsonValue }
+      readonly systemPrompt?: string
     }
   }["title"]
   readonly model?: {
@@ -6574,6 +6591,7 @@ export type ServerCodeReviewStartInput = {
       readonly maxBudgetUsd?: number
       readonly fallbackModel?: { readonly id: string; readonly providerID: string; readonly variant?: string }
       readonly outputSchema?: { readonly [x: string]: JsonValue }
+      readonly systemPrompt?: string
     }
   }["model"]
   readonly variant?: {
@@ -6596,6 +6614,7 @@ export type ServerCodeReviewStartInput = {
       readonly maxBudgetUsd?: number
       readonly fallbackModel?: { readonly id: string; readonly providerID: string; readonly variant?: string }
       readonly outputSchema?: { readonly [x: string]: JsonValue }
+      readonly systemPrompt?: string
     }
   }["variant"]
   readonly agent?: {
@@ -6618,6 +6637,7 @@ export type ServerCodeReviewStartInput = {
       readonly maxBudgetUsd?: number
       readonly fallbackModel?: { readonly id: string; readonly providerID: string; readonly variant?: string }
       readonly outputSchema?: { readonly [x: string]: JsonValue }
+      readonly systemPrompt?: string
     }
   }["agent"]
   readonly limits?: {
@@ -6640,6 +6660,7 @@ export type ServerCodeReviewStartInput = {
       readonly maxBudgetUsd?: number
       readonly fallbackModel?: { readonly id: string; readonly providerID: string; readonly variant?: string }
       readonly outputSchema?: { readonly [x: string]: JsonValue }
+      readonly systemPrompt?: string
     }
   }["limits"]
 }
@@ -6669,6 +6690,7 @@ export type ServerCodeReviewStartOutput = {
       readonly maxBudgetUsd?: number
       readonly fallbackModel?: { readonly id: string; readonly providerID: string; readonly variant?: string }
       readonly outputSchema?: { readonly [x: string]: JsonValue }
+      readonly systemPrompt?: string
     }
   }
   readonly revision: number
@@ -6756,6 +6778,7 @@ export type ServerCodeReviewListOutput = {
         readonly maxBudgetUsd?: number
         readonly fallbackModel?: { readonly id: string; readonly providerID: string; readonly variant?: string }
         readonly outputSchema?: { readonly [x: string]: JsonValue }
+        readonly systemPrompt?: string
       }
     }
     readonly revision: number
@@ -6844,6 +6867,7 @@ export type ServerCodeReviewGetOutput = {
       readonly maxBudgetUsd?: number
       readonly fallbackModel?: { readonly id: string; readonly providerID: string; readonly variant?: string }
       readonly outputSchema?: { readonly [x: string]: JsonValue }
+      readonly systemPrompt?: string
     }
   }
   readonly revision: number
@@ -6941,6 +6965,7 @@ export type ServerCodeReviewCancelOutput = {
       readonly maxBudgetUsd?: number
       readonly fallbackModel?: { readonly id: string; readonly providerID: string; readonly variant?: string }
       readonly outputSchema?: { readonly [x: string]: JsonValue }
+      readonly systemPrompt?: string
     }
   }
   readonly revision: number

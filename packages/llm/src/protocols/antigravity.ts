@@ -56,6 +56,6 @@ export const route = Route.make({
     baseURL: "https://daily-cloudcode-pa.googleapis.com",
   }),
   auth: Auth.none,
-  defaults: { headers: { "user-agent": "antigravity/cli/1.4.2" } },
+  defaults: { headers: { "user-agent": "antigravity/cli/1.5.16" } },
   framing: Framing.sse,
 })

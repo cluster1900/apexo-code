@@ -11,10 +11,12 @@ export async function runNativeLocalFullscreen(input: {
   prompt?: string
   session?: string
   continue?: boolean
+  fork?: boolean
   agent?: string
   model?: string
   sandbox?: string
 }) {
+  if (input.fork && !input.session && !input.continue) throw new Error("--fork requires --continue or --session")
   if (!process.stdout.isTTY) throw new Error("Native fullscreen requires a TTY stdout")
   const directory = await nativeLocalDirectory(input.directory)
   process.chdir(directory)
@@ -41,22 +43,41 @@ export async function runNativeLocalFullscreen(input: {
     const transport = await withTimeout(client.call("start", undefined), 20_000)
     if (!transport.ok) throw new Error(transport.message)
     const { validateSession } = await import("./tui/validate-session")
-    const sessionID = await validateSession({
+    const validatedSessionID = await validateSession({
       url: transport.url,
       headers: transport.headers,
       sessionID: input.session,
       directory,
       sessionProtocol: "native",
     })
-    if (input.sandbox && input.sandbox.trim() && input.sandbox.trim() !== "off") {
-      const { createApexoClient } = await import("@apexo/sdk/v2/client")
-      const sdk = createApexoClient({ baseUrl: transport.url, directory, headers: transport.headers })
+    const sandboxProfile = input.sandbox?.trim()
+    const needsSandboxCheck = Boolean(sandboxProfile && sandboxProfile !== "off")
+    const sdk =
+      input.fork || needsSandboxCheck
+        ? await (async () => {
+            const { createApexoClient } = await import("@apexo/sdk/v2/client")
+            return createApexoClient({ baseUrl: transport.url, directory, headers: transport.headers })
+          })()
+        : undefined
+    const sessionID =
+      input.fork && sdk
+        ? await (async () => {
+            const { nativeSessionTransport } = await import("@apexo/tui/transport/native-session")
+            const scoped = nativeSessionTransport(sdk, directory, lifetime.signal)
+            const sourceID =
+              validatedSessionID ??
+              (input.continue ? (await scoped.list()).data.find((item) => !item.parentID)?.id : undefined)
+            if (!sourceID) throw new Error("No native Session is available to continue")
+            return (await scoped.fork({ sessionID: sourceID })).id
+          })()
+        : validatedSessionID
+    if (needsSandboxCheck && sandboxProfile && sdk) {
       const catalog = (await sdk.v2.sandbox.catalog(undefined, { throwOnError: true })).data
       const names = catalog.profiles.map((item) => item.name)
       const available = names.includes("off") ? names : ["off", ...names]
-      if (!available.includes(input.sandbox.trim())) {
+      if (!available.includes(sandboxProfile)) {
         throw new Error(
-          `Unknown command sandbox profile "${input.sandbox.trim()}". Available profiles: ${available.join(", ")}`,
+          `Unknown command sandbox profile "${sandboxProfile}". Available profiles: ${available.join(", ")}`,
         )
       }
     }
@@ -74,7 +95,7 @@ export async function runNativeLocalFullscreen(input: {
         args: {
           sessionProtocol: "native",
           sessionID,
-          continue: input.continue,
+          continue: input.fork ? false : input.continue,
           agent: input.agent,
           model: input.model,
           prompt: input.prompt,

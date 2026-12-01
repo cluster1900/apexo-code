@@ -1,9 +1,20 @@
-import { mkdir } from "node:fs/promises"
+import { mkdir, stat } from "node:fs/promises"
 import path from "node:path"
 import { Tool } from "@apexo/core/tool/tool"
 import { Model } from "@apexo/schema/model"
 import { Provider } from "@apexo/schema/provider"
 import { JsonSchema, Option, Schema } from "effect"
+
+export const DEFAULT_HEADLESS_INACTIVITY_TIMEOUT_SECONDS = 300
+const MAX_SYSTEM_PROMPT_FILE_BYTES = 1024 * 1024
+
+export function resolveInactivityTimeoutMs(seconds?: number): number {
+  return (seconds ?? DEFAULT_HEADLESS_INACTIVITY_TIMEOUT_SECONDS) * 1000
+}
+
+export function formatInactivityTimeoutMessage(timeoutMs: number): string {
+  return `Headless run timed out after ${Math.max(1, Math.round(timeoutMs / 1000))}s of inactivity`
+}
 
 const decodeJson = Schema.decodeUnknownOption(Schema.UnknownFromJsonString)
 const decodeRecord = Schema.decodeUnknownOption(Schema.Record(Schema.String, Schema.Unknown))
@@ -109,6 +120,8 @@ export function validateRunOutputOptions(input: {
   readonly inputID?: string
   readonly outputSchema?: string
   readonly outputLastMessage?: string
+  readonly systemPromptFile?: string
+  readonly inactivityTimeout?: number
   readonly model?: string
   readonly maxTurns?: number
   readonly maxTokens?: number
@@ -119,13 +132,35 @@ export function validateRunOutputOptions(input: {
     if (input.outputSchema !== undefined) throw new Error("--output-schema cannot be used in interactive mode")
     if (input.outputLastMessage !== undefined)
       throw new Error("--output-last-message cannot be used in interactive mode")
+    if (input.systemPromptFile !== undefined) throw new Error("--system-prompt-file cannot be used in interactive mode")
+    if (input.inactivityTimeout !== undefined)
+      throw new Error("--inactivity-timeout cannot be used in interactive mode")
     if (input.ephemeral) throw new Error("--ephemeral cannot be used in interactive mode")
   }
   if (input.outputSchema !== undefined && input.command !== undefined)
     throw new Error("--output-schema cannot be used with --command")
+  if (input.systemPromptFile !== undefined && input.command !== undefined)
+    throw new Error("--system-prompt-file cannot be used with --command")
+  if (
+    input.inactivityTimeout !== undefined &&
+    (!Number.isSafeInteger(input.inactivityTimeout) || input.inactivityTimeout < 0)
+  )
+    throw new Error("--inactivity-timeout must be a non-negative integer number of seconds")
   if (input.ephemeral && (input.session !== undefined || input.continue || input.fork || input.inputID !== undefined))
     throw new Error("--ephemeral cannot be used with --session, --continue, --fork, or --input-id")
   parseRunGuardrails(input)
+}
+
+export async function loadSystemPromptFile(filePath: string, baseDir: string): Promise<string> {
+  if (!filePath.trim()) throw new Error("--system-prompt-file requires a non-empty file path")
+  const resolved = path.resolve(baseDir, filePath)
+  const info = await stat(resolved).catch(() => undefined)
+  if (!info) throw new Error(`System prompt file not found: ${filePath}`)
+  if (info.isDirectory()) throw new Error(`System prompt path is a directory: ${filePath}`)
+  if (info.size > MAX_SYSTEM_PROMPT_FILE_BYTES) throw new Error(`System prompt file exceeds 1 MiB limit: ${filePath}`)
+  const content = await Bun.file(resolved).text()
+  if (!content.trim()) throw new Error(`System prompt file is empty: ${filePath}`)
+  return content
 }
 
 export async function loadOutputSchema(filePath: string, baseDir: string): Promise<LoadedOutputSchema> {

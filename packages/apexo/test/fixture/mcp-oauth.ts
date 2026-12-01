@@ -14,6 +14,7 @@ export const setup = async (
     dcr?: boolean
     redirect?: string
     challenge?: boolean
+    scopesSupported?: string[]
   } = {},
 ) => {
   const root = await mkdtemp(path.join(tmpdir(), "apexo-oauth-flow-"))

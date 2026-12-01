@@ -780,7 +780,9 @@ const layer = Layer.effect(
             ![...interactionPolicies.values()].some((policy) => policy.mode === "headless")
           const promptCacheKey = /^ses_[0-9a-f]{64}$/.test(session.id) ? session.id.slice(4) : session.id
           const systemParts = [
-            agent.info?.system,
+            !taskRole && !reviewRole && !summaryRole && !role && execution?.policy.systemPrompt !== undefined
+              ? execution.policy.systemPrompt
+              : agent.info?.system,
             system.baseline,
             plan?.system,
             reviewRole?.system ??

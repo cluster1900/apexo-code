@@ -400,3 +400,23 @@ test("cancelling a credential lease wait reports cancellation rather than storag
     await f.close()
   }
 })
+
+test("requests offline_access and consent prompt when authorization server advertises it and no scope is configured", async () => {
+  const withOffline = await setup({ disabled: true, scopesSupported: ["read", "offline_access"] })
+  const withoutOffline = await setup({ disabled: true, scopesSupported: ["read"] })
+  try {
+    const started = await withOffline.manager.start("reference", new AbortController().signal)
+    const authUrl = new URL(started.authorizationUrl)
+    expect(authUrl.searchParams.get("scope")).toBe("offline_access")
+    expect(authUrl.searchParams.getAll("prompt")).toContain("consent")
+    await withOffline.manager.cancel("reference", started.id)
+
+    const plain = await withoutOffline.manager.start("reference", new AbortController().signal)
+    const plainUrl = new URL(plain.authorizationUrl)
+    expect(plainUrl.searchParams.get("scope")).toBeNull()
+    await withoutOffline.manager.cancel("reference", plain.id)
+  } finally {
+    await withOffline.close()
+    await withoutOffline.close()
+  }
+})

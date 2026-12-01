@@ -477,3 +477,31 @@ for (const delivery of ["steer", "queue"] as const)
       }),
     20000,
   )
+
+it.live(
+  "headless executionPolicy.systemPrompt overrides the root agent system prompt without overriding subagents",
+  () =>
+    Effect.gen(function* () {
+      const f = yield* setup
+      yield* Effect.gen(function* () {
+        const sessions = yield* SessionV2.Service
+        const outcomes = yield* SessionInputExecution.Service
+        const session = yield* sessions.create({ ...f.create, agent: AgentV2.ID.make("operator") })
+        yield* f.llm.text("OVERRIDDEN_OK", { usage: { input: 3, output: 2 } })
+        const admitted = yield* sessions.prompt({
+          sessionID: session.id,
+          prompt: { text: "confirm prompt override" },
+          executionPolicy: {
+            mode: "headless",
+            permissions: "reject",
+            systemPrompt: "CUSTOM_HEADLESS_SYSTEM_PROMPT_TOKEN",
+          },
+        })
+        const waited = yield* outcomes.wait({ sessionID: session.id, inputID: admitted.id }, 10000)
+        expect(waited.timedOut).toBe(false)
+        expect(waited.execution.status).toBe("completed")
+        const inputs = yield* f.llm.inputs
+        expect(JSON.stringify(inputs[0])).toContain("CUSTOM_HEADLESS_SYSTEM_PROMPT_TOKEN")
+      }).pipe(Effect.provide(f.app))
+    }),
+)

@@ -7,6 +7,9 @@ import { isRecord } from "@/util/record"
 
 const Body = Schema.fromJsonString(Schema.Record(Schema.String, Schema.Unknown))
 const Frame = Schema.fromJsonString(Schema.Struct({ response: Schema.Record(Schema.String, Schema.Unknown) }))
+// @ai-sdk/google validates thinkingLevel against minimal|low|medium|high; encode fixed-tier xhigh
+// via a sentinel thinkingBudget that createAntigravityFetch strips before calling upstream.
+const XHIGH_THINKING_BUDGET = -2
 
 /** Adapt the Gemini SDK transport; token ownership and refresh stay with agy. */
 export function createAntigravityFetch(
@@ -23,7 +26,7 @@ export function createAntigravityFetch(
     const body = Schema.decodeUnknownSync(Body)(await request.text())
     const generation = isRecord(body.generationConfig) ? body.generationConfig : undefined
     const thinking = generation && isRecord(generation.thinkingConfig) ? generation.thinkingConfig : undefined
-    const effort = thinking?.thinkingLevel
+    const effort = thinking?.thinkingLevel ?? (thinking?.thinkingBudget === XHIGH_THINKING_BUDGET ? "xhigh" : undefined)
     const variant = configured?.variants.find((item) => item.id === effort)
     if (configured && effort !== undefined && !variant)
       throw new Error(`Unsupported Antigravity reasoning level: ${effort}`)
@@ -144,7 +147,9 @@ export const AntigravityPlugin = Effect.gen(function* () {
                 variants: Object.fromEntries(
                   model.variants.map((variant) => [
                     variant.id,
-                    { thinkingConfig: { includeThoughts: true, thinkingLevel: variant.id } },
+                    variant.id === "xhigh"
+                      ? { thinkingConfig: { includeThoughts: true, thinkingBudget: XHIGH_THINKING_BUDGET } }
+                      : { thinkingConfig: { includeThoughts: true, thinkingLevel: variant.id } },
                   ]),
                 ),
                 tool_call: true,

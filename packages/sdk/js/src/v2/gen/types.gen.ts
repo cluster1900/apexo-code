@@ -3896,6 +3896,7 @@ export type SessionInputExecutionPolicy = {
   outputSchema?: {
     [key: string]: unknown
   }
+  systemPrompt?: string
 }
 
 export type SessionNextRetryError = {

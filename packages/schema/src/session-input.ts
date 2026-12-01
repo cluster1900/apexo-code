@@ -27,6 +27,7 @@ export const ExecutionPolicy = Schema.Struct({
   maxBudgetUsd: PositiveFinite.pipe(optional),
   fallbackModel: Model.Ref.pipe(optional),
   outputSchema: Schema.Record(Schema.String, Schema.Json).pipe(optional),
+  systemPrompt: Schema.String.pipe(optional),
 }).annotate({ identifier: "SessionInput.ExecutionPolicy" })
 export type ExecutionPolicy = typeof ExecutionPolicy.Type
 

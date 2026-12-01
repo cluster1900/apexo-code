@@ -1,7 +1,7 @@
 export * as Bwrap from "./linux"
 
 import { randomBytes } from "node:crypto"
-import { realpathSync } from "node:fs"
+import { realpathSync, statSync } from "node:fs"
 import path from "node:path"
 import { Duration } from "effect"
 import { ChildProcess } from "effect/unstable/process"
@@ -36,9 +36,27 @@ function buildSandboxPath(workspace: string, temporary: string): string {
   return [...CORE_PATH_ENTRIES, ...fromEnv].join(path.delimiter)
 }
 
+function denyMountArgs(deny: string): ReadonlyArray<string> {
+  if (statSync(deny, { throwIfNoEntry: false })?.isFile()) return ["--ro-bind", "/dev/null", deny]
+  return ["--perms", "0000", "--tmpfs", deny]
+}
+
+function defaultDenyMountArgs(deny: string, allowPaths: ReadonlyArray<string>): ReadonlyArray<string> {
+  const entry = statSync(deny, { throwIfNoEntry: false })
+  if (!entry) return []
+  if (entry.isFile()) return ["--ro-bind", "/dev/null", deny]
+  if (!entry.isDirectory()) return []
+  // Use execute-only (0111) tmpfs when an allowed child mount lives under `deny` so non-root
+  // processes can traverse into the child bind mount while `deny` itself stays unreadable and empty.
+  const hasAllowedChild = allowPaths.some((allowed) => allowed.startsWith(`${deny}/`))
+  return ["--perms", hasAllowedChild ? "0111" : "0000", "--tmpfs", deny]
+}
+
 export function prepare(input: Input) {
   const readOnly = input.readOnly ?? []
   const readWrite = input.readWrite ?? []
+  const defaultDenyLiterals = input.defaultDenyLiterals ?? []
+  const defaultReadAllow = input.defaultReadAllow ?? []
   const denyLiterals = input.denyLiterals ?? []
   const base =
     input.base ??
@@ -56,6 +74,8 @@ export function prepare(input: Input) {
     ...input.ancestors,
     ...readOnly,
     ...readWrite,
+    ...defaultDenyLiterals,
+    ...defaultReadAllow,
     ...denyLiterals,
   ]
   if (paths.some((value) => !path.isAbsolute(value) || value.includes("\0") || Buffer.byteLength(value) > 4096))
@@ -65,6 +85,8 @@ export function prepare(input: Input) {
     input.ancestors.length > 256 ||
     readOnly.length > 128 ||
     readWrite.length > 128 ||
+    defaultDenyLiterals.length > 32 ||
+    defaultReadAllow.length > 32 ||
     denyLiterals.length > 128
   )
     throw new Error("Sandbox path policy exceeds its bound")
@@ -116,10 +138,22 @@ export function prepare(input: Input) {
     input.temporary,
     input.temporary,
     ...(bridgeHostBinary && bridgeSandboxBinary ? ["--ro-bind", bridgeHostBinary, bridgeSandboxBinary] : []),
+    ...(base !== "strict"
+      ? defaultDenyLiterals.flatMap((deny) =>
+          defaultDenyMountArgs(deny, [...defaultReadAllow, ...readOnly, ...readWrite]),
+        )
+      : []),
+    ...(base !== "strict" ? defaultReadAllow.flatMap((dir) => ["--ro-bind-try", dir, dir]) : []),
     ...readOnly.flatMap((dir) => ["--ro-bind-try", dir, dir]),
     ...readWrite.flatMap((dir) => ["--bind-try", dir, dir]),
-    ...input.protected.flatMap((prot) => ["--ro-bind-try", prot, prot]),
-    ...denyLiterals.flatMap((deny) => ["--perms", "0000", "--tmpfs", deny]),
+    ...input.protected
+      .filter(
+        (prot) =>
+          readWrite.some((rw) => prot === rw || prot.startsWith(`${rw}/`)) ||
+          !defaultDenyLiterals.some((deny) => prot === deny || prot.startsWith(`${deny}/`)),
+      )
+      .flatMap((prot) => ["--ro-bind-try", prot, prot]),
+    ...denyLiterals.flatMap(denyMountArgs),
     "--chdir",
     input.cwd,
     "--",

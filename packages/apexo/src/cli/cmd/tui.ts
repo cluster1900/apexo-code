@@ -192,6 +192,7 @@ export const TuiThreadCommand = cmd({
         prompt: await input(args.prompt),
         session: args.session,
         continue: args.continue,
+        fork: args.fork,
         agent: args.agent,
         model: args.model,
         sandbox: args.sandbox,

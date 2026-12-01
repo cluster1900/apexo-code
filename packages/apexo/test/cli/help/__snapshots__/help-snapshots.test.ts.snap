@@ -107,6 +107,10 @@ Options:
       --output-schema            path to a JSON Schema file constraining the final assistant output
                                                                                             [string]
   -o, --output-last-message      write the final assistant message to a file                [string]
+      --system-prompt-file       override the agent system prompt with the contents of a file
+                                 (headless only)                                            [string]
+      --inactivity-timeout       seconds of inactivity before aborting a headless run (default: 300,
+                                 0 disables)                                                [number]
       --ephemeral                run in a temporary session and delete it on exit without persisting
                                  session history                          [boolean] [default: false]
       --attempts                 run N parallel attempts in isolated git worktrees and compare
