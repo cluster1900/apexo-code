@@ -6,6 +6,7 @@ Each record must include: a stable ID, affected scope, observed vs. expected beh
 
 | Category       | Record                                                                                          | Status                        | Verified Occurrences |
 | -------------- | ----------------------------------------------------------------------------------------------- | ----------------------------- | -------------------- |
+| Test stability | [CLI release Web UI heap](test-stability/cli-release-web-ui-heap.md) | Embedded Web UI build passed with the release heap limit | 1 observed release job |
 | Test stability | [Inherited Git overrides in permission review tests](test-stability/permission-review-git-environment.md) | Verified with 43 focused tests in a clean test environment | 1 observed full gate |
 | Runtime | [JavaScript workflow isolation and settlement](runtime/js-workflow-worker-isolation.md) | WebAssembly worker and bundled executable smoke verified | 1 review episode |
 | Permissions | [CLI permission rule overrides on existing Sessions](permissions/cli-session-rule-overrides.md) | Startup validation verified | 1 review episode |
