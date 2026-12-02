@@ -6,6 +6,7 @@ Each record must include: a stable ID, affected scope, observed vs. expected beh
 
 | Category       | Record                                                                                          | Status                        | Verified Occurrences |
 | -------------- | ----------------------------------------------------------------------------------------------- | ----------------------------- | -------------------- |
+| Runtime | [Grok parity Phase A/B holistic CLI, TUI, and Desktop E2E audit](runtime/grok-parity-e2e-audit.md) | Fixed; `typecheck` 21/21, `test:httpapi` 364/364×3, `packages/app` 118/118 + `vite build`, `check:generated`, live CLI, live TUI, and live Desktop browser E2E pass | 5 distinct defects (1 audit episode each) |
 | Runtime | [F01 CLI configured defaults and nonexistent agent selection](runtime/structured-review-cli-selection.md) | Fixed; native defaults and invalid-agent rejection verified | 1 audit episode per defect |
 | Runtime | [F01 literal filename capture](runtime/structured-review-capture.md#bug-20261113-002-per-file-capture-interprets-literal-filenames-as-git-pathspecs) | Fixed; real Git patch isolation and outside-hunk snippet regression passes | 1 audit episode |
 | Runtime | [F01 peer-process cancellation](runtime/structured-review-ownership.md#bug-20261113-003-a-peer-process-acknowledges-cancellation-without-stopping-the-owner) | Fixed; peer cancellation returns 409 without mutating owner execution | 1 audit episode |

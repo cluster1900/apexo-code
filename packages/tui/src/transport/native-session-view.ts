@@ -186,6 +186,14 @@ export function terminalMessages(sessionID: string, directory: string, source: r
                 metadata: part.state.structured,
                 time: { start, end: part.time.completed ?? start },
               }
+            const contentFiles = part.state.content.flatMap((content) =>
+              content.type === "file" ? [{ mime: content.mime, name: content.name, uri: content.uri }] : [],
+            )
+            const seenUris = new Set(contentFiles.map((file) => file.uri))
+            const mergedFiles = [
+              ...contentFiles,
+              ...(part.state.attachments ?? []).filter((file) => !seenUris.has(file.uri)),
+            ]
             return {
               status: "completed",
               input: part.state.input,
@@ -195,15 +203,17 @@ export function terminalMessages(sessionID: string, directory: string, source: r
               title: part.name,
               metadata: part.state.structured,
               time: { start, end: part.time.completed ?? start },
-              attachments: part.state.attachments?.map((file, index) => ({
-                id: `${part.id}:file:${index}`,
-                sessionID,
-                messageID: message.id,
-                type: "file" as const,
-                mime: file.mime,
-                filename: file.name ?? undefined,
-                url: file.uri,
-              })),
+              attachments: mergedFiles.length
+                ? mergedFiles.map((file, index) => ({
+                    id: `${part.id}:file:${index}`,
+                    sessionID,
+                    messageID: message.id,
+                    type: "file" as const,
+                    mime: file.mime,
+                    filename: file.name ?? undefined,
+                    url: file.uri,
+                  }))
+                : undefined,
             }
           })()
           return { ...base, type: "tool", callID: part.id, tool: part.name, state }

@@ -58,7 +58,7 @@ it.live("SessionTaskRole.materialize exposes peer tools only when peerMessages i
     const names = ["read", "task", "task_cancel", "send_subagent_message", "list_peer_subagents"]
     const base = {
       definitions: names.map((name) => ({ name, description: name, inputSchema: { type: "object" as const } })),
-      settle: () => Effect.succeed({ result: { type: "ok" as const, value: "ok" } }),
+      settle: () => Effect.succeed({ result: { type: "text" as const, value: "ok" } }),
     }
     const delegation = {
       rootID: SessionV2.ID.create(),

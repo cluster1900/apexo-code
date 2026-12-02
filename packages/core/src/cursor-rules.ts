@@ -154,6 +154,8 @@ export function parseRule(scopeDir: string, fullPath: string, content: string): 
   return { fullPath, scopeDir, body, kind: { type: "manual" } }
 }
 
+const MAX_BRACE_VARIANTS = 64
+
 function expandBraces(pattern: string): string[] {
   const open = pattern.indexOf("{")
   if (open === -1) return [pattern]
@@ -185,7 +187,14 @@ function expandBraces(pattern: string): string[] {
     }
   }
   parts.push(body.slice(start))
-  return parts.flatMap((part) => expandBraces(`${prefix}${part}${suffix}`))
+  const expanded: string[] = []
+  for (const part of parts) {
+    for (const next of expandBraces(`${prefix}${part}${suffix}`)) {
+      expanded.push(next)
+      if (expanded.length >= MAX_BRACE_VARIANTS) return expanded
+    }
+  }
+  return expanded
 }
 
 function globToRegExp(glob: string): RegExp {

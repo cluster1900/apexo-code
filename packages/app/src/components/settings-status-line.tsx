@@ -5,7 +5,7 @@ import { Select } from "@apexo/ui/select"
 import type { StatusLine } from "@apexo/schema/status-line"
 import { StatusLineRender } from "@apexo/schema/status-line-render"
 import { useLanguage } from "@/context/language"
-import { useSDK } from "@/context/sdk"
+import { useServerSDK } from "@/context/server-sdk"
 import { notifyStatusLineConfigChanged } from "./session-status-line"
 
 type ModeOption = "default" | "builtin" | "command"
@@ -24,7 +24,7 @@ const ALL_ITEMS: readonly StatusLine.Item[] = [
 ]
 
 export function SettingsStatusLine() {
-  const sdk = useSDK()
+  const sdk = useServerSDK()
   const language = useLanguage()
   const [state, setState] = createStore({
     mode: "default" as ModeOption,

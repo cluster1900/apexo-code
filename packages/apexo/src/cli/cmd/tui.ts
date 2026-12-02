@@ -119,11 +119,13 @@ export const TuiThreadCommand = cmd({
       .option("allow", {
         type: "string",
         array: true,
+        nargs: 1,
         describe: "permission allow rule, e.g. Bash(git *) or Edit(src/**) (repeatable)",
       })
       .option("deny", {
         type: "string",
         array: true,
+        nargs: 1,
         describe: "permission deny rule, e.g. Bash(rm *) or Read(.env*) (repeatable)",
       })
       .option("auto", {

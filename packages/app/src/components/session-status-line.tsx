@@ -102,6 +102,22 @@ export function SessionStatusLine(props: { sessionID: () => string | undefined }
     onCleanup(() => clearInterval(timer))
   })
 
+  const contextSignature = createMemo(() => JSON.stringify(context()))
+
+  const runCommandRender = async (
+    ctx: StatusLine.Context,
+    trigger: "state" | "refresh_interval",
+    signal: AbortSignal,
+  ) => {
+    if (signal.aborted) return
+    const response = await sdk()
+      .client.v2.statusLine.render({ statusLineRenderRequest: { context: { ...ctx, trigger } } }, { signal })
+      .catch(() => undefined)
+    if (signal.aborted || !response?.data) return
+    setCommandText(response.data.text ?? "")
+    setCommandWarning(response.data.warning)
+  }
+
   createEffect(() => {
     const cfg = config()
     if (cfg?.type !== "command") {
@@ -109,34 +125,28 @@ export function SessionStatusLine(props: { sessionID: () => string | undefined }
       setCommandWarning(undefined)
       return
     }
+    contextSignature()
     const ctx = context()
     const controller = new AbortController()
-    let debounceTimer: ReturnType<typeof setTimeout> | undefined
-    let intervalTimer: ReturnType<typeof setInterval> | undefined
-
-    const run = async (trigger: "state" | "refresh_interval") => {
-      if (controller.signal.aborted) return
-      const response = await sdk()
-        .client.v2.statusLine.render(
-          { statusLineRenderRequest: { context: { ...ctx, trigger } } },
-          { signal: controller.signal },
-        )
-        .catch(() => undefined)
-      if (controller.signal.aborted || !response?.data) return
-      if (response.data.text !== undefined) setCommandText(response.data.text)
-      setCommandWarning(response.data.warning)
-    }
-
-    debounceTimer = setTimeout(() => void run("state"), 150)
-    const refreshSec = cfg.refreshInterval ?? 0
-    if (refreshSec > 0) {
-      intervalTimer = setInterval(() => void run("refresh_interval"), refreshSec * 1000)
-    }
-
+    const debounceTimer = setTimeout(() => void runCommandRender(ctx, "state", controller.signal), 150)
     onCleanup(() => {
       controller.abort()
-      if (debounceTimer) clearTimeout(debounceTimer)
-      if (intervalTimer) clearInterval(intervalTimer)
+      clearTimeout(debounceTimer)
+    })
+  })
+
+  createEffect(() => {
+    const cfg = config()
+    const refreshSec = cfg?.type === "command" ? (cfg.refreshInterval ?? 0) : 0
+    if (refreshSec <= 0) return
+    const controller = new AbortController()
+    const intervalTimer = setInterval(
+      () => void runCommandRender(context(), "refresh_interval", controller.signal),
+      refreshSec * 1000,
+    )
+    onCleanup(() => {
+      controller.abort()
+      clearInterval(intervalTimer)
     })
   })
 

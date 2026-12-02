@@ -184,7 +184,7 @@ export function sanitizeCommandOutput(raw: string): string {
       index += 2
       continue
     }
-    const code = ch.codePointAt(0) ?? 0
+    const code = withoutOsc.codePointAt(index) ?? 0
     const step = code > 0xffff ? 2 : 1
     if (code >= 0x20 && code !== 0x7f && (code < 0x80 || code > 0x9f)) {
       result += withoutOsc.slice(index, index + step)

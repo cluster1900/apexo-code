@@ -55,7 +55,7 @@ export function enforceConfigScope(
   return { config }
 }
 
-function userTuiConfigPaths(globalConfigDir: string) {
+function userTuiConfigPaths(globalConfigDir: string): readonly [string, string] {
   return [path.join(globalConfigDir, "tui.json"), path.join(globalConfigDir, "tui.jsonc")]
 }
 
@@ -69,26 +69,38 @@ export async function loadUserConfig(globalConfigDir: string): Promise<StatusLin
     if (!isRecord(parsed)) continue
     const container = isRecord(parsed.tui) ? parsed.tui : parsed
     const raw = container.status_line ?? parsed.status_line
-    if (raw === undefined) return { config: {}, source: "default" }
+    if (raw === undefined) continue
     const normalized = normalizeRawConfig(raw)
     return {
       config: normalized.config,
-      source: "user",
+      source: Object.keys(normalized.config).length > 0 ? "user" : "default",
       ...(normalized.warning ? { warning: normalized.warning } : {}),
     }
   }
   return { config: {}, source: "default" }
 }
 
+async function fileHasStatusLine(filepath: string) {
+  const file = Bun.file(filepath)
+  if (!(await file.exists())) return false
+  const text = await file.text().catch(() => "")
+  if (!text.trim()) return false
+  const parsed = parse(text)
+  if (!isRecord(parsed)) return false
+  const container = isRecord(parsed.tui) ? parsed.tui : parsed
+  return container.status_line !== undefined || parsed.status_line !== undefined
+}
+
 export async function saveUserConfig(
   globalConfigDir: string,
   nextConfig: StatusLine.Config,
 ): Promise<StatusLine.ConfigResponse> {
-  const target = path.join(globalConfigDir, "tui.json")
+  const paths = userTuiConfigPaths(globalConfigDir)
+  const target = paths[0]
+  const jsoncPath = paths[1]
   const existing = await (async () => {
-    for (const filepath of userTuiConfigPaths(globalConfigDir)) {
-      const file = Bun.file(filepath)
-      if (!(await file.exists())) continue
+    const file = Bun.file(target)
+    if (await file.exists()) {
       const text = await file.text().catch(() => "")
       const parsed = parse(text)
       if (isRecord(parsed)) return { ...parsed }
@@ -103,11 +115,16 @@ export async function saveUserConfig(
   if (nextConfig.padding !== undefined) cleaned.padding = nextConfig.padding
   if (nextConfig.refreshInterval !== undefined) cleaned.refresh_interval = nextConfig.refreshInterval
 
-  if (Object.keys(cleaned).length === 0 || nextConfig.type === undefined) {
-    delete existing.status_line
-  } else {
-    existing.status_line = cleaned
+  if (isRecord(existing.tui) && "status_line" in existing.tui) {
+    const tuiCopy = { ...existing.tui }
+    delete tuiCopy.status_line
+    existing.tui = tuiCopy
   }
+  const resetting = Object.keys(cleaned).length === 0 || nextConfig.type === undefined
+  const shadowsJsonc = resetting && (await fileHasStatusLine(jsoncPath))
+  if (!resetting) existing.status_line = cleaned
+  if (shadowsJsonc) existing.status_line = {}
+  if (resetting && !shadowsJsonc) delete existing.status_line
 
   await mkdir(globalConfigDir, { recursive: true })
   const temp = `${target}.${process.pid}.${Date.now()}.tmp`
@@ -158,19 +175,20 @@ export async function runCommand(
       ...context,
       schema_version: StatusLine.SCHEMA_VERSION,
     })
-    const proc = Bun.spawn(shell, {
-      cwd: context.cwd || process.cwd(),
-      stdin: new Response(payload),
-      stdout: "pipe",
-      stderr: "pipe",
-      env: process.env,
-    })
     let timedOut = false
-    const timer = setTimeout(() => {
-      timedOut = true
-      proc.kill()
-    }, COMMAND_TIMEOUT_MS)
+    let timer: ReturnType<typeof setTimeout> | undefined
     try {
+      const proc = Bun.spawn(shell, {
+        cwd: context.cwd || process.cwd(),
+        stdin: new Response(payload),
+        stdout: "pipe",
+        stderr: "ignore",
+        env: process.env,
+      })
+      timer = setTimeout(() => {
+        timedOut = true
+        proc.kill()
+      }, COMMAND_TIMEOUT_MS)
       const [stdout, exitCode] = await Promise.all([
         readBoundedStream(proc.stdout, COMMAND_MAX_STDOUT_BYTES),
         proc.exited,
@@ -185,7 +203,7 @@ export async function runCommand(
     } catch (error) {
       return { text: "", warning: error instanceof Error ? error.message : String(error) }
     } finally {
-      clearTimeout(timer)
+      if (timer) clearTimeout(timer)
     }
   })().finally(() => {
     inflight.delete(key)

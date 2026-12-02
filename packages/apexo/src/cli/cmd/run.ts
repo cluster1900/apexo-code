@@ -306,26 +306,31 @@ const CompatibilityRunCommand = effectCmd({
       .option("tools", {
         type: "string",
         array: true,
+        nargs: 1,
         describe: "comma-separated allowlist of built-in tools (headless only)",
       })
       .option("disallowed-tools", {
         type: "string",
         array: true,
+        nargs: 1,
         describe: "comma-separated denylist of built-in tools or Agent(...) entries (headless only)",
       })
       .option("allow", {
         type: "string",
         array: true,
+        nargs: 1,
         describe: "permission allow rule, e.g. Bash(git *) or Edit(src/**) (repeatable)",
       })
       .option("deny", {
         type: "string",
         array: true,
+        nargs: 1,
         describe: "permission deny rule, e.g. Bash(rm *) or Read(.env*) (repeatable)",
       })
       .option("image", {
         type: "string",
         array: true,
+        nargs: 1,
         describe: "image file(s) to attach to message",
       })
       .option("inactivity-timeout", {

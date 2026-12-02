@@ -17,6 +17,7 @@ import type { ToolRegistry } from "@apexo/core/tool/registry"
 import { SessionMessage } from "@apexo/schema/session-message"
 import { StatusLine } from "@apexo/schema/status-line"
 import { StatusLineRender } from "@apexo/schema/status-line-render"
+import { terminalMessages } from "@apexo/tui/transport/native-session-view"
 import { readRunImageAttachment } from "../../src/cli/file-attachment"
 import { streamingToolContent } from "../../src/cli/native-headless-output"
 import { loadPromptFile, parseRunGuardrails, validateRunOutputOptions } from "../../src/cli/run-output-options"
@@ -272,6 +273,46 @@ describe("F3: Headless streaming-json tool image content blocks", () => {
       { type: "content", content: { type: "image", data: TINY_PNG_BASE64, mimeType: "image/png" } },
     ])
   })
+
+  test("terminalMessages promotes V2 tool content file outputs into attachments for TUI and streaming-json", () => {
+    const uri = `data:image/png;base64,${TINY_PNG_BASE64}`
+    const messages = terminalMessages("ses_test", "/repo", [
+      {
+        id: "msg_1",
+        type: "assistant",
+        time: { created: 1, completed: 2 },
+        agent: "build",
+        model: { providerID: "openai", id: "gpt-4o" },
+        content: [
+          {
+            id: "call_img",
+            type: "tool",
+            name: "read",
+            time: { created: 1, ran: 1, completed: 2 },
+            state: {
+              status: "completed",
+              input: { filePath: "pixel.png" },
+              content: [
+                { type: "text", text: "Image read successfully" },
+                { type: "file", mime: "image/png", uri, name: "pixel.png" },
+              ],
+            },
+          },
+        ],
+      } as never,
+    ])
+    const part = messages[0]?.parts[0]
+    expect(part?.type).toBe("tool")
+    if (part?.type !== "tool" || part.state.status !== "completed") return
+    expect(part.state.attachments).toEqual([
+      expect.objectContaining({
+        type: "file",
+        mime: "image/png",
+        url: uri,
+        filename: "pixel.png",
+      }),
+    ])
+  })
 })
 
 describe("F4: .cursor/rules/*.mdc parsing and on-read glob injection", () => {
@@ -289,6 +330,9 @@ describe("F4: .cursor/rules/*.mdc parsing and on-read glob injection", () => {
     expect(CursorRules.matchesAnyGlob("src/app/index.tsx", ["src/**/*.{ts,tsx}"])).toBe(true)
     expect(CursorRules.matchesAnyGlob("db/schema.sql", ["*.sql"])).toBe(true)
     expect(CursorRules.matchesAnyGlob("src/app/index.py", ["src/**/*.{ts,tsx}"])).toBe(false)
+    // Pathological brace expansion should stay bounded without throwing or hanging
+    const pathological = "{a,b}".repeat(16)
+    expect(CursorRules.matchesAnyGlob("a".repeat(16), [pathological])).toBe(true)
   })
 
   test("discovers global and glob-matched rules on read, deduplicates, and blocks symlink escape", async () => {
@@ -372,13 +416,13 @@ describe("F5: Customizable status line, user-only command policy, and SGR saniti
     expect(segments.find((s) => s.text === "85% ctx")?.tone).toBe("warn")
   })
 
-  test("sanitizeCommandOutput strips OSC/cursor escapes while preserving safe SGR spans", () => {
-    const raw = "\x1b]0;evil-title\x07\x1b[2J\x1b[32;1mOK\x1b[0m plain\nsecond line ignored"
+  test("sanitizeCommandOutput strips OSC/cursor escapes while preserving safe SGR spans and emoji surrogate pairs", () => {
+    const raw = "\x1b]0;evil-title\x07\x1b[2J\x1b[32;1m🚀 OK\x1b[0m plain\nsecond line ignored"
     const sanitized = StatusLineRender.sanitizeCommandOutput(raw)
-    expect(sanitized).toBe("\x1b[32;1mOK\x1b[0m plain")
+    expect(sanitized).toBe("\x1b[32;1m🚀 OK\x1b[0m plain")
     const spans = StatusLineRender.parseSgrSpans(sanitized)
     expect(spans).toEqual([
-      { text: "OK", fg: "#98c379", bold: true },
+      { text: "🚀 OK", fg: "#98c379", bold: true },
       { text: " plain" },
     ])
   })
@@ -426,5 +470,23 @@ describe("F5: Customizable status line, user-only command policy, and SGR saniti
     })
     expect(rendered.mode).toBe("command")
     expect(rendered.text).toBe("v1:main")
+
+    // Falls back to tui.jsonc when tui.json lacks status_line, and clears legacy nested tui.status_line on reset
+    const fallbackDir = await makeTempDir("apexo-f5-fallback-")
+    await writeFile(path.join(fallbackDir, "tui.json"), JSON.stringify({ theme: "dark" }))
+    await writeFile(
+      path.join(fallbackDir, "tui.jsonc"),
+      JSON.stringify({ status_line: { type: "builtin", items: ["cwd"] } }),
+    )
+    const fromJsonc = await StatusLineService.loadUserConfig(fallbackDir)
+    expect(fromJsonc.config).toEqual({ type: "builtin", items: ["cwd"] })
+
+    await writeFile(
+      path.join(fallbackDir, "tui.json"),
+      JSON.stringify({ tui: { status_line: { type: "builtin", items: ["model"] } } }),
+    )
+    await StatusLineService.saveUserConfig(fallbackDir, {})
+    const afterReset = await StatusLineService.loadUserConfig(fallbackDir)
+    expect(afterReset.config).toEqual({})
   })
 })

@@ -36,7 +36,11 @@ const LocationInput = Schema.Struct({
   }),
 })
 export const Input = LocationInput
-const Output = Schema.Union([FileSystem.Content, ReadToolFileSystem.TextPage, ReadToolFileSystem.ListPage])
+const AnnotatedContent = Schema.Struct({
+  ...FileSystem.Content.fields,
+  loaded: Schema.Array(Schema.String).pipe(Schema.optional),
+})
+const Output = Schema.Union([AnnotatedContent, ReadToolFileSystem.TextPage, ReadToolFileSystem.ListPage])
 
 const layer = Layer.effectDiscard(
   Effect.gen(function* () {
@@ -49,7 +53,6 @@ const layer = Layer.effectDiscard(
     const fs = yield* FSUtil.Service
     const location = yield* Location.Service
     const loadedRulesBySession = new Map<string, Set<string>>()
-    const ruleReminders = new WeakMap<object, string>()
     const sessionLoadedSet = (sessionID: string) => {
       const existing = loadedRulesBySession.get(sessionID)
       if (existing) return existing
@@ -70,17 +73,12 @@ const layer = Layer.effectDiscard(
           input: Input,
           output: Output,
           toModelOutput: ({ input, output }) => {
-            if ("encoding" in output && output.encoding === "base64" && SUPPORTED_IMAGE_MIMES.has(output.mime)) {
-              return [
-                { type: "text", text: "Image read successfully" },
-                { type: "file", data: output.content, mime: output.mime, name: input.path ?? input.filePath ?? "" },
-              ]
-            }
-            const reminder = ruleReminders.get(output)
-            if (reminder && "type" in output && output.type === "text-page") {
-              return [{ type: "text", text: `${output.content}\n\n${reminder}` }]
-            }
-            return []
+            if (!("encoding" in output) || output.encoding !== "base64" || !SUPPORTED_IMAGE_MIMES.has(output.mime))
+              return []
+            return [
+              { type: "text", text: "Image read successfully" },
+              { type: "file", data: output.content, mime: output.mime, name: input.path ?? input.filePath ?? "" },
+            ]
           },
           execute: (input, context) => {
             return Effect.gen(function* () {
@@ -131,21 +129,33 @@ const layer = Layer.effectDiscard(
               }
               if ("encoding" in content && content.encoding === "base64")
                 return yield* Effect.fail(new ReadToolFileSystem.BinaryFileError({ resource }))
-              if (!Flag.APEXO_DISABLE_PROJECT_CONFIG && "type" in content && content.type === "text-page") {
+              if (!Flag.APEXO_DISABLE_PROJECT_CONFIG) {
                 const alreadyLoaded = sessionLoadedSet(context.sessionID)
+                const workspaceRoot =
+                  location.project.directory === nodePath.parse(location.project.directory).root
+                    ? location.directory
+                    : location.project.directory
                 const matched = yield* CursorRules.matchRulesForRead(fs, {
-                  workspaceRoot: location.project.directory,
+                  workspaceRoot,
                   readPath: absolute,
                   alreadyLoaded,
                 })
                 if (matched.length > 0) {
                   for (const rule of matched) alreadyLoaded.add(rule.fullPath)
-                  const annotated = new ReadToolFileSystem.TextPage({
+                  const reminder = CursorRules.formatRulesReminder(matched)
+                  const loaded = matched.map((rule) => rule.fullPath)
+                  if ("type" in content && content.type === "text-page") {
+                    return new ReadToolFileSystem.TextPage({
+                      ...content,
+                      content: `${content.content}\n\n${reminder}`,
+                      loaded,
+                    })
+                  }
+                  return {
                     ...content,
-                    loaded: matched.map((rule) => rule.fullPath),
-                  })
-                  ruleReminders.set(annotated, CursorRules.formatRulesReminder(matched))
-                  return annotated
+                    content: `${content.content}\n\n${reminder}`,
+                    loaded,
+                  }
                 }
               }
               return content

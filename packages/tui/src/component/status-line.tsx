@@ -40,6 +40,21 @@ export function TuiStatusLine(props: {
     onCleanup(() => clearInterval(timer))
   })
 
+  const contextSignature = createMemo(() => JSON.stringify(props.context()))
+
+  const runCommandRender = async (
+    runner: NonNullable<typeof props.renderCommand>,
+    ctx: StatusLine.Context,
+    trigger: "state" | "refresh_interval",
+    signal: AbortSignal,
+  ) => {
+    if (signal.aborted) return
+    const rendered = await runner({ ...ctx, trigger }, signal).catch(() => undefined)
+    if (signal.aborted || !rendered) return
+    setCommandText(rendered.text ?? "")
+    setCommandWarning(rendered.warning)
+  }
+
   createEffect(() => {
     const cfg = props.config()
     const runner = props.renderCommand
@@ -48,29 +63,29 @@ export function TuiStatusLine(props: {
       setCommandWarning(undefined)
       return
     }
+    contextSignature()
     const ctx = props.context()
     const controller = new AbortController()
-    let debounceTimer: ReturnType<typeof setTimeout> | undefined
-    let intervalTimer: ReturnType<typeof setInterval> | undefined
-
-    const run = async (trigger: "state" | "refresh_interval") => {
-      if (controller.signal.aborted) return
-      const rendered = await runner({ ...ctx, trigger }, controller.signal).catch(() => undefined)
-      if (controller.signal.aborted || !rendered) return
-      if (rendered.text !== undefined) setCommandText(rendered.text)
-      setCommandWarning(rendered.warning)
-    }
-
-    debounceTimer = setTimeout(() => void run("state"), 120)
-    const refreshSec = cfg.refreshInterval ?? 0
-    if (refreshSec > 0) {
-      intervalTimer = setInterval(() => void run("refresh_interval"), refreshSec * 1000)
-    }
-
+    const debounceTimer = setTimeout(() => void runCommandRender(runner, ctx, "state", controller.signal), 120)
     onCleanup(() => {
       controller.abort()
-      if (debounceTimer) clearTimeout(debounceTimer)
-      if (intervalTimer) clearInterval(intervalTimer)
+      clearTimeout(debounceTimer)
+    })
+  })
+
+  createEffect(() => {
+    const cfg = props.config()
+    const runner = props.renderCommand
+    const refreshSec = cfg?.type === "command" && runner ? (cfg.refreshInterval ?? 0) : 0
+    if (refreshSec <= 0 || !runner) return
+    const controller = new AbortController()
+    const intervalTimer = setInterval(
+      () => void runCommandRender(runner, props.context(), "refresh_interval", controller.signal),
+      refreshSec * 1000,
+    )
+    onCleanup(() => {
+      controller.abort()
+      clearInterval(intervalTimer)
     })
   })
 
