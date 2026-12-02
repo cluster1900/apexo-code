@@ -102,7 +102,6 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
       const provider = providers.all().get(model.providerID)
       const info = provider?.models[model.modelID]
       if (!info || !connected().has(model.providerID)) return false
-      if (/(?:^|[-_\s/])(sol|terra|daybreak)(?:$|[-_\s])/i.test(`${info.id} ${info.name ?? ""}`)) return false
       return true
     }
 

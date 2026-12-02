@@ -854,6 +854,7 @@ const layer = Layer.effect(
             if (model.status === "alpha" && !runtimeFlags.enableExperimentalModels) delete provider.models[modelID]
             if (
               !runtimeFlags.enableExperimentalModels &&
+              !configProvider?.models?.[modelID] &&
               /(?:^|[-_\s/])(sol|terra|daybreak|luna)(?:$|[-_\s])/i.test(`${modelID} ${model.name ?? ""}`)
             )
               delete provider.models[modelID]

@@ -94,3 +94,12 @@ Each entry below represents a distinct defect uncovered by holistic code review 
 - Observed: V1 `Instruction.system` and `Instruction.resolve` used `ctx.worktree || ctx.directory`, which evaluated to `"/"` in non-git workspaces.
 - Fix: centralized `CursorRules.resolveWorkspaceRoot(workspaceRoot, fallbackDir)` in `packages/core/src/cursor-rules.ts`, replaced custom frontmatter/glob implementations with `@apexo/core`'s existing `ConfigMarkdown.parseOption` and `minimatch` (avoiding `gray-matter`'s cache-hit omission of `parsed.matter`), and reused `resolveWorkspaceRoot` across V1 and V2 instruction/read callers.
 - Verification: `grok-parity-a.test.ts`, `tool/read.test.ts`, and live CLI E2E all pass.
+
+### BUG-20261202-008: User-configured custom provider models matching stealth codenames (`terra`, `luna`, `daybreak`, `sol`) were hidden
+
+- Priority: P1.
+- Scope: `packages/apexo/src/provider/provider.ts`, `packages/app/src/context/global-sync/utils.ts`, `packages/app/src/context/models.tsx`, `packages/app/src/context/local.tsx`, `packages/app/src/components/settings-v2/models.tsx`.
+- Observed: an OpenAI-compatible custom provider configured in `apexo.json` with model `gpt-5.6-terra` connected cleanly, but the model disappeared from the Desktop bottom model selector and Settings -> Models.
+- Expected: upstream catalog stealth codenames remain hidden by default, while models explicitly configured by the user in `apexo.json` (`configProvider.models` / `source === "config"`) are preserved and selectable.
+- Fix: exempted `configProvider?.models?.[modelID]` in `Provider` and `provider.source === "config"` in `normalizeProviderList`, removed redundant frontend stealth re-filters in `models.tsx`, `local.tsx`, and `settings-v2/models.tsx`, and trusted V2 backend's pre-filtered model catalog.
+- Verification: `packages/apexo/test/provider/provider.test.ts` (90/90) and `packages/app` (`typecheck`, `test:unit` 119/119, `vite build`) pass.

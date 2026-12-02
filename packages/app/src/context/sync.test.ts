@@ -84,3 +84,43 @@ test("active server session reconciles optimistic timestamp changes without dupl
   expect(session.data.message.ses_test).toEqual([message(200)])
   expect(session.data.part.msg_same).toEqual([part])
 })
+
+test("normalizeProviderList preserves explicitly configured custom models matching stealth names while hiding upstream ones", async () => {
+  const { normalizeProviderList } = await import("./global-sync/utils")
+  const model = (id: string) => ({ id, name: id, status: "active" })
+  const normalized = normalizeProviderList({
+    connected: ["company", "upstream"],
+    default: {},
+    all: [
+      {
+        id: "company",
+        name: "company",
+        source: "config",
+        env: [],
+        options: {},
+        models: {
+          "gpt-5.6-terra": model("gpt-5.6-terra"),
+          "luna-1": model("luna-1"),
+          "daybreak-pro": model("daybreak-pro"),
+        },
+      },
+      {
+        id: "upstream",
+        name: "upstream",
+        source: "api",
+        env: [],
+        options: {},
+        models: {
+          "gpt-5.6-terra": model("gpt-5.6-terra"),
+          "gpt-5": model("gpt-5"),
+        },
+      },
+    ],
+  } as never)
+  expect(Object.keys(normalized.all.get("company")?.models ?? {})).toEqual([
+    "gpt-5.6-terra",
+    "luna-1",
+    "daybreak-pro",
+  ])
+  expect(Object.keys(normalized.all.get("upstream")?.models ?? {})).toEqual(["gpt-5"])
+})

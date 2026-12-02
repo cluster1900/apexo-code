@@ -1897,3 +1897,32 @@ it.instance(
     expect(providers[ProviderV2.ID.openai]).toBeUndefined()
   }),
 )
+
+it.instance(
+  "explicitly configured custom provider models are not hidden by stealth model name filters",
+  Effect.gen(function* () {
+    const providers = yield* list
+    const company = providers[ProviderV2.ID.make("company")]
+    expect(company).toBeDefined()
+    expect(company.source).toBe("config")
+    expect(company.models[ModelV2.ID.make("gpt-5.6-terra")]?.name).toBe("gpt-5.6-terra")
+    expect(company.models[ModelV2.ID.make("luna-1")]?.name).toBe("Luna 1")
+    expect(company.models[ModelV2.ID.make("daybreak-pro")]?.name).toBe("Daybreak Pro")
+  }),
+  {
+    config: {
+      provider: {
+        company: {
+          name: "company",
+          npm: "@ai-sdk/openai-compatible",
+          options: { baseURL: "https://gateway.example.com/v1", apiKey: "test-key" },
+          models: {
+            "gpt-5.6-terra": { name: "gpt-5.6-terra" },
+            "luna-1": { name: "Luna 1" },
+            "daybreak-pro": { name: "Daybreak Pro" },
+          },
+        },
+      },
+    },
+  },
+)

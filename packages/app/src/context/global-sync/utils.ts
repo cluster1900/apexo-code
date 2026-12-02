@@ -79,7 +79,8 @@ export function normalizeProviderList(
             models: Object.fromEntries(
               Object.entries(provider.models).filter(
                 ([, model]) =>
-                  model.status !== "deprecated" && !STEALTH_MODEL_ID.test(`${model.id} ${model.name ?? ""}`),
+                  model.status !== "deprecated" &&
+                  (provider.source === "config" || !STEALTH_MODEL_ID.test(`${model.id} ${model.name ?? ""}`)),
               ),
             ),
           },
@@ -109,7 +110,7 @@ export function normalizeProviderList(
 
   for (const model of models ?? []) {
     const provider = all.get(model.providerID)
-    if (!provider || model.status === "deprecated" || STEALTH_MODEL_ID.test(`${model.id} ${model.name ?? ""}`)) continue
+    if (!provider || model.status === "deprecated") continue
     const cost = model.cost.find((item) => item.tier === undefined) ?? model.cost[0]
     provider.models[model.id] = {
       id: model.id,
