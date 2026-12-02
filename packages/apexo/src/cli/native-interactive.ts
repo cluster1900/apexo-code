@@ -2,6 +2,7 @@ import type { Permission } from "@apexo/schema/permission"
 import type { ApexoClient } from "@apexo/sdk/v2"
 import { nativeSessionTransport, restorationNotice } from "@apexo/tui/transport/native-session"
 import type { RunInput } from "./cmd/run/types"
+import { validateSessionPermissionOptions } from "./run-output-options"
 
 export async function runNativeInteractive(input: {
   sdk: ApexoClient
@@ -23,6 +24,7 @@ export async function runNativeInteractive(input: {
   permissions?: Permission.Ruleset
 }) {
   if (input.fork && !input.session && !input.continue) throw new Error("--fork requires --continue or --session")
+  validateSessionPermissionOptions(input, Boolean(input.permissions?.length))
   let preferredSandbox = input.sandbox?.trim() || "off"
   const owner = new AbortController()
   const abort = () => owner.abort()

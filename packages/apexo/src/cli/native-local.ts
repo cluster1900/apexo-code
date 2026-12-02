@@ -3,6 +3,7 @@ import { realpath, stat } from "node:fs/promises"
 import { createApexoClient } from "@apexo/sdk/v2/client"
 import { runNativeInteractive } from "./native-interactive"
 import { readPipedStdin, resolveInteractiveStdin } from "./cmd/run/runtime.stdin"
+import { validateSessionPermissionOptions } from "./run-output-options"
 
 export interface NativeLocalOptions {
   "input-id"?: string
@@ -51,6 +52,7 @@ export interface NativeLocalOptions {
 
 export function validateNativeLocal(input: NativeLocalOptions) {
   if (input.fork && !input.session && !input.continue) throw new Error("--fork requires --continue or --session")
+  validateSessionPermissionOptions(input, Boolean(input.allow?.length || input.deny?.length))
   const unsupported = [
     ["--command", input.command !== undefined],
     ["--demo", input.demo],

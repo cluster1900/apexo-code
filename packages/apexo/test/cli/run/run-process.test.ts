@@ -507,34 +507,45 @@ describe("apexo run (non-interactive subprocess)", () => {
     60_000,
   )
 
-  cliIt.live(
-    "stops background work when the wait runs out and exits 1",
-    ({ llm, apexo }) =>
-      Effect.gen(function* () {
-        yield* llm.push(
-          reply().tool("run_terminal_cmd", {
-            command: "sleep 60",
-            description: "Long background sleep",
-            block_until_ms: 0,
-          }),
-        )
-        yield* llm.text("started")
-        const result = yield* apexo.run("start a long background job", {
-          extraArgs: ["--profile", "grok-build", "--dangerously-skip-permissions", "--background-wait-timeout", "1"],
-          timeoutMs: 30_000,
-        })
-        expect(result.exitCode).toBe(1)
-        expect(result.stdout).toBe("started\n")
-        expect(result.stderr).toContain(
-          "the wait for background work ran out after 1 s and exit stopped 1 background task",
-        )
-        expect(result.durationMs).toBeLessThan(25_000)
-        // Agent turns carry tools; the session title request does not.
-        const turns = (yield* llm.hits).filter((hit) => Array.isArray(hit.body.tools) && hit.body.tools.length > 0)
-        expect(turns.length).toBe(2)
-      }),
-    45_000,
-  )
+  for (const limit of [
+    {
+      flag: "--background-wait-timeout",
+      seconds: "1",
+      error: "the wait for background work ran out after 1 s and exit stopped 1 background task",
+    },
+    {
+      flag: "--inactivity-timeout",
+      seconds: "2",
+      error: "Headless run timed out after 2s of inactivity",
+    },
+  ]) {
+    cliIt.live(
+      `stops background work at ${limit.flag} and exits 1`,
+      ({ llm, apexo }) =>
+        Effect.gen(function* () {
+          yield* llm.push(
+            reply().tool("run_terminal_cmd", {
+              command: "sleep 60",
+              description: "Long background sleep",
+              block_until_ms: 0,
+            }),
+          )
+          yield* llm.text("started")
+          const result = yield* apexo.run("start a long background job", {
+            extraArgs: ["--profile", "grok-build", "--dangerously-skip-permissions", limit.flag, limit.seconds],
+            timeoutMs: 30_000,
+          })
+          apexo.expectExit(result, 1)
+          expect(result.stdout).toBe("started\n")
+          expect(result.stderr).toContain(limit.error)
+          expect(result.durationMs).toBeLessThan(25_000)
+          // Agent turns carry tools; the session title request does not.
+          const turns = (yield* llm.hits).filter((hit) => Array.isArray(hit.body.tools) && hit.body.tools.length > 0)
+          expect(turns.length).toBe(2)
+        }),
+      45_000,
+    )
+  }
 
   cliIt.live(
     "--no-wait-for-background exits after the first turn",

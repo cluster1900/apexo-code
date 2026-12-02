@@ -35,6 +35,7 @@ import {
   parseStructuredText,
   resolveInactivityTimeoutMs,
   validateRunOutputOptions,
+  validateSessionPermissionOptions,
   writeLastMessage,
   type LoadedOutputSchema,
 } from "../run-output-options"
@@ -1019,6 +1020,7 @@ const CompatibilityRunCommand = effectCmd({
             )
           }
         }
+        validateSessionPermissionOptions(args, Boolean(guardrails.permissionRules?.length))
         const sess = await session(sdk)
         if (!sess?.id) {
           UI.error("Session not found")
@@ -1166,15 +1168,32 @@ const CompatibilityRunCommand = effectCmd({
             quietAt: undefined as number | undefined,
             timer: undefined as ReturnType<typeof setInterval> | undefined,
             stopped: undefined as string | undefined,
+            stopping: undefined as Promise<void> | undefined,
           }
-          const running = async () =>
-            ((await client.experimental.task.list({ sessionID }).catch(() => undefined))?.data ?? []).filter(
-              (task) => task.status === "running" && task.background && task.type !== "scheduler",
-            )
+          const running = async (signal: AbortSignal) =>
+            ((await client.experimental.task.list({ sessionID }, { signal }).catch(() => undefined))?.data ?? [])
+              .filter((task) => task.status === "running" && task.background && task.type !== "scheduler")
+          const stop = (message: string, tasks?: Awaited<ReturnType<typeof running>>) => {
+            if (wait.stopped) return
+            wait.stopped = message
+            wait.stopping = (async () => {
+              // Aborting first suppresses completion wakes from the tasks being cancelled.
+              await client.session.abort({ sessionID }, { signal: AbortSignal.timeout(1000) }).catch(() => undefined)
+              const active = tasks ?? (wait.timer ? await running(AbortSignal.timeout(1000)) : [])
+              const signal = AbortSignal.timeout(1000)
+              await Promise.all(
+                active.map((task) =>
+                  client.experimental.task.cancel({ sessionID, taskID: task.id }, { signal }).catch(() => undefined),
+                ),
+              )
+              promptController.abort()
+              stream.abort()
+            })()
+          }
           const settle = async () => {
-            if (wait.busy || stream.signal.aborted) return
-            const tasks = await running()
-            if (wait.busy) return
+            if (wait.busy || wait.stopped || stream.signal.aborted) return
+            const tasks = await running(stream.signal)
+            if (wait.busy || wait.stopped || stream.signal.aborted) return
             if (!tasks.length) {
               wait.quietAt ??= Date.now()
               if (Date.now() - wait.quietAt >= 2000) stream.abort()
@@ -1183,22 +1202,17 @@ const CompatibilityRunCommand = effectCmd({
             wait.quietAt = undefined
             const seconds = args["background-wait-timeout"]
             if (Date.now() - wait.idleAt < seconds * 1000) return
-            // Aborting first suppresses completion wakes, so stopped work never starts another model turn.
-            await client.session.abort({ sessionID }).catch(() => undefined)
-            await Promise.all(
-              tasks.map((task) =>
-                client.experimental.task.cancel({ sessionID, taskID: task.id }).catch(() => undefined),
-              ),
-            )
             const noun = tasks.length === 1 ? "background task" : "background tasks"
-            wait.stopped = `the wait for background work ran out after ${seconds} s and exit stopped ${tasks.length} ${noun} (${tasks.map((task) => task.title ?? task.id).join(", ")})`
-            stream.abort()
+            stop(
+              `the wait for background work ran out after ${seconds} s and exit stopped ${tasks.length} ${noun} (${tasks.map((task) => task.title ?? task.id).join(", ")})`,
+              tasks,
+            )
           }
           const keepWaiting = async () => {
             if (args.attach || !args["wait-for-background"]) return false
             wait.idleAt = Date.now()
             wait.quietAt = undefined
-            if (!wait.timer && !(await running()).length) return false
+            if (!wait.timer && !(await running(stream.signal)).length) return false
             wait.timer ??= setInterval(() => void settle(), 250)
             return true
           }
@@ -1207,20 +1221,10 @@ const CompatibilityRunCommand = effectCmd({
           const inactivityTimer =
             inactivityTimeoutMs > 0
               ? setInterval(() => {
-                  if (stream.signal.aborted || wait.timer || inactivityState.signalled()) return
+                  if (stream.signal.aborted || wait.stopped || inactivityState.signalled()) return
                   if (Date.now() - activity.at < inactivityTimeoutMs) return
                   inactivityState.timedOut = true
-                  wait.stopped = formatInactivityTimeoutMessage(inactivityTimeoutMs)
-                  const forceAbort = setTimeout(() => promptController.abort(), 1000)
-                  forceAbort.unref()
-                  void client.session
-                    .abort({ sessionID })
-                    .catch(() => undefined)
-                    .finally(() => {
-                      clearTimeout(forceAbort)
-                      promptController.abort()
-                    })
-                  stream.abort()
+                  stop(formatInactivityTimeoutMessage(inactivityTimeoutMs))
                 }, 250)
               : undefined
           inactivityTimer?.unref()
@@ -1385,6 +1389,7 @@ const CompatibilityRunCommand = effectCmd({
           } finally {
             clearInterval(wait.timer)
             clearInterval(inactivityTimer)
+            await wait.stopping
           }
           if (wait.stopped) {
             error = error ? error + EOL + wait.stopped : wait.stopped

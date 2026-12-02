@@ -59,14 +59,12 @@ const fixture = Effect.fnUntraced(function* () {
 
 it.live("JS workflow validates syntax cleanly without the Rust Rhai binary", () =>
   Effect.gen(function* () {
-    const f = yield* fixture()
     const ok = yield* WorkflowJsRunner.validate(
-      f.process,
       'const res = await spawnAgent("hello", { capabilityMode: "read-only" }); return res.output;',
     )
     expect(ok).toEqual({ valid: true, diagnostics: [] })
 
-    const bad = yield* WorkflowJsRunner.validate(f.process, "const broken = (;")
+    const bad = yield* WorkflowJsRunner.validate("const broken = (;")
     expect(bad.valid).toBe(false)
     expect(bad.diagnostics.length).toBeGreaterThan(0)
   }),
@@ -232,6 +230,38 @@ it.live("JS workflow sandbox blocks host globals, dynamic code generation, proto
         dynamicImport: true,
       },
     })
+  }),
+)
+
+it.live("JS workflow settles large results and fails promises with no remaining host work", () =>
+  Effect.gen(function* () {
+    const f = yield* fixture()
+    const script = WorkflowScript.make(f.store, f.process, f.fs, () => Effect.die("Unexpected host call"))
+    const driver: WorkflowEngine.Driver = () => Effect.die("No child")
+    const large = yield* f.store.create(f.sessionID, {
+      source: {
+        type: "script",
+        name: "js-large-result",
+        language: "javascript",
+        script: 'return "x".repeat(300_000);',
+      },
+    })
+    expect(yield* f.engine.run(f.sessionID, large.info.id, driver, script)).toMatchObject({
+      status: "completed",
+      result: "x".repeat(300_000),
+    })
+
+    const stalled = yield* f.store.create(f.sessionID, {
+      source: {
+        type: "script",
+        name: "js-stalled-promise",
+        language: "javascript",
+        script: 'await phase("started"); await new Promise(() => {});',
+      },
+    })
+    const failed = yield* f.engine.run(f.sessionID, stalled.info.id, driver, script)
+    expect(failed).toMatchObject({ status: "failed", phase: "started" })
+    expect(failed.message).toContain("JavaScript workflow is waiting without a pending host call")
   }),
 )
 

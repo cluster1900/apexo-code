@@ -19,6 +19,11 @@ export function formatInactivityTimeoutMessage(timeoutMs: number): string {
   return `Headless run timed out after ${Math.max(1, Math.round(timeoutMs / 1000))}s of inactivity`
 }
 
+export function validateSessionPermissionOptions(input: { session?: string; continue?: boolean }, hasRules: boolean) {
+  if (hasRules && (input.session || input.continue))
+    throw new Error("--allow and --deny require a new session or a native headless run")
+}
+
 const decodeJson = Schema.decodeUnknownOption(Schema.UnknownFromJsonString)
 const decodeRecord = Schema.decodeUnknownOption(Schema.Record(Schema.String, Schema.Unknown))
 

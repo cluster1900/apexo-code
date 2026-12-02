@@ -174,7 +174,7 @@ const make = Effect.gen(function* () {
       })
       if (selected.type !== "script") return { name: definition.name, valid: true, diagnostics: [] }
       if (selected.language === "javascript")
-        return { name: definition.name, ...(yield* WorkflowJsRunner.validate(processes, selected.script)) }
+        return { name: definition.name, ...(yield* WorkflowJsRunner.validate(selected.script)) }
       return { name: definition.name, ...(yield* WorkflowInterpreter.validate(processes, fs, selected.script)) }
     })
   return { resolve, list, validate }

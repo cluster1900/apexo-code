@@ -50,6 +50,10 @@ test("loadSystemPromptFile and validateRunOutputOptions enforce P0 headless flag
     expect(() => validateNativeLocal({ fork: true })).toThrow("--fork requires --continue or --session")
     expect(() => validateNativeLocal({ fork: true, session: "ses_123" })).not.toThrow()
     expect(() => validateNativeLocal({ fork: true, continue: true })).not.toThrow()
+    expect(() => validateNativeLocal({ deny: ["Bash"] })).not.toThrow()
+    expect(() => validateNativeLocal({ fork: true, session: "ses_123", deny: ["Bash"] })).toThrow(
+      "--allow and --deny require a new session or a native headless run",
+    )
     expect(() => validateNativeLocal({ "system-prompt-file": "system.txt" })).toThrow(
       "--system-prompt-file is not available for native local interactive startup",
     )
