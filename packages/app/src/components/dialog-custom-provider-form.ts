@@ -1,6 +1,9 @@
 const PROVIDER_ID = /^[a-z0-9][a-z0-9-_]*$/
 const OPENAI_COMPATIBLE = "@ai-sdk/openai-compatible"
 
+export const MODEL_EFFORTS = ["none", "minimal", "low", "medium", "high", "xhigh", "max"] as const
+export type ModelEffort = (typeof MODEL_EFFORTS)[number]
+
 type Translator = (key: string, vars?: Record<string, string | number | boolean>) => string
 
 export type ModelErr = {
@@ -17,6 +20,7 @@ export type ModelRow = {
   row: string
   id: string
   name: string
+  efforts: ModelEffort[]
   err: ModelErr
 }
 
@@ -114,7 +118,20 @@ export function validateCustomProvider(input: ValidateArgs) {
     return { id: idError, name: nameError }
   })
   const modelsValid = models.every((m) => !m.id && !m.name)
-  const modelConfig = Object.fromEntries(input.form.models.map((m) => [m.id.trim(), { name: m.name.trim() }]))
+  const modelConfig = Object.fromEntries(
+    input.form.models.map((m) => [
+      m.id.trim(),
+      {
+        name: m.name.trim(),
+        ...(m.efforts.length
+          ? {
+              reasoning: true,
+              variants: Object.fromEntries(m.efforts.map((effort) => [effort, { reasoningEffort: effort }])),
+            }
+          : {}),
+      },
+    ]),
+  )
 
   const seenHeaders = new Set<string>()
   const headers = input.form.headers.map((h) => {
@@ -177,5 +194,5 @@ let row = 0
 
 const nextRow = () => `row-${row++}`
 
-export const modelRow = (): ModelRow => ({ row: nextRow(), id: "", name: "", err: {} })
+export const modelRow = (): ModelRow => ({ row: nextRow(), id: "", name: "", efforts: [], err: {} })
 export const headerRow = (): HeaderRow => ({ row: nextRow(), key: "", value: "", err: {} })

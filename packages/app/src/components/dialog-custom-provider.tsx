@@ -1,4 +1,5 @@
 import { Button } from "@apexo/ui/button"
+import { Checkbox } from "@apexo/ui/checkbox"
 import { useDialog } from "@apexo/ui/context/dialog"
 import { Dialog } from "@apexo/ui/dialog"
 import { IconButton } from "@apexo/ui/icon-button"
@@ -13,7 +14,14 @@ import { useModels } from "@/context/models"
 import { useServerSDK } from "@/context/server-sdk"
 import { useServerSync } from "@/context/server-sync"
 import { useLanguage } from "@/context/language"
-import { type FormState, headerRow, modelRow, validateCustomProvider } from "./dialog-custom-provider-form"
+import {
+  type FormState,
+  headerRow,
+  MODEL_EFFORTS,
+  type ModelEffort,
+  modelRow,
+  validateCustomProvider,
+} from "./dialog-custom-provider-form"
 
 type Props = {
   onBack: () => void
@@ -106,6 +114,12 @@ export function CustomProviderForm(props: { autofocus?: boolean; onComplete?: ()
       setForm("models", index, key, value)
       setForm("models", index, "err", key, undefined)
     })
+  }
+
+  const setModelEffort = (index: number, effort: ModelEffort, checked: boolean) => {
+    setForm("models", index, "efforts", (current) =>
+      MODEL_EFFORTS.filter((item) => (item === effort ? checked : current.includes(item))),
+    )
   }
 
   const setHeader = (index: number, key: "key" | "value", value: string) => {
@@ -287,41 +301,73 @@ export function CustomProviderForm(props: { autofocus?: boolean; onComplete?: ()
         </div>
 
         <div class="flex flex-col gap-3">
-          <label class="text-12-medium text-text-weak">{language.t("provider.custom.models.label")}</label>
+          <div class="flex flex-col gap-1">
+            <label class="text-12-medium text-text-weak">{language.t("provider.custom.models.label")}</label>
+            <p class="text-12-regular text-text-weak">{language.t("provider.custom.models.description")}</p>
+          </div>
           <For each={form.models}>
             {(m, i) => (
-              <div class="flex gap-2 items-start" data-row={m.row}>
-                <div class="flex-1">
-                  <TextField
-                    label={language.t("provider.custom.models.id.label")}
-                    hideLabel
-                    placeholder={language.t("provider.custom.models.id.placeholder")}
-                    value={m.id}
-                    onChange={(v) => setModel(i(), "id", v)}
-                    validationState={m.err.id ? "invalid" : undefined}
-                    error={m.err.id}
+              <div class="flex flex-col gap-3 rounded-md border border-border-base p-3" data-row={m.row}>
+                <div class="flex gap-2 items-start">
+                  <div class="flex-1">
+                    <TextField
+                      label={language.t("provider.custom.models.id.label")}
+                      hideLabel
+                      placeholder={language.t("provider.custom.models.id.placeholder")}
+                      value={m.id}
+                      onChange={(v) => setModel(i(), "id", v)}
+                      validationState={m.err.id ? "invalid" : undefined}
+                      error={m.err.id}
+                    />
+                  </div>
+                  <div class="flex-1">
+                    <TextField
+                      label={language.t("provider.custom.models.name.label")}
+                      hideLabel
+                      placeholder={language.t("provider.custom.models.name.placeholder")}
+                      value={m.name}
+                      onChange={(v) => setModel(i(), "name", v)}
+                      validationState={m.err.name ? "invalid" : undefined}
+                      error={m.err.name}
+                    />
+                  </div>
+                  <IconButton
+                    type="button"
+                    icon="trash"
+                    variant="ghost"
+                    class="mt-1.5"
+                    onClick={() => removeModel(i())}
+                    disabled={form.models.length <= 1}
+                    aria-label={language.t("provider.custom.models.remove")}
                   />
                 </div>
-                <div class="flex-1">
-                  <TextField
-                    label={language.t("provider.custom.models.name.label")}
-                    hideLabel
-                    placeholder={language.t("provider.custom.models.name.placeholder")}
-                    value={m.name}
-                    onChange={(v) => setModel(i(), "name", v)}
-                    validationState={m.err.name ? "invalid" : undefined}
-                    error={m.err.name}
-                  />
+                <div class="flex flex-col gap-2">
+                  <div class="flex flex-col gap-1">
+                    <span class="text-12-medium text-text-weak">
+                      {language.t("provider.custom.models.efforts.label")}
+                    </span>
+                    <p class="text-12-regular text-text-weak">
+                      {language.t("provider.custom.models.efforts.description")}
+                    </p>
+                  </div>
+                  <div
+                    class="flex flex-wrap gap-x-4 gap-y-2"
+                    role="group"
+                    aria-label={language.t("provider.custom.models.efforts.label")}
+                  >
+                    <For each={MODEL_EFFORTS}>
+                      {(effort) => (
+                        <Checkbox
+                          class="text-12-regular text-text-base"
+                          checked={m.efforts.includes(effort)}
+                          onChange={(checked) => setModelEffort(i(), effort, checked)}
+                        >
+                          {effort}
+                        </Checkbox>
+                      )}
+                    </For>
+                  </div>
                 </div>
-                <IconButton
-                  type="button"
-                  icon="trash"
-                  variant="ghost"
-                  class="mt-1.5"
-                  onClick={() => removeModel(i())}
-                  disabled={form.models.length <= 1}
-                  aria-label={language.t("provider.custom.models.remove")}
-                />
               </div>
             )}
           </For>
