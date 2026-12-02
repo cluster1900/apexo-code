@@ -95,11 +95,12 @@ const configLayer = (
   options: {
     auth?: Layer.Layer<Auth.Service>
     client?: HttpClient.HttpClient
+    npm?: Layer.Layer<Npm.Service>
   } = {},
 ) =>
   LayerNode.compile(LayerNode.group([Config.node, FSUtil.node, Env.node, CrossSpawnSpawner.node]), [
     [Auth.node, options.auth ?? AuthTest.empty],
-    [Npm.node, NpmTest.noop],
+    [Npm.node, options.npm ?? NpmTest.noop],
     [httpClient, Layer.succeed(HttpClient.HttpClient, options.client ?? unexpectedHttp)],
   ])
 
@@ -1141,6 +1142,58 @@ it.effect("installs dependencies in writable APEXO_CONFIG_DIR", () =>
     expect(yield* FSUtil.use.readFileString(path.join(configDir, ".gitignore"))).toContain("package-lock.json")
   }).pipe(Effect.provide(testInstanceStoreLayer), Effect.provide(LayerNode.compile(CrossSpawnSpawner.node))),
 )
+
+const spyNpm = (installed: string[]) =>
+  Layer.mock(Npm.Service)({
+    install: (dir) =>
+      Effect.sync(() => {
+        installed.push(dir)
+      }),
+  })
+
+{
+  const installed: string[] = []
+  configIt({ npm: spyNpm(installed) }).effect(
+    "skips dependency installs for config dirs without plugins, tools, or package.json",
+    () =>
+      Effect.gen(function* () {
+        installed.length = 0
+        const dir = yield* tmpdirScoped()
+        yield* FSUtil.use.writeWithDirs(path.join(dir, ".apexo", "skills", "demo", "SKILL.md"), "---\nname: demo\n---\n")
+        yield* FSUtil.use.writeWithDirs(path.join(dir, ".apexo", "sandbox.toml"), 'default = "workspace"\n')
+        yield* Config.Service.use((svc) => svc.get().pipe(Effect.andThen(svc.waitForDependencies()))).pipe(
+          provideInstanceEffect(dir),
+        )
+        expect(installed).toEqual([])
+      }).pipe(Effect.provide(testInstanceStoreLayer), Effect.provide(LayerNode.compile(CrossSpawnSpawner.node))),
+  )
+}
+
+for (const item of [
+  { name: "auto-discovered plugin", rel: path.join(".apexo", "plugin", "local.ts"), content: "export default {}\n" },
+  { name: "custom tool", rel: path.join(".apexo", "tools", "custom.ts"), content: "export default {}\n" },
+  { name: "package.json", rel: path.join(".apexo", "package.json"), content: JSON.stringify({ name: "local-deps" }) },
+  {
+    name: "configured file plugin",
+    rel: path.join(".apexo", "apexo.json"),
+    content: JSON.stringify({ plugin: ["./custom-entry.ts"] }),
+    extra: { rel: path.join(".apexo", "custom-entry.ts"), content: "export default {}\n" },
+  },
+]) {
+  const installed: string[] = []
+  configIt({ npm: spyNpm(installed) }).effect(`installs dependencies for config dir with ${item.name}`, () =>
+    Effect.gen(function* () {
+      installed.length = 0
+      const dir = yield* tmpdirScoped()
+      yield* FSUtil.use.writeWithDirs(path.join(dir, item.rel), item.content)
+      if (item.extra) yield* FSUtil.use.writeWithDirs(path.join(dir, item.extra.rel), item.extra.content)
+      yield* Config.Service.use((svc) => svc.get().pipe(Effect.andThen(svc.waitForDependencies()))).pipe(
+        provideInstanceEffect(dir),
+      )
+      expect(installed).toContain(path.join(dir, ".apexo"))
+    }).pipe(Effect.provide(testInstanceStoreLayer), Effect.provide(LayerNode.compile(CrossSpawnSpawner.node))),
+  )
+}
 
 // Note: deduplication and serialization of npm installs is now handled by the
 // core Npm.Service (via EffectFlock). Those behaviors are tested in the core

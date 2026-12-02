@@ -18,11 +18,9 @@ jobs:
   # apexo package tests, split into 6 shards. run-tests.ts builds 17 round-robin
   # batches of test files; shard i/n runs the batches with index % n == i-1, so the
   # union of all shards is exactly the full file list.
-  # Pinned to ubuntu-24.04: ubuntu-26.04 runner images (20261122.9.1 / 20261129.15.1)
-  # stall Bun test / httpapi event loops for 30-130s past timeouts even on unmodified main.
   apexo:
     name: apexo tests (${{ matrix.shard }}/6)
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -61,7 +59,7 @@ jobs:
 
   workflow-script:
     name: workflow-script tests
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - name: Checkout repository
@@ -99,7 +97,7 @@ jobs:
 
   generated:
     name: generated code
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - name: Checkout repository
@@ -118,7 +116,7 @@ jobs:
 
   httpapi:
     name: httpapi (${{ matrix.mode }}${{ matrix.shard && format(' {0}', matrix.shard) || '' }})
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     timeout-minutes: 25
     strategy:
       fail-fast: false
@@ -156,7 +154,7 @@ jobs:
     name: unit (linux)
     if: always()
     needs: [apexo, workflow-script, generated, httpapi]
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     steps:
       - name: Check results
         env:
