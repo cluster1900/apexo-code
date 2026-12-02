@@ -1,7 +1,7 @@
 export * as InstructionContext from "./instruction-context"
 
 import { Array, Effect, Layer, Schema } from "effect"
-import { isAbsolute, join, parse, relative, sep } from "path"
+import { isAbsolute, join, relative, sep } from "path"
 import { CursorRules } from "./cursor-rules"
 import { FSUtil } from "./fs-util"
 import { Flag } from "./flag/flag"
@@ -75,7 +75,7 @@ const layer = Layer.effectDiscard(
       )
       if (files.some((file, index) => file === undefined && discovered.has(paths[index])))
         return SystemContext.unavailable
-      const cursorRoot = stop === parse(stop).root ? start : stop
+      const cursorRoot = CursorRules.resolveWorkspaceRoot(stop, start)
       const cursorGlobal =
         Flag.APEXO_DISABLE_PROJECT_CONFIG || !insideProject
           ? []

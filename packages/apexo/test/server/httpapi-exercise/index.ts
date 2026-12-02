@@ -1274,6 +1274,7 @@ const scenarios: Scenario[] = [
   }),
   http.protected
     .patch("/api/status-line/config", "v2.statusLine.updateConfig")
+    .mutating()
     .at((ctx) => ({
       path: "/api/status-line/config",
       headers: ctx.headers(),
@@ -1291,6 +1292,7 @@ const scenarios: Scenario[] = [
       path: "/api/status-line/render",
       headers: ctx.headers(),
       body: {
+        items: ["cwd", "model"],
         context: {
           schema_version: 1,
           cwd: ctx.directory,

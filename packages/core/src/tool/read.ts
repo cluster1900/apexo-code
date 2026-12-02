@@ -131,10 +131,7 @@ const layer = Layer.effectDiscard(
                 return yield* Effect.fail(new ReadToolFileSystem.BinaryFileError({ resource }))
               if (!Flag.APEXO_DISABLE_PROJECT_CONFIG) {
                 const alreadyLoaded = sessionLoadedSet(context.sessionID)
-                const workspaceRoot =
-                  location.project.directory === nodePath.parse(location.project.directory).root
-                    ? location.directory
-                    : location.project.directory
+                const workspaceRoot = CursorRules.resolveWorkspaceRoot(location.project.directory, location.directory)
                 const matched = yield* CursorRules.matchRulesForRead(fs, {
                   workspaceRoot,
                   readPath: absolute,

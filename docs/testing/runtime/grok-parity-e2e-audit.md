@@ -75,3 +75,22 @@ Each entry below represents a distinct defect uncovered by holistic code review 
 - `cd packages/app && bun run test:unit && bun run build`: 118/118 unit tests passed (1049 assertions); production `vite build` succeeded (2634 modules).
 - `cd packages/apexo && bun test test/cli/grok-parity-a.test.ts test/cli/tui-parity-e2e.test.tsx test/cli/workflow-browser.test.tsx test/workflow/js-workflow.test.ts test/v2/peer-task-message.test.ts test/tool/read.test.ts`: 68/68 passed (221 assertions); `test/cli/help/help-snapshots.test.ts`: passed.
 - Live E2E: headless CLI against local OpenAI-compatible mock server, OpenTUI against live native HTTP server, and live Desktop app in Chromium browser on `/server/.../session/...` all passed with zero page/console errors and zero HTTP 4xx/5xx responses.
+
+## Follow-up PR #211 Simplification & CI Audit Fixes
+
+### BUG-20261202-006: `v2.statusLine.render` `httpapi` exercise scenario depended on cross-shard state
+
+- Priority: P1.
+- Scope: `packages/apexo/test/server/httpapi-exercise/index.ts`.
+- Observed: `httpapi (effect 1/4)` failed on GitHub Actions with `Error: status line render mode should be builtin` when `v2.statusLine.updateConfig` ran in another shard.
+- Expected: `v2.statusLine.render` is self-contained and shard-independent, and `v2.statusLine.updateConfig` resets mutated state via `.mutating()`.
+- Fix: passed `items: ["cwd", "model"]` directly in the `v2.statusLine.render` exercise payload and marked `v2.statusLine.updateConfig` `.mutating()`.
+- Verification: standalone `bun run script/httpapi-exercise.ts --mode effect --include v2.statusLine.render` (plus `updateConfig` and `getConfig`) each pass 1/1 independently.
+
+### BUG-20261202-007: V1 `Instruction` service resolved non-git workspace root to `/` for `.cursor/rules/*.mdc`
+
+- Priority: P1.
+- Scope: `packages/apexo/src/session/instruction.ts`, `packages/core/src/cursor-rules.ts`.
+- Observed: V1 `Instruction.system` and `Instruction.resolve` used `ctx.worktree || ctx.directory`, which evaluated to `"/"` in non-git workspaces.
+- Fix: centralized `CursorRules.resolveWorkspaceRoot(workspaceRoot, fallbackDir)` in `packages/core/src/cursor-rules.ts`, replaced custom frontmatter/glob implementations with `@apexo/core`'s existing `ConfigMarkdown.parseOption` and `minimatch` (avoiding `gray-matter`'s cache-hit omission of `parsed.matter`), and reused `resolveWorkspaceRoot` across V1 and V2 instruction/read callers.
+- Verification: `grok-parity-a.test.ts`, `tool/read.test.ts`, and live CLI E2E all pass.

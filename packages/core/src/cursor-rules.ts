@@ -1,7 +1,9 @@
 export * as CursorRules from "./cursor-rules"
 
 import { Effect } from "effect"
+import { minimatch } from "minimatch"
 import path from "node:path"
+import { ConfigMarkdown } from "./config/markdown"
 import type { FSUtil } from "./fs-util"
 
 const MAX_RULE_FILES_PER_SCOPE = 256
@@ -26,6 +28,12 @@ export interface MatchedRule {
   readonly body: string
 }
 
+/** Falls back to `fallbackDir` when `workspaceRoot` is empty or the filesystem root (non-git projects). */
+export function resolveWorkspaceRoot(workspaceRoot: string | undefined, fallbackDir: string): string {
+  if (!workspaceRoot || workspaceRoot === path.parse(workspaceRoot).root) return fallbackDir
+  return workspaceRoot
+}
+
 function isInside(root: string, candidate: string): boolean {
   const rel = path.relative(root, candidate)
   return rel === "" || (rel !== ".." && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel))
@@ -34,39 +42,6 @@ function isInside(root: string, candidate: string): boolean {
 function isRuleFile(filepath: string): boolean {
   const ext = path.extname(filepath).toLowerCase()
   return ext === ".mdc" || ext === ".md"
-}
-
-export function splitFrontmatter(content: string): { readonly frontmatter?: string; readonly body: string } {
-  const normalized = content.replace(/\r\n/g, "\n")
-  if (!normalized.startsWith("---\n") && normalized !== "---") {
-    return { body: content }
-  }
-  const rest = normalized.slice(4)
-  const end = rest.search(/^---[ \t]*(?:\n|$)/m)
-  if (end === -1) return { body: content }
-  const frontmatter = rest.slice(0, end)
-  const after = rest.slice(end).replace(/^---[ \t]*\n?/, "")
-  return { frontmatter, body: after }
-}
-
-function unquote(raw: string): string {
-  const trimmed = raw.trim()
-  if (
-    (trimmed.startsWith('"') && trimmed.endsWith('"') && trimmed.length >= 2) ||
-    (trimmed.startsWith("'") && trimmed.endsWith("'") && trimmed.length >= 2)
-  ) {
-    return trimmed.slice(1, -1).trim()
-  }
-  return trimmed
-}
-
-function parseGlobValue(raw: string): string[] {
-  const trimmed = raw.trim()
-  if (!trimmed) return []
-  if (trimmed.startsWith("[") && trimmed.endsWith("]")) {
-    return splitGlobList(trimmed.slice(1, -1))
-  }
-  return splitGlobList(trimmed)
 }
 
 function splitGlobList(raw: string): string[] {
@@ -87,159 +62,60 @@ function splitGlobList(raw: string): string[] {
     if (ch === "{") braceDepth += 1
     if (ch === "}" && braceDepth > 0) braceDepth -= 1
     if (ch === "," && braceDepth === 0) {
-      const part = unquote(raw.slice(start, index))
+      const part = raw.slice(start, index).trim().replace(/^["']|["']$/g, "").trim()
       if (part) result.push(part)
       start = index + 1
     }
   }
-  const tail = unquote(raw.slice(start))
+  const tail = raw.slice(start).trim().replace(/^["']|["']$/g, "").trim()
   if (tail) result.push(tail)
   return result
 }
 
-export function parseFrontmatter(yaml: string): {
-  readonly alwaysApply: boolean
-  readonly globs: string[]
-  readonly description?: string
-} {
-  let alwaysApply = false
-  const globs: string[] = []
-  let description: string | undefined
-  let readingGlobsList = false
+// Cursor .mdc frontmatter frequently leaves globs starting with `*` unquoted, which YAML treats as aliases.
+function quoteUnquotedGlobs(content: string): string {
+  return content.replace(/^(---\r?\n[\s\S]*?\r?\n---)/, (frontmatter) =>
+    frontmatter
+      .replace(/^([ \t]*globs[ \t]*:[ \t]*)([^"'\[{\s#][^\r\n]*)$/gm, (_, prefix, value) => {
+        return `${prefix}${JSON.stringify(value.trim())}`
+      })
+      .replace(/^([ \t]*-[ \t]+)(\*[^\r\n]*)$/gm, (_, prefix, value) => {
+        return `${prefix}${JSON.stringify(value.trim())}`
+      }),
+  )
+}
 
-  for (const rawLine of yaml.split("\n")) {
-    const line = rawLine.trim()
-    if (!line || line.startsWith("#")) continue
-    if (readingGlobsList && line.startsWith("- ")) {
-      const item = unquote(line.slice(2))
-      if (item) globs.push(item)
-      continue
-    }
-    readingGlobsList = false
-    const colon = line.indexOf(":")
-    if (colon === -1) continue
-    const key = line.slice(0, colon).trim()
-    const value = line.slice(colon + 1).trim()
-    if (key === "alwaysApply") {
-      alwaysApply = unquote(value).toLowerCase() === "true"
-      continue
-    }
-    if (key === "globs") {
-      if (!value) {
-        readingGlobsList = true
-        continue
-      }
-      globs.push(...parseGlobValue(value))
-      continue
-    }
-    if (key === "description") {
-      const text = unquote(value)
-      if (text) description = text
-    }
-  }
-
-  return { alwaysApply, globs, description }
+function normalizeGlobs(value: unknown): string[] {
+  if (typeof value === "string") return splitGlobList(value)
+  if (!Array.isArray(value)) return []
+  return value.flatMap((entry) => (typeof entry === "string" ? splitGlobList(entry) : []))
 }
 
 export function parseRule(scopeDir: string, fullPath: string, content: string): ParsedRule {
-  const split = splitFrontmatter(content)
-  const body = split.body.trimStart()
-  if (split.frontmatter === undefined) {
-    return { fullPath, scopeDir, body, kind: { type: "manual" } }
+  const parsed = ConfigMarkdown.parseOption(quoteUnquotedGlobs(content))
+  if (!parsed) {
+    return { fullPath, scopeDir, body: content.trimStart(), kind: { type: "manual" } }
   }
-  const fm = parseFrontmatter(split.frontmatter)
-  if (fm.alwaysApply) return { fullPath, scopeDir, body, kind: { type: "global" } }
-  if (fm.globs.length > 0) return { fullPath, scopeDir, body, kind: { type: "file_globbed", globs: fm.globs } }
-  if (fm.description) return { fullPath, scopeDir, body, kind: { type: "agent_fetched", description: fm.description } }
+  const body = parsed.content.trimStart()
+  const data = parsed.data as Record<string, unknown>
+  const alwaysApply =
+    data.alwaysApply === true || (typeof data.alwaysApply === "string" && data.alwaysApply.toLowerCase() === "true")
+  if (alwaysApply) return { fullPath, scopeDir, body, kind: { type: "global" } }
+  const globs = normalizeGlobs(data.globs)
+  if (globs.length > 0) return { fullPath, scopeDir, body, kind: { type: "file_globbed", globs } }
+  const description = typeof data.description === "string" ? data.description.trim() : ""
+  if (description) return { fullPath, scopeDir, body, kind: { type: "agent_fetched", description } }
   return { fullPath, scopeDir, body, kind: { type: "manual" } }
-}
-
-const MAX_BRACE_VARIANTS = 64
-
-function expandBraces(pattern: string): string[] {
-  const open = pattern.indexOf("{")
-  if (open === -1) return [pattern]
-  let depth = 0
-  let close = -1
-  for (let index = open; index < pattern.length; index++) {
-    if (pattern[index] === "{") depth += 1
-    if (pattern[index] === "}") {
-      depth -= 1
-      if (depth === 0) {
-        close = index
-        break
-      }
-    }
-  }
-  if (close === -1) return [pattern]
-  const prefix = pattern.slice(0, open)
-  const suffix = pattern.slice(close + 1)
-  const body = pattern.slice(open + 1, close)
-  const parts: string[] = []
-  let start = 0
-  let innerDepth = 0
-  for (let index = 0; index < body.length; index++) {
-    if (body[index] === "{") innerDepth += 1
-    if (body[index] === "}") innerDepth -= 1
-    if (body[index] === "," && innerDepth === 0) {
-      parts.push(body.slice(start, index))
-      start = index + 1
-    }
-  }
-  parts.push(body.slice(start))
-  const expanded: string[] = []
-  for (const part of parts) {
-    for (const next of expandBraces(`${prefix}${part}${suffix}`)) {
-      expanded.push(next)
-      if (expanded.length >= MAX_BRACE_VARIANTS) return expanded
-    }
-  }
-  return expanded
-}
-
-function globToRegExp(glob: string): RegExp {
-  const normalized = glob.replaceAll("\\", "/").replace(/^\.\//, "").replace(/^\/+/, "")
-  let regex = "^"
-  for (let index = 0; index < normalized.length; index++) {
-    const ch = normalized[index]!
-    if (ch === "*") {
-      if (normalized[index + 1] === "*") {
-        if (normalized[index + 2] === "/") {
-          regex += "(?:.*/)?"
-          index += 2
-          continue
-        }
-        regex += ".*"
-        index += 1
-        continue
-      }
-      regex += "[^/]*"
-      continue
-    }
-    if (ch === "?") {
-      regex += "[^/]"
-      continue
-    }
-    if (/[.+^$()|[\]\\]/.test(ch)) {
-      regex += `\\${ch}`
-      continue
-    }
-    regex += ch
-  }
-  regex += "$"
-  return new RegExp(regex, process.platform === "win32" ? "i" : "")
 }
 
 export function matchesGlob(relativePath: string, pattern: string): boolean {
   const normalizedPath = relativePath.replaceAll("\\", "/").replace(/^\.\//, "")
-  const base = path.posix.basename(normalizedPath)
-  return expandBraces(pattern.trim()).some((variant) => {
-    const clean = variant.replaceAll("\\", "/").replace(/^\.\//, "")
-    if (!clean) return false
-    const matcher = globToRegExp(clean)
-    if (matcher.test(normalizedPath)) return true
-    if (!clean.includes("/") && matcher.test(base)) return true
-    return false
+  const clean = pattern.trim().replaceAll("\\", "/").replace(/^\.\//, "").replace(/^\/+/, "")
+  if (!clean) return false
+  return minimatch(normalizedPath, clean, {
+    dot: true,
+    matchBase: !clean.includes("/"),
+    nocase: process.platform === "win32",
   })
 }
 

@@ -189,28 +189,36 @@ export function validateRunOutputOptions(input: {
   parseRunGuardrails(input)
 }
 
-export async function loadPromptFile(filePath: string, baseDir: string): Promise<string> {
-  if (!filePath.trim()) throw new Error("--prompt-file requires a non-empty file path")
+async function loadTextOptionFile(
+  filePath: string,
+  baseDir: string,
+  opts: { readonly flag: string; readonly label: string; readonly maxBytes: number },
+): Promise<string> {
+  if (!filePath.trim()) throw new Error(`${opts.flag} requires a non-empty file path`)
   const resolved = path.resolve(baseDir, filePath)
   const info = await stat(resolved).catch(() => undefined)
-  if (!info) throw new Error(`Prompt file not found: ${filePath}`)
-  if (info.isDirectory()) throw new Error(`Prompt path is a directory: ${filePath}`)
-  if (info.size > MAX_PROMPT_FILE_BYTES) throw new Error(`Prompt file exceeds 1 MiB limit: ${filePath}`)
+  if (!info) throw new Error(`${opts.label} file not found: ${filePath}`)
+  if (info.isDirectory()) throw new Error(`${opts.label} path is a directory: ${filePath}`)
+  if (info.size > opts.maxBytes) throw new Error(`${opts.label} file exceeds 1 MiB limit: ${filePath}`)
   const content = await Bun.file(resolved).text()
-  if (!content.trim()) throw new Error(`Prompt file is empty: ${filePath}`)
+  if (!content.trim()) throw new Error(`${opts.label} file is empty: ${filePath}`)
   return content
 }
 
-export async function loadSystemPromptFile(filePath: string, baseDir: string): Promise<string> {
-  if (!filePath.trim()) throw new Error("--system-prompt-file requires a non-empty file path")
-  const resolved = path.resolve(baseDir, filePath)
-  const info = await stat(resolved).catch(() => undefined)
-  if (!info) throw new Error(`System prompt file not found: ${filePath}`)
-  if (info.isDirectory()) throw new Error(`System prompt path is a directory: ${filePath}`)
-  if (info.size > MAX_SYSTEM_PROMPT_FILE_BYTES) throw new Error(`System prompt file exceeds 1 MiB limit: ${filePath}`)
-  const content = await Bun.file(resolved).text()
-  if (!content.trim()) throw new Error(`System prompt file is empty: ${filePath}`)
-  return content
+export function loadPromptFile(filePath: string, baseDir: string): Promise<string> {
+  return loadTextOptionFile(filePath, baseDir, {
+    flag: "--prompt-file",
+    label: "Prompt",
+    maxBytes: MAX_PROMPT_FILE_BYTES,
+  })
+}
+
+export function loadSystemPromptFile(filePath: string, baseDir: string): Promise<string> {
+  return loadTextOptionFile(filePath, baseDir, {
+    flag: "--system-prompt-file",
+    label: "System prompt",
+    maxBytes: MAX_SYSTEM_PROMPT_FILE_BYTES,
+  })
 }
 
 export async function loadOutputSchema(filePath: string, baseDir: string): Promise<LoadedOutputSchema> {

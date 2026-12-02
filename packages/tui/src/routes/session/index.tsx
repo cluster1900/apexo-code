@@ -39,6 +39,7 @@ import { Spinner } from "../../component/spinner"
 import { createSyntaxStyleMemo, generateSubtleSyntax, selectedForeground, useTheme } from "../../context/theme"
 import { BoxRenderable, ScrollBoxRenderable, addDefaultParsers, TextAttributes, RGBA } from "@opentui/core"
 import { Prompt, type PromptRef } from "../../component/prompt"
+import { SessionEvent } from "@apexo/schema/session-event"
 import type { AssistantMessage, Part, Provider, ToolPart, UserMessage, TextPart, ReasoningPart } from "@apexo/sdk/v2"
 import { useLocal } from "../../context/local"
 import { Locale } from "../../util/locale"
@@ -1530,16 +1531,9 @@ function UserMessage(props: {
   const files = createMemo(() => props.parts.flatMap((x) => (x.type === "file" ? [x] : [])))
   const peerSender = createMemo(() => {
     for (const part of props.parts) {
-      if (part.type !== "text" || !part.metadata) continue
-      const raw = part.metadata.peerMessage
-      if (!raw || typeof raw !== "object" || Array.isArray(raw)) continue
-      const record = raw as Record<string, unknown>
-      if (typeof record.fromSessionID !== "string" || !record.fromSessionID) continue
-      return {
-        fromSessionID: record.fromSessionID,
-        fromDescription:
-          typeof record.fromDescription === "string" && record.fromDescription ? record.fromDescription : undefined,
-      }
+      if (part.type !== "text") continue
+      const sender = SessionEvent.readPeerSender(part.metadata)
+      if (sender) return sender
     }
     return undefined
   })

@@ -34,6 +34,20 @@ export const PeerSender = Schema.Struct({
 })
 export interface PeerSender extends Schema.Schema.Type<typeof PeerSender> {}
 
+export function readPeerSender(
+  metadata: Record<string, unknown> | undefined,
+): { readonly fromSessionID: string; readonly fromDescription?: string } | undefined {
+  const raw = metadata?.peerMessage
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined
+  const record = raw as Record<string, unknown>
+  if (typeof record.fromSessionID !== "string" || !record.fromSessionID) return undefined
+  return {
+    fromSessionID: record.fromSessionID,
+    fromDescription:
+      typeof record.fromDescription === "string" && record.fromDescription ? record.fromDescription : undefined,
+  }
+}
+
 const Base = {
   timestamp: DateTimeUtcFromMillis,
   sessionID: SessionID,

@@ -168,7 +168,7 @@ const layer: Layer.Layer<
       const ctx = yield* InstanceState.context
       const cursorGlobal = Flag.APEXO_DISABLE_PROJECT_CONFIG
         ? []
-        : yield* CursorRules.discoverGlobalRules(fs, ctx.worktree || ctx.directory)
+        : yield* CursorRules.discoverGlobalRules(fs, CursorRules.resolveWorkspaceRoot(ctx.worktree, ctx.directory))
       return [
         ...Array.from(paths).flatMap((item, i) => (files[i] ? [`Instructions from: ${item}\n${files[i]}`] : [])),
         ...cursorGlobal
@@ -232,7 +232,7 @@ const layer: Layer.Layer<
         const claimSet = s.claims.get(messageID) ?? new Set<string>()
         const alreadyLoaded = new Set<string>([...sys, ...already, ...claimSet])
         const cursorMatched = yield* CursorRules.matchRulesForRead(fs, {
-          workspaceRoot: ctx.worktree || root,
+          workspaceRoot: CursorRules.resolveWorkspaceRoot(ctx.worktree, root),
           readPath: target,
           alreadyLoaded,
         })

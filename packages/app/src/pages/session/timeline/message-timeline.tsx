@@ -39,6 +39,7 @@ import { Dialog } from "@apexo/ui/dialog"
 import { DialogFooter, DialogHeader, DialogTitleGroup, DialogV2 } from "@apexo/ui/v2/dialog-v2"
 import { InlineInput } from "@apexo/ui/inline-input"
 import { ButtonV2 } from "@apexo/ui/v2/button-v2"
+import { SessionEvent } from "@apexo/schema/session-event"
 import { SessionRetry } from "@apexo/session-ui/session-retry"
 import { isScrollKeyTarget, scrollKey, scrollKeyOwner, ScrollView } from "@apexo/ui/scroll-view"
 import { StickyAccordionHeader } from "@apexo/ui/sticky-accordion-header"
@@ -1094,18 +1095,9 @@ export function MessageTimeline(props: {
         })
         const peerSender = createMemo(() => {
           for (const part of getMsgParts(userMessageRow().userMessageID)) {
-            if (part.type !== "text" || !part.metadata) continue
-            const raw = part.metadata.peerMessage
-            if (!raw || typeof raw !== "object" || Array.isArray(raw)) continue
-            const record = raw as Record<string, unknown>
-            if (typeof record.fromSessionID !== "string" || !record.fromSessionID) continue
-            return {
-              fromSessionID: record.fromSessionID,
-              fromDescription:
-                typeof record.fromDescription === "string" && record.fromDescription
-                  ? record.fromDescription
-                  : undefined,
-            }
+            if (part.type !== "text") continue
+            const sender = SessionEvent.readPeerSender(part.metadata)
+            if (sender) return sender
           }
           return undefined
         })

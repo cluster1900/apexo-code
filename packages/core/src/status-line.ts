@@ -134,7 +134,7 @@ export async function saveUserConfig(
   const normalized = normalizeRawConfig(existing.status_line)
   return {
     config: normalized.config,
-    source: existing.status_line ? "user" : "default",
+    source: Object.keys(normalized.config).length > 0 ? "user" : "default",
     ...(normalized.warning ? { warning: normalized.warning } : {}),
   }
 }
