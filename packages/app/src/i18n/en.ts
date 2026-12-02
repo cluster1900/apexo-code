@@ -667,6 +667,7 @@ export const dict = {
   "tasks.cancelError.unavailable": "Task state is temporarily unavailable. Try again later.",
   "tasks.cancelError.failed": "Could not stop the task. Refresh the list before trying again.",
   "tasks.nativeButton": "Tasks · {{count}} running (recent)",
+  "tasks.unavailableHint": "Unable to load task status — click to view details or retry",
   "tasks.background": "Background",
   "tasks.nativeDescription": "Manage recent subagent tasks in this session (up to {{limit}}).",
   "tasks.nativeCount": "Running in this list: {{count}}",

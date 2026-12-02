@@ -654,6 +654,7 @@ export const dict = {
   "tasks.cancelError.unavailable": "暫時無法取得任務狀態，請稍後再試。",
   "tasks.cancelError.failed": "無法停止任務。請重新整理清單後再試。",
   "tasks.nativeButton": "任務 · 近期 {{count}} 項執行中",
+  "tasks.unavailableHint": "無法取得任務狀態，點擊查看詳情或重試",
   "tasks.background": "背景",
   "tasks.nativeDescription": "管理目前工作階段中近期的子代理程式任務（最多 {{limit}} 項）。",
   "tasks.nativeCount": "此清單中執行的任務：{{count}}",

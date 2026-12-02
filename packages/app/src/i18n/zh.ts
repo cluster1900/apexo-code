@@ -571,6 +571,7 @@ export const dict = {
   "tasks.cancelError.unavailable": "暂时无法获取任务状态，请稍后重试。",
   "tasks.cancelError.failed": "无法停止任务。请刷新列表后重试。",
   "tasks.nativeButton": "任务 · 近期 {{count}} 项运行中",
+  "tasks.unavailableHint": "无法获取任务状态，点击查看详情或重试",
   "tasks.background": "后台",
   "tasks.nativeDescription": "管理当前会话中近期的子智能体任务（最多 {{limit}} 项）。",
   "tasks.nativeCount": "此列表中运行的任务：{{count}}",
