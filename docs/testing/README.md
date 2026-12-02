@@ -6,6 +6,7 @@ Each record must include: a stable ID, affected scope, observed vs. expected beh
 
 | Category       | Record                                                                                          | Status                        | Verified Occurrences |
 | -------------- | ----------------------------------------------------------------------------------------------- | ----------------------------- | -------------------- |
+| Test stability | [Unconditional background `@apexo/plugin` Arborist installs froze the Bun event loop across CI shards and `httpapi` runs](test-stability/config-plugin-arborist-event-loop-stall.md) | Fixed; `typecheck` 21/21, `check:generated`, `config.test.ts` 113/113, zero-npm-hit batches + `httpapi effect 1/4`, and PR #211 CI 18/18 checks pass | 1 |
 | Runtime | [Grok parity Phase A/B holistic CLI, TUI, and Desktop E2E audit](runtime/grok-parity-e2e-audit.md) | Fixed; `typecheck` 21/21, `test:httpapi` 364/364×3, `packages/app` 118/118 + `vite build`, `check:generated`, live CLI, live TUI, and live Desktop browser E2E pass | 5 distinct defects (1 audit episode each) |
 | Runtime | [F01 CLI configured defaults and nonexistent agent selection](runtime/structured-review-cli-selection.md) | Fixed; native defaults and invalid-agent rejection verified | 1 audit episode per defect |
 | Runtime | [F01 literal filename capture](runtime/structured-review-capture.md#bug-20261113-002-per-file-capture-interprets-literal-filenames-as-git-pathspecs) | Fixed; real Git patch isolation and outside-hunk snippet regression passes | 1 audit episode |
