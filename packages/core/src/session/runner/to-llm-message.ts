@@ -157,18 +157,23 @@ function toLLMMessage(message: SessionMessage.Message, model: Model, files: Cont
     case "agent-switched":
     case "model-switched":
       return []
-    case "user":
+    case "user": {
+      const peer = peerSender(message.metadata)
+      const text = peer
+        ? `[Peer subagent message from ${peer.fromSessionID}${peer.fromDescription ? ` (${peer.fromDescription})` : ""}]\n${message.text}`
+        : message.text
       return [
         Message.make({
           id: message.id,
           role: "user",
-          content: [{ type: "text", text: message.text }, ...files],
+          content: [{ type: "text", text }, ...files],
           metadata: {
             ...message.metadata,
             ...(message.agents?.length ? { agents: message.agents } : {}),
           },
         }),
       ]
+    }
     case "synthetic":
       return [Message.make({ id: message.id, role: "user", content: message.text, metadata: message.metadata })]
     case "system":
@@ -234,3 +239,14 @@ export const toLLMMessages = (messages: readonly SessionMessage.Message[], model
     }
     return ImageBudget.apply(output).messages
   })
+
+function peerSender(metadata?: Readonly<Record<string, unknown>>) {
+  const raw = metadata?.peerMessage
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined
+  const record = raw as Record<string, unknown>
+  if (typeof record.fromSessionID !== "string" || !record.fromSessionID) return undefined
+  return {
+    fromSessionID: record.fromSessionID,
+    fromDescription: typeof record.fromDescription === "string" && record.fromDescription ? record.fromDescription : undefined,
+  }
+}

@@ -50,6 +50,10 @@ export function WorkflowDialog(props: {
       if (!lifetime.signal.aborted) setState("pending", false)
     })
   }
+  const selectedSource = () =>
+    state.source === "builtin:deep-research"
+      ? state.sources.find((entry) => entry.scope === "builtin" && entry.name === "deep-research")
+      : state.sources.find((entry) => entry.scope !== "builtin" && entry.name === state.source.slice(6))
   const source = (): WorkflowSource => state.source === "builtin:deep-research"
     ? { type: "builtin", name: "deep-research" }
     : { type: "saved", name: state.source.slice(6) }
@@ -123,8 +127,9 @@ export function WorkflowDialog(props: {
         <p class="text-13-regular text-text-weak">{language.t("workflow.description")}</p>
         <label class="flex flex-col gap-1.5 text-13-medium text-text-strong">{language.t("workflow.source")}
           <select data-testid="workflow-source" class="block w-full rounded-md border border-border-base bg-surface-inset-base p-2 text-14-regular text-text-base" value={state.source} onChange={(event) => setState({ source: event.currentTarget.value, validation: undefined })}>
-            <For each={state.sources}>{(entry) => <option value={`${entry.scope === "builtin" ? "builtin" : "saved"}:${entry.name}`}>{entry.name} · {language.t(`workflow.scope.${entry.scope}`)}</option>}</For>
+            <For each={state.sources}>{(entry) => <option value={`${entry.scope === "builtin" ? "builtin" : "saved"}:${entry.name}`}>{entry.name} · {language.t(`workflow.scope.${entry.scope}`)}{entry.language && entry.language !== "builtin" ? ` · ${language.t(`workflow.language.${entry.language}`)}` : ""}</option>}</For>
           </select>
+          <Show when={selectedSource()?.description}>{(description) => <span class="text-12-regular text-text-weak">{description()}</span>}</Show>
         </label>
         <Show when={state.source === "builtin:deep-research"} fallback={<label class="flex flex-col gap-1.5 text-13-medium text-text-strong">{language.t("workflow.arguments")}<textarea data-testid="workflow-args" class="w-full min-h-20 rounded-md border border-border-base bg-surface-inset-base p-2.5 text-14-regular text-text-base" value={state.args} onInput={(event) => setState("args", event.currentTarget.value)} /></label>}>
           <label class="flex flex-col gap-1.5 text-13-medium text-text-strong">{language.t("workflow.query")}<textarea data-testid="workflow-query" class="w-full min-h-20 rounded-md border border-border-base bg-surface-inset-base p-2.5 text-14-regular text-text-base" value={state.query} onInput={(event) => setState("query", event.currentTarget.value)} /></label>

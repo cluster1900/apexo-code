@@ -373,6 +373,7 @@ const publish = Effect.fn("SessionInput.publish")(function* (
   sessionID: SessionSchema.ID,
   rows: ReadonlyArray<typeof SessionInputTable.$inferSelect>,
   commit?: () => Effect.Effect<void>,
+  peerSender?: SessionEvent.PeerSender,
 ) {
   const counts = yield* Effect.forEach(rows, (row) => {
     const id = SessionMessage.ID.make(row.id)
@@ -387,6 +388,7 @@ const publish = Effect.fn("SessionInput.publish")(function* (
           delivery: row.delivery,
           origin: row.origin,
           executionPolicy: row.execution_policy ?? undefined,
+          ...(peerSender ? { peerSender } : {}),
         },
         {
           commit: () =>
@@ -479,6 +481,7 @@ export const promoteOwned = Effect.fn("SessionInput.promoteOwned")(function* (
   sessionID: SessionSchema.ID,
   id: SessionMessage.ID,
   commit?: () => Effect.Effect<void>,
+  peerSender?: SessionEvent.PeerSender,
 ) {
   const row = yield* db
     .select()
@@ -495,5 +498,5 @@ export const promoteOwned = Effect.fn("SessionInput.promoteOwned")(function* (
     )
     .get()
     .pipe(Effect.orDie)
-  return row ? yield* publish(db, events, sessionID, [row], commit) : 0
+  return row ? yield* publish(db, events, sessionID, [row], commit, peerSender) : 0
 })

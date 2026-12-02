@@ -128,11 +128,14 @@ export function update(adapter: Adapter, event: SessionEvent.Event) {
       "session.next.moved": () => Effect.void,
       "session.next.input.execution.settled": () => Effect.void,
       "session.next.prompted": (event) => {
+        const metadata = event.data.peerSender
+          ? { ...event.metadata, peerMessage: event.data.peerSender }
+          : event.metadata
         return adapter.appendMessage(
           SessionMessage.User.make({
             id: event.data.messageID,
             type: "user",
-            metadata: event.metadata,
+            ...(metadata ? { metadata } : {}),
             text: event.data.prompt.text,
             files: event.data.prompt.files,
             agents: event.data.prompt.agents,

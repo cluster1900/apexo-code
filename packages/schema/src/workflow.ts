@@ -35,6 +35,14 @@ export const Definition = Schema.Struct({
   stages: Schema.Array(Stage).check(Schema.isMinLength(1), Schema.isMaxLength(64)),
 })
 export type Definition = typeof Definition.Type
+export const ScriptLanguage = Schema.Literals(["rhai", "javascript"]).annotate({
+  identifier: "Workflow.ScriptLanguage",
+})
+export type ScriptLanguage = typeof ScriptLanguage.Type
+export const SourceLanguage = Schema.Literals(["builtin", "rhai", "javascript"]).annotate({
+  identifier: "Workflow.SourceLanguage",
+})
+export type SourceLanguage = typeof SourceLanguage.Type
 export const Source = Schema.Union([
   Schema.Struct({
     type: Schema.Literal("saved"),
@@ -44,6 +52,7 @@ export const Source = Schema.Union([
     type: Schema.Literal("script"),
     name: Schema.String.check(Schema.isPattern(/^[a-z][a-z0-9-]{0,63}$/)),
     script: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(512_000)),
+    language: optional(ScriptLanguage),
   }),
   Schema.Struct({ type: Schema.Literal("definition"), definition: Definition }),
   Schema.Struct({ type: Schema.Literal("builtin"), name: Schema.Literal("deep-research") }),
@@ -109,6 +118,7 @@ export const Resume = Schema.Struct({ agentBudget: optional(AgentBudget) })
 export const SourceEntry = Schema.Struct({
   name: Schema.String,
   scope: Schema.Literals(["builtin", "project", "user"]),
+  language: optional(SourceLanguage),
   description: optional(Schema.String),
 }).annotate({ identifier: "Workflow.SourceEntry" })
 export type SourceEntry = typeof SourceEntry.Type

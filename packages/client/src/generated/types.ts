@@ -1495,6 +1495,7 @@ export type SessionsHistoryOutput = {
               readonly effect: "allow" | "deny" | "ask"
             }>
           }
+          readonly peerSender?: { readonly fromSessionID: string; readonly fromDescription?: string }
         }
       }
     | {
@@ -1541,6 +1542,7 @@ export type SessionsHistoryOutput = {
               readonly effect: "allow" | "deny" | "ask"
             }>
           }
+          readonly peerSender?: { readonly fromSessionID: string; readonly fromDescription?: string }
         }
       }
     | {
@@ -2249,6 +2251,7 @@ export type SessionsEventsOutput =
             readonly effect: "allow" | "deny" | "ask"
           }>
         }
+        readonly peerSender?: { readonly fromSessionID: string; readonly fromDescription?: string }
       }
     }
   | {
@@ -2295,6 +2298,7 @@ export type SessionsEventsOutput =
             readonly effect: "allow" | "deny" | "ask"
           }>
         }
+        readonly peerSender?: { readonly fromSessionID: string; readonly fromDescription?: string }
       }
     }
   | {
@@ -4109,6 +4113,8 @@ export type ServerTaskSendOutput = {
   readonly status: "admitted" | "promoted" | "cancelled" | "interrupted"
   readonly admittedAt: number
   readonly promotedAt?: number
+  readonly fromSessionID?: string
+  readonly peer?: boolean
 }
 
 export type ServerTaskGetInput = {
@@ -4124,6 +4130,8 @@ export type ServerTaskGetOutput = {
   readonly status: "admitted" | "promoted" | "cancelled" | "interrupted"
   readonly admittedAt: number
   readonly promotedAt?: number
+  readonly fromSessionID?: string
+  readonly peer?: boolean
 }
 
 export type ServerTaskListInput = {
@@ -6123,7 +6131,12 @@ export type ServerWorkflowLaunchInput = {
   readonly source: {
     readonly source:
       | { readonly type: "saved"; readonly name: string }
-      | { readonly type: "script"; readonly name: string; readonly script: string }
+      | {
+          readonly type: "script"
+          readonly name: string
+          readonly script: string
+          readonly language?: "rhai" | "javascript"
+        }
       | {
           readonly type: "definition"
           readonly definition: {
@@ -6151,7 +6164,12 @@ export type ServerWorkflowLaunchInput = {
   readonly args?: {
     readonly source:
       | { readonly type: "saved"; readonly name: string }
-      | { readonly type: "script"; readonly name: string; readonly script: string }
+      | {
+          readonly type: "script"
+          readonly name: string
+          readonly script: string
+          readonly language?: "rhai" | "javascript"
+        }
       | {
           readonly type: "definition"
           readonly definition: {
@@ -6179,7 +6197,12 @@ export type ServerWorkflowLaunchInput = {
   readonly agentBudget?: {
     readonly source:
       | { readonly type: "saved"; readonly name: string }
-      | { readonly type: "script"; readonly name: string; readonly script: string }
+      | {
+          readonly type: "script"
+          readonly name: string
+          readonly script: string
+          readonly language?: "rhai" | "javascript"
+        }
       | {
           readonly type: "definition"
           readonly definition: {
@@ -6207,7 +6230,12 @@ export type ServerWorkflowLaunchInput = {
   readonly concurrency?: {
     readonly source:
       | { readonly type: "saved"; readonly name: string }
-      | { readonly type: "script"; readonly name: string; readonly script: string }
+      | {
+          readonly type: "script"
+          readonly name: string
+          readonly script: string
+          readonly language?: "rhai" | "javascript"
+        }
       | {
           readonly type: "definition"
           readonly definition: {
@@ -6235,7 +6263,12 @@ export type ServerWorkflowLaunchInput = {
   readonly model?: {
     readonly source:
       | { readonly type: "saved"; readonly name: string }
-      | { readonly type: "script"; readonly name: string; readonly script: string }
+      | {
+          readonly type: "script"
+          readonly name: string
+          readonly script: string
+          readonly language?: "rhai" | "javascript"
+        }
       | {
           readonly type: "definition"
           readonly definition: {
@@ -6263,7 +6296,12 @@ export type ServerWorkflowLaunchInput = {
   readonly agent?: {
     readonly source:
       | { readonly type: "saved"; readonly name: string }
-      | { readonly type: "script"; readonly name: string; readonly script: string }
+      | {
+          readonly type: "script"
+          readonly name: string
+          readonly script: string
+          readonly language?: "rhai" | "javascript"
+        }
       | {
           readonly type: "definition"
           readonly definition: {
@@ -6315,6 +6353,7 @@ export type ServerWorkflowSourcesInput = { readonly sessionID: { readonly sessio
 export type ServerWorkflowSourcesOutput = ReadonlyArray<{
   readonly name: string
   readonly scope: "builtin" | "project" | "user"
+  readonly language?: "builtin" | "rhai" | "javascript"
   readonly description?: string
 }>
 
@@ -6323,7 +6362,12 @@ export type ServerWorkflowValidateInput = {
   readonly source: {
     readonly source:
       | { readonly type: "saved"; readonly name: string }
-      | { readonly type: "script"; readonly name: string; readonly script: string }
+      | {
+          readonly type: "script"
+          readonly name: string
+          readonly script: string
+          readonly language?: "rhai" | "javascript"
+        }
       | {
           readonly type: "definition"
           readonly definition: {
@@ -6378,7 +6422,12 @@ export type ServerWorkflowStartInput = {
   readonly source: {
     readonly source:
       | { readonly type: "saved"; readonly name: string }
-      | { readonly type: "script"; readonly name: string; readonly script: string }
+      | {
+          readonly type: "script"
+          readonly name: string
+          readonly script: string
+          readonly language?: "rhai" | "javascript"
+        }
       | {
           readonly type: "definition"
           readonly definition: {
@@ -6404,7 +6453,12 @@ export type ServerWorkflowStartInput = {
   readonly args?: {
     readonly source:
       | { readonly type: "saved"; readonly name: string }
-      | { readonly type: "script"; readonly name: string; readonly script: string }
+      | {
+          readonly type: "script"
+          readonly name: string
+          readonly script: string
+          readonly language?: "rhai" | "javascript"
+        }
       | {
           readonly type: "definition"
           readonly definition: {
@@ -6430,7 +6484,12 @@ export type ServerWorkflowStartInput = {
   readonly agentBudget?: {
     readonly source:
       | { readonly type: "saved"; readonly name: string }
-      | { readonly type: "script"; readonly name: string; readonly script: string }
+      | {
+          readonly type: "script"
+          readonly name: string
+          readonly script: string
+          readonly language?: "rhai" | "javascript"
+        }
       | {
           readonly type: "definition"
           readonly definition: {
@@ -6456,7 +6515,12 @@ export type ServerWorkflowStartInput = {
   readonly concurrency?: {
     readonly source:
       | { readonly type: "saved"; readonly name: string }
-      | { readonly type: "script"; readonly name: string; readonly script: string }
+      | {
+          readonly type: "script"
+          readonly name: string
+          readonly script: string
+          readonly language?: "rhai" | "javascript"
+        }
       | {
           readonly type: "definition"
           readonly definition: {

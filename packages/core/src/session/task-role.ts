@@ -15,6 +15,7 @@ export type Role = {
   readonly launchID?: string
   readonly scheduledLaunchID?: string
   readonly allowMcpInteraction?: boolean
+  readonly peerMessages?: boolean
   readonly hooks?: SessionHookSnapshot.Snapshot
   readonly inputID: SessionMessage.ID
   readonly record: SessionTaskStore.Record
@@ -79,17 +80,21 @@ export const node = makeGlobalNode({
 
 const restricted = new Set(["workflow", "update_goal"])
 const delegationTools = new Set(["task", "task_output", "task_wait", "task_cancel", "send_subagent_message"])
+const peerOnlyTools = new Set(["list_peer_subagents"])
 export function materialize(
   base: ToolRegistry.Materialization,
   scheduled = false,
   delegation?: SessionTaskStore.Delegation,
   sourcePolicy?: SessionChildPolicy.Policy,
+  peerMessages = false,
 ): ToolRegistry.Materialization {
+  const canDelegate = delegation !== undefined && delegation.depth < delegation.maxDepth
   const definitions = base.definitions.filter(
     (tool) =>
       (!sourcePolicy || SessionChildPolicy.allows(sourcePolicy, tool.name)) &&
       !restricted.has(tool.name) &&
-      (!delegationTools.has(tool.name) || (delegation !== undefined && delegation.depth < delegation.maxDepth)) &&
+      (!peerOnlyTools.has(tool.name) || peerMessages) &&
+      (!delegationTools.has(tool.name) || canDelegate || (tool.name === "send_subagent_message" && peerMessages)) &&
       (scheduled || !tool.name.startsWith("scheduler_")),
   )
   return {

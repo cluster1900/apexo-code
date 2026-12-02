@@ -88,7 +88,9 @@ const make = Effect.gen(function* () {
             vars: Schema.Record(Schema.String, Schema.Json),
           }),
         )(payload)
-        const file = path.join(location.directory, ".apexo", "workflows", "templates", input.name)
+        const primary = path.join(location.directory, ".apexo", "workflows", "templates", input.name)
+        const fallback = path.join(location.directory, ".grok", "workflows", "templates", input.name)
+        const file = (yield* fs.exists(primary)) ? primary : (yield* fs.exists(fallback)) ? fallback : primary
         yield* permission.assert({
           action: "read",
           resources: [file],

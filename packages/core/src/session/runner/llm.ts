@@ -761,6 +761,7 @@ const layer = Layer.effect(
                   taskRole.scheduledLaunchID !== undefined,
                   taskRole.record.delegation,
                   taskRole.record.sourcePolicy,
+                  taskRole.peerMessages === true,
                 )
               : managedTools
           const plannedTools = plan && roleTools ? SessionPlan.materialize(roleTools) : roleTools

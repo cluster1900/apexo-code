@@ -104,7 +104,7 @@ export function resolve(source: Workflow.Source) {
     source.type === "script"
       ? {
           name: source.name,
-          description: "Saved Rhai workflow",
+          description: source.language === "javascript" ? "Saved JavaScript workflow" : "Saved Rhai workflow",
           stages: [{ name: "script", prompt: "Run saved workflow" }],
         }
       : source.type === "builtin"

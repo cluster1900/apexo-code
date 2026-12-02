@@ -90,7 +90,14 @@ export function terminalMessages(sessionID: string, directory: string, source: r
             model: { providerID: current.model.providerID, modelID: current.model.id, variant: current.model.variant },
           },
           parts: [
-            { id: `${message.id}:text`, sessionID, messageID: message.id, type: "text", text: message.text },
+            {
+              id: `${message.id}:text`,
+              sessionID,
+              messageID: message.id,
+              type: "text",
+              text: message.text,
+              ...(message.metadata ? { metadata: message.metadata } : {}),
+            },
             ...(message.files ?? []).map(
               (file, index): FilePart => ({
                 id: `${message.id}:file:${index}`,

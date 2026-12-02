@@ -222,7 +222,7 @@ function userMessage(
 
 function userParts(sessionID: string, message: User): Part[] {
   return [
-    textPart(sessionID, message.id, 0, message.text),
+    textPart(sessionID, message.id, 0, message.text, undefined, message.metadata),
     ...(message.files ?? []).map(
       (file, index): FilePart => ({
         id: `${message.id}:file:${index}`,
@@ -320,7 +320,14 @@ function assistantParts(sessionID: string, message: SessionMessageAssistant): Pa
   })
 }
 
-function textPart(sessionID: string, messageID: string, ordinal: number, text: string, synthetic?: boolean): Part {
+function textPart(
+  sessionID: string,
+  messageID: string,
+  ordinal: number,
+  text: string,
+  synthetic?: boolean,
+  metadata?: Record<string, unknown>,
+): Part {
   return {
     id: sessionMessagePartID(messageID, "text", ordinal),
     sessionID,
@@ -328,6 +335,7 @@ function textPart(sessionID: string, messageID: string, ordinal: number, text: s
     type: "text",
     text,
     synthetic,
+    ...(metadata ? { metadata } : {}),
   }
 }
 

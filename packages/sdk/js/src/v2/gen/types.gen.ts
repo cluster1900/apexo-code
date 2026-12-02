@@ -928,6 +928,7 @@ export type GlobalEvent = {
           delivery: "steer" | "queue"
           origin?: SessionInputOrigin1
           executionPolicy?: SessionInputExecutionPolicy
+          peerSender?: SessionNextEventPeerSender
         }
       }
     | {
@@ -941,6 +942,7 @@ export type GlobalEvent = {
           delivery: "steer" | "queue"
           origin?: SessionInputOrigin1
           executionPolicy?: SessionInputExecutionPolicy
+          peerSender?: SessionNextEventPeerSender
         }
       }
     | {
@@ -2310,6 +2312,7 @@ export type Config = {
   }
   task?: {
     activeMessages?: boolean
+    peerMessages?: boolean
     maxDepth?: number
   }
   toolset?: {
@@ -3917,6 +3920,11 @@ export type SessionInputExecutionPolicy = {
   permissionRules?: PermissionV2Ruleset
 }
 
+export type SessionNextEventPeerSender = {
+  fromSessionID: string
+  fromDescription?: string
+}
+
 export type SessionNextRetryError = {
   message: string
   statusCode?: number
@@ -4320,6 +4328,7 @@ export type SyncEventSessionNextPrompted = {
       delivery: "steer" | "queue"
       origin?: SessionInputOrigin1
       executionPolicy?: SessionInputExecutionPolicy
+      peerSender?: SessionNextEventPeerSender
     }
   }
 }
@@ -4340,6 +4349,7 @@ export type SyncEventSessionNextPromptAdmitted = {
       delivery: "steer" | "queue"
       origin?: SessionInputOrigin1
       executionPolicy?: SessionInputExecutionPolicy
+      peerSender?: SessionNextEventPeerSender
     }
   }
 }
@@ -5734,6 +5744,7 @@ export type SessionNextPrompted = {
     delivery: "steer" | "queue"
     origin?: SessionInputOrigin1
     executionPolicy?: SessionInputExecutionPolicy
+    peerSender?: SessionNextEventPeerSender
   }
 }
 
@@ -5757,6 +5768,7 @@ export type SessionNextPromptAdmitted = {
     delivery: "steer" | "queue"
     origin?: SessionInputOrigin1
     executionPolicy?: SessionInputExecutionPolicy
+    peerSender?: SessionNextEventPeerSender
   }
 }
 
@@ -6333,6 +6345,8 @@ export type TaskMessageReceipt = {
   status: "admitted" | "promoted" | "cancelled" | "interrupted"
   admittedAt: number
   promotedAt?: number
+  fromSessionID?: string
+  peer?: boolean
 }
 
 export type TaskStatus = "running" | "completed" | "failed" | "cancelled" | "interrupted"
@@ -6706,6 +6720,8 @@ export type WorkflowInfo = {
   children: Array<string>
 }
 
+export type WorkflowScriptLanguage = "rhai" | "javascript"
+
 export type WorkflowSource =
   | {
       type: "saved"
@@ -6715,6 +6731,7 @@ export type WorkflowSource =
       type: "script"
       name: string
       script: string
+      language?: WorkflowScriptLanguage
     }
   | {
       type: "definition"
@@ -6749,9 +6766,12 @@ export type WorkflowLaunch = {
   agent?: string
 }
 
+export type WorkflowSourceLanguage = "builtin" | "rhai" | "javascript"
+
 export type WorkflowSourceEntry = {
   name: string
   scope: "builtin" | "project" | "user"
+  language?: WorkflowSourceLanguage
   description?: string
 }
 
@@ -8771,6 +8791,7 @@ export type EventSessionNextPrompted = {
     delivery: "steer" | "queue"
     origin?: SessionInputOrigin1
     executionPolicy?: SessionInputExecutionPolicy
+    peerSender?: SessionNextEventPeerSender
   }
 }
 
@@ -8785,6 +8806,7 @@ export type EventSessionNextPromptAdmitted = {
     delivery: "steer" | "queue"
     origin?: SessionInputOrigin1
     executionPolicy?: SessionInputExecutionPolicy
+    peerSender?: SessionNextEventPeerSender
   }
 }
 

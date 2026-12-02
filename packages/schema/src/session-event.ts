@@ -26,6 +26,14 @@ export const Source = Schema.Struct({
 })
 export interface Source extends Schema.Schema.Type<typeof Source> {}
 
+export const PeerSender = Schema.Struct({
+  fromSessionID: SessionID,
+  fromDescription: optional(Schema.String),
+}).annotate({
+  identifier: "session.next.event.peerSender",
+})
+export interface PeerSender extends Schema.Schema.Type<typeof PeerSender> {}
+
 const Base = {
   timestamp: DateTimeUtcFromMillis,
   sessionID: SessionID,
@@ -37,6 +45,7 @@ const PromptFields = {
   delivery: Delivery,
   origin: SessionInput.Origin.pipe(Schema.withDecodingDefault(Effect.succeed("unknown" as const))),
   executionPolicy: SessionInput.ExecutionPolicy.pipe(optional),
+  peerSender: PeerSender.pipe(optional),
 }
 
 const options = {

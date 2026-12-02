@@ -1528,6 +1528,21 @@ function UserMessage(props: {
     return texts.join("\n\n")
   })
   const files = createMemo(() => props.parts.flatMap((x) => (x.type === "file" ? [x] : [])))
+  const peerSender = createMemo(() => {
+    for (const part of props.parts) {
+      if (part.type !== "text" || !part.metadata) continue
+      const raw = part.metadata.peerMessage
+      if (!raw || typeof raw !== "object" || Array.isArray(raw)) continue
+      const record = raw as Record<string, unknown>
+      if (typeof record.fromSessionID !== "string" || !record.fromSessionID) continue
+      return {
+        fromSessionID: record.fromSessionID,
+        fromDescription:
+          typeof record.fromDescription === "string" && record.fromDescription ? record.fromDescription : undefined,
+      }
+    }
+    return undefined
+  })
   const { theme } = useTheme()
   const [hover, setHover] = createSignal(false)
   const queued = createMemo(() => props.pending !== undefined && props.index > props.pending)
@@ -1562,6 +1577,16 @@ function UserMessage(props: {
             backgroundColor={hover() ? theme.backgroundElement : theme.backgroundPanel}
             flexShrink={0}
           >
+            <Show when={peerSender()}>
+              {(sender) => (
+                <text fg={theme.textMuted}>
+                  ↳ From peer subagent:{" "}
+                  {sender().fromDescription
+                    ? `${sender().fromDescription} (${sender().fromSessionID.slice(0, 12)})`
+                    : sender().fromSessionID}
+                </text>
+              )}
+            </Show>
             <text fg={theme.text}>{text()}</text>
             <Show when={files().length}>
               <box

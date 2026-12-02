@@ -44,6 +44,7 @@ const RULE_PREFIX_ALIASES: Record<string, string> = {
   agent: "task",
   spawn_subagent: "task",
   send_subagent_message: "task",
+  list_peer_subagents: "task",
 }
 
 export function canonicalToolName(name: string): string {

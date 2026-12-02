@@ -13,6 +13,7 @@ import { WorkflowStore } from "./store"
 import { WorkflowEffort } from "./effort"
 import { WorkflowLimits } from "./limits"
 import { WorkflowInterpreter } from "./interpreter"
+import { WorkflowJsRunner } from "./js-runner"
 
 const Options = Schema.Struct({
   prompt: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(64_000)),
@@ -46,11 +47,16 @@ export function make(
   return (initial, driver) =>
     Effect.scoped(
       Effect.gen(function* () {
-        const executable = yield* WorkflowInterpreter.executable(filesystem)
+        const command =
+          initial.scriptLanguage === "javascript"
+            ? WorkflowJsRunner.command()
+            : ChildProcess.make(yield* WorkflowInterpreter.executable(filesystem), [], {
+                stdin: "pipe",
+                stdout: "pipe",
+                stderr: "pipe",
+              })
         const replies = yield* Queue.unbounded<Uint8Array>()
-        const child = yield* processes.spawn(
-          ChildProcess.make(executable, [], { stdin: "pipe", stdout: "pipe", stderr: "pipe" }),
-        )
+        const child = yield* processes.spawn(command)
         yield* Stream.fromQueue(replies).pipe(Stream.run(child.stdin), Effect.forkChild)
         yield* child.stderr.pipe(Stream.runDrain, Effect.forkChild)
         const send = (value: unknown) => Queue.offer(replies, new TextEncoder().encode(`${JSON.stringify(value)}\n`))

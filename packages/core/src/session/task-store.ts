@@ -62,6 +62,7 @@ export const Request = Schema.Struct({
   executionPolicy: optional(SessionInput.ExecutionPolicy),
   background: optional(Schema.Boolean),
   activeMessages: optional(Schema.Boolean),
+  peerMessages: optional(Schema.Boolean),
 })
 export type Request = typeof Request.Type
 export const Launch = Schema.Struct({
@@ -178,6 +179,23 @@ export function make(db: Database.Interface["db"]) {
           current = verifiedParent
         }
         return yield* new Failure({ code: "storage", message: "Task ownership is invalid" })
+      }),
+    )
+  const sibling = (senderID: SessionSchema.ID, targetID: SessionSchema.ID) =>
+    storage(
+      Effect.gen(function* () {
+        if (senderID === targetID)
+          return yield* new Failure({ code: "invalid", message: "A Task cannot send a peer message to itself" })
+        const [sender, target] = yield* Effect.all([read(senderID), read(targetID)])
+        if (!sender || !target || sender.parentID !== target.parentID || sender.parentCreated !== target.parentCreated)
+          return yield* new Failure({
+            code: "missing",
+            message: "Target Task is not a sibling under the same parent Session",
+          })
+        return {
+          sender: yield* owned(sender.parentID, senderID),
+          target: yield* owned(target.parentID, targetID),
+        }
       }),
     )
   const children = (parentID: SessionSchema.ID) =>
@@ -309,6 +327,7 @@ export function make(db: Database.Interface["db"]) {
     read,
     owned,
     descendant,
+    sibling,
     children,
     launch,
     create: (record: Record) =>
