@@ -1,5 +1,19 @@
 const PROVIDER_ID = /^[a-z0-9][a-z0-9-_]*$/
-const OPENAI_COMPATIBLE = "@ai-sdk/openai-compatible"
+
+const packages = {
+  chat: "@ai-sdk/openai-compatible",
+  responses: "@ai-sdk/openai",
+} as const
+
+export type CustomProviderApi = keyof typeof packages
+
+export function isCustomProviderConfig(providerID: string, provider?: { npm?: string; models?: object }) {
+  return (
+    (provider?.npm === packages.chat || (provider?.npm === packages.responses && providerID !== "openai")) &&
+    !!provider.models &&
+    Object.keys(provider.models).length > 0
+  )
+}
 
 type Translator = (key: string, vars?: Record<string, string | number | boolean>) => string
 
@@ -31,6 +45,7 @@ export type FormState = {
   providerID: string
   name: string
   baseURL: string
+  api?: CustomProviderApi
   apiKey: string
   models: ModelRow[]
   headers: HeaderRow[]
@@ -160,7 +175,7 @@ export function validateCustomProvider(input: ValidateArgs) {
       name,
       key,
       config: {
-        npm: OPENAI_COMPATIBLE,
+        npm: packages[input.form.api ?? "chat"],
         name,
         ...(env ? { env: [env] } : {}),
         options: {

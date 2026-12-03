@@ -147,6 +147,24 @@ describe("plugin.openai.ws", () => {
 })
 
 describe("plugin.openai.ws-pool", () => {
+  test("uses HTTP for a custom origin during the built-in WebSocket rollout", async () => {
+    let upgrades = 0
+    await using server = await createWebSocketServer((socket) => {
+      upgrades++
+      socket.close()
+    })
+    const fetch = OpenAIWebSocketPool.createWebSocketFetch({ origin: "https://api.openai.com" })
+
+    try {
+      const response = await fetch(server.url, streamRequest())
+      expect(await response.text()).toBe("http")
+      expect(server.httpRequests).toHaveLength(1)
+      expect(upgrades).toBe(0)
+    } finally {
+      fetch.close()
+    }
+  })
+
   test("reuses one healthy websocket for sequential requests", async () => {
     let connections = 0
     let messages = 0

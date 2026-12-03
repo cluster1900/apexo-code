@@ -5,6 +5,7 @@ import { OpenAIWebSocketPool } from "./ws-pool"
 
 export interface OpenAIPluginOptions {
   experimentalWebSockets?: boolean
+  websocketOrigin?: string
 }
 
 // OpenAI is API-key only in this build; the ChatGPT Plus/Pro (Codex) OAuth flow has been removed.
@@ -25,7 +26,10 @@ export async function OpenAIPlugin(_input: PluginInput, options: OpenAIPluginOpt
       provider: "openai",
       async loader() {
         if (!options.experimentalWebSockets) return {}
-        const websocketFetch = OpenAIWebSocketPool.createWebSocketFetch({ httpFetch: fetch })
+        const websocketFetch = OpenAIWebSocketPool.createWebSocketFetch({
+          httpFetch: fetch,
+          origin: options.websocketOrigin,
+        })
         websocketFetches.push(websocketFetch)
         websocketFetchInstalled = true
         return { fetch: websocketFetch }

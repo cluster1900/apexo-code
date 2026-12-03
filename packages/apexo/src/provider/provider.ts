@@ -172,8 +172,10 @@ function custom(dep: CustomDep): Record<string, CustomLoader> {
     openai: () =>
       Effect.succeed({
         autoload: false,
-        async getModel(sdk: any, modelID: string, _options?: Record<string, any>) {
-          return sdk.responses(modelID)
+        async getModel(sdk: BundledSDK, modelID: string, _options?: Record<string, unknown>, model?: Model) {
+          return model?.api.npm === "@ai-sdk/openai" && sdk.responses
+            ? sdk.responses(modelID)
+            : sdk.languageModel(modelID)
         },
         options: { headerTimeout: OPENAI_HEADER_TIMEOUT_DEFAULT },
       }),

@@ -5,7 +5,7 @@ import { partDefaultOpen } from "@apexo/session-ui/message-part"
 import { createMarkdownParser } from "@apexo/ui/context/marked-parser"
 import { Timeline } from "@/pages/session/timeline/rows"
 import { redactSecrets } from "@/utils/server-errors"
-import { validateCustomProvider } from "@/components/dialog-custom-provider-form"
+import { isCustomProviderConfig, validateCustomProvider } from "@/components/dialog-custom-provider-form"
 import { displayName, projectForSession } from "@/pages/layout/helpers"
 import { extractPromptFromParts } from "@/utils/prompt"
 import { dict as zhDict } from "@/i18n/zh"
@@ -147,6 +147,30 @@ describe("stripInlineThink and readPartText", () => {
     })
     expect(res.result).toBeUndefined()
     expect(res.err.providerID).toContain("minimax-custom")
+  })
+
+  test.each([
+    [undefined, "@ai-sdk/openai-compatible"],
+    ["responses", "@ai-sdk/openai"],
+  ] as const)("saves the selected custom provider API (%s)", (api, npm) => {
+    const res = validateCustomProvider({
+      form: {
+        providerID: "test-gateway",
+        name: "Test Gateway",
+        baseURL: "https://gateway.example/v1",
+        api,
+        apiKey: "",
+        models: [{ row: "model", id: "gpt-5.6-terra", name: "gpt-5.6-terra", err: {} }],
+        headers: [],
+        err: {},
+      },
+      disabledProviders: [],
+      existingProviderIDs: new Set(),
+      t: (key) => key,
+    })
+    expect(res.result?.config.npm).toBe(npm)
+    expect(res.result?.config.models).toEqual({ "gpt-5.6-terra": { name: "gpt-5.6-terra" } })
+    expect(isCustomProviderConfig("test-gateway", res.result?.config)).toBe(true)
   })
 
   test("displayName returns Default Project title when set (#54, #123)", () => {

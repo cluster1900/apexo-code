@@ -3,6 +3,7 @@ import { useDialog } from "@apexo/ui/context/dialog"
 import { Dialog } from "@apexo/ui/dialog"
 import { IconButton } from "@apexo/ui/icon-button"
 import { ProviderIcon } from "@apexo/ui/provider-icon"
+import { Select } from "@apexo/ui/select"
 import { useMutation } from "@tanstack/solid-query"
 import { TextField } from "@apexo/ui/text-field"
 import { showToast } from "@/utils/toast"
@@ -13,7 +14,15 @@ import { useModels } from "@/context/models"
 import { useServerSDK } from "@/context/server-sdk"
 import { useServerSync } from "@/context/server-sync"
 import { useLanguage } from "@/context/language"
-import { type FormState, headerRow, modelRow, validateCustomProvider } from "./dialog-custom-provider-form"
+import {
+  type CustomProviderApi,
+  type FormState,
+  headerRow,
+  modelRow,
+  validateCustomProvider,
+} from "./dialog-custom-provider-form"
+
+const apiOptions: CustomProviderApi[] = ["chat", "responses"]
 
 type Props = {
   onBack: () => void
@@ -52,6 +61,7 @@ export function CustomProviderForm(props: { autofocus?: boolean; onComplete?: ()
     providerID: "",
     name: "",
     baseURL: "",
+    api: "chat",
     apiKey: "",
     models: [modelRow()],
     headers: [headerRow()],
@@ -157,10 +167,15 @@ export function CustomProviderForm(props: { autofocus?: boolean; onComplete?: ()
     }
     if (res.status === 404) {
       const modelID = Object.keys(result.config.models ?? {})[0] ?? "default"
-      const probe = await fetch(`${base}/chat/completions`, {
+      const responses = result.config.npm === "@ai-sdk/openai"
+      const probe = await fetch(`${base}${responses ? "/responses" : "/chat/completions"}`, {
         method: "POST",
         headers: { ...headers, "Content-Type": "application/json" },
-        body: JSON.stringify({ model: modelID, messages: [{ role: "user", content: "ping" }], max_tokens: 1 }),
+        body: JSON.stringify(
+          responses
+            ? { model: modelID, input: "ping", max_output_tokens: 16, store: false }
+            : { model: modelID, messages: [{ role: "user", content: "ping" }], max_tokens: 1 },
+        ),
         signal: AbortSignal.timeout(6000),
       }).catch(() => undefined)
       if (!probe) return language.t("provider.connect.apiKey.invalid")
@@ -274,6 +289,17 @@ export function CustomProviderForm(props: { autofocus?: boolean; onComplete?: ()
             validationState={form.err.baseURL ? "invalid" : undefined}
             error={form.err.baseURL}
           />
+          <div class="flex items-center justify-between gap-4">
+            <span class="text-12-medium text-text-weak">{language.t("provider.custom.field.api.label")}</span>
+            <Select
+              options={apiOptions}
+              current={form.api}
+              label={(option) => language.t(`provider.custom.field.api.${option}`)}
+              onSelect={(option) => option && setForm("api", option)}
+              variant="secondary"
+              aria-label={language.t("provider.custom.field.api.label")}
+            />
+          </div>
           <TextField
             type="password"
             label={language.t("provider.custom.field.apiKey.label")}

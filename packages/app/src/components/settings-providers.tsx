@@ -10,6 +10,7 @@ import { useServerProtocol, useServerSDK } from "@/context/server-sdk"
 import { useServerSync } from "@/context/server-sync"
 import { DialogConnectProvider, useProviderConnectController } from "./dialog-connect-provider"
 import { DialogCustomProvider } from "./dialog-custom-provider"
+import { isCustomProviderConfig } from "./dialog-custom-provider-form"
 import { SettingsList } from "./settings-list"
 import { SettingsServerPicker, SettingsServerScope } from "./settings-server-picker"
 
@@ -82,13 +83,8 @@ const SettingsProvidersContent: Component<{ onBack?: () => void }> = (props) => 
 
   const note = (id: string) => PROVIDER_NOTES.find((item) => item.match(id))?.key
 
-  const isConfigCustom = (providerID: string) => {
-    const provider = serverSync().data.config.provider?.[providerID]
-    if (!provider) return false
-    if (provider.npm !== "@ai-sdk/openai-compatible") return false
-    if (!provider.models || Object.keys(provider.models).length === 0) return false
-    return true
-  }
+  const isConfigCustom = (providerID: string) =>
+    isCustomProviderConfig(providerID, serverSync().data.config.provider?.[providerID])
 
   const disableProvider = async (providerID: string, name: string) => {
     if (protocol() !== "v1") return

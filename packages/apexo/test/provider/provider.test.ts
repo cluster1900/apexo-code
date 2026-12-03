@@ -314,6 +314,28 @@ it.instance("getModel returns model for valid provider/model", () =>
   }),
 )
 
+it.instance(
+  "explicit OpenAI-compatible SDK under openai uses Chat Completions",
+  Effect.gen(function* () {
+    const provider = yield* Provider.Service
+    const model = yield* provider.getModel(ProviderV2.ID.openai, ModelV2.ID.make("gpt-5.6-terra"))
+    const language = yield* provider.getLanguage(model)
+    expect(language.provider).toBe("openai.chat")
+    expect(language.modelId).toBe("gpt-5.6-terra")
+  }),
+  {
+    config: {
+      provider: {
+        openai: {
+          npm: "@ai-sdk/openai-compatible",
+          options: { apiKey: "fixture", baseURL: "https://gateway.example/v1" },
+          models: { "gpt-5.6-terra": {} },
+        },
+      },
+    },
+  },
+)
+
 it.instance("getModel throws ModelNotFoundError for invalid model", () =>
   Effect.gen(function* () {
     yield* set("ANTHROPIC_API_KEY", "test-api-key")

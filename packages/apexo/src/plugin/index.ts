@@ -72,6 +72,7 @@ function internalPlugins(flags: RuntimeFlags.Info): PluginInstance[] {
     (input) =>
       OpenAIPlugin(input, {
         experimentalWebSockets: experimentalWebSocketsEnabled({ enabled: flags.experimentalWebSockets }),
+        websocketOrigin: flags.experimentalWebSockets ? undefined : "https://api.openai.com",
       }),
     XaiAuthPlugin,
     LocalQwenPlugin,
