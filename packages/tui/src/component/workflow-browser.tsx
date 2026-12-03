@@ -51,6 +51,15 @@ export function WorkflowBrowser(props: {
     confirm: false, preview: false,
   })
   const selected = () => state.runs[state.selected]
+  const selectedSource = () =>
+    state.source === "builtin:deep-research"
+      ? state.sources.find((entry) => entry.scope === "builtin" && entry.name === "deep-research")
+      : state.sources.find((entry) => entry.scope !== "builtin" && entry.name === state.source.slice(6))
+  const sourceDisplay = () => {
+    const entry = selectedSource()
+    if (!entry?.language || entry.language === "builtin") return state.source
+    return `${state.source} [${entry.language === "javascript" ? "js" : "rhai"}]`
+  }
   const source = (): WorkflowSource => state.source === "builtin:deep-research" ? { type: "builtin", name: "deep-research" } : { type: "saved", name: state.source.slice(6) }
   const run = async (work: () => Promise<void>) => {
     if (state.pending) return
@@ -142,7 +151,7 @@ export function WorkflowBrowser(props: {
   return <box height={props.height ?? Math.min(dimensions().height - 6, 26)} flexDirection="column" paddingLeft={1} paddingRight={1}>
     <text flexShrink={0} fg={props.theme().text}><b>Workflows</b> · separate child sessions; closing keeps runs active</text>
     <Show when={state.editing} fallback={<Show when={state.preview && selected()} fallback={<>
-      <text flexShrink={0} fg={props.theme().highlight}>Source: {state.source} · Tab selects source</text>
+      <text flexShrink={0} fg={props.theme().highlight}>Source: {sourceDisplay()} · Tab selects source</text>
       <text flexShrink={0} fg={props.theme().muted}>Budget {state.budget} · Concurrency {state.concurrency} · Args {state.args}</text>
       <text flexShrink={0} fg={props.theme().muted}>a arguments · b budget · c concurrency · v validate · s start · r refresh</text>
       <Show when={state.confirm}><text flexShrink={0} fg={props.theme().error}>Stop selected workflow and active children? y confirm · n keep</text></Show>

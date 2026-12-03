@@ -28,6 +28,8 @@ const HOOK_CONFIG_CANDIDATES = [
   ".grok/sandbox.toml",
   ".apexo/sandbox.toml",
 ]
+const DEV_TOOL_CONFIG_SUBDIRS = ["git", "go", "npm", "pip", "uv"] as const
+
 const STRICT_SYSTEM_READ_ROOTS = [
   "/System",
   "/usr",
@@ -109,9 +111,13 @@ export const resolve = (input: {
         ...resolvedProfile.deny,
       ]
       const compiledDenies = await compileDenyEntries(rawDenies, workspace, home)
-      const denyLiterals = [
-        ...new Set([...compiledDenies.literals, ...(input.extraDenyLiterals ?? [])]),
-      ].sort()
+      const defaults = await resolveDefaultSensitiveDenies(
+        home,
+        workspace,
+        resolvedProfile.base,
+        input.home === undefined,
+      )
+      const denyLiterals = [...new Set([...compiledDenies.literals, ...(input.extraDenyLiterals ?? [])])].sort()
       const denyGlobMap = new Map<string, CommandSandboxPolicy.DenyGlob>()
       for (const glob of [...compiledDenies.globs, ...(input.extraDenyGlobs ?? [])]) {
         denyGlobMap.set(`${glob.pattern}\0${glob.regex}`, glob)
@@ -158,6 +164,8 @@ export const resolve = (input: {
         ancestors,
         ...(readOnly.length > 0 ? { readOnly } : {}),
         ...(readWrite.length > 0 ? { readWrite } : {}),
+        ...(defaults.denyLiterals.length > 0 ? { defaultDenyLiterals: defaults.denyLiterals } : {}),
+        ...(defaults.readAllow.length > 0 ? { defaultReadAllow: defaults.readAllow } : {}),
         ...(denyLiterals.length > 0 ? { denyLiterals } : {}),
         ...(denyGlobs.length > 0 ? { denyGlobs } : {}),
       }
@@ -275,15 +283,44 @@ export async function resolveTarget(rawPath: string, cwd = "/"): Promise<{ lexic
   return { lexical, canonical }
 }
 
-export function isDenied(policy: CommandSandboxPolicy.Confined, lexical: string, canonical: string): boolean {
-  const candidates = lexical === canonical ? [canonical] : [lexical, canonical]
+function pathCandidates(lexical: string, canonical: string): ReadonlyArray<string> {
+  return lexical === canonical ? [canonical] : [lexical, canonical]
+}
+
+function isExplicitlyDenied(policy: CommandSandboxPolicy.Confined, lexical: string, canonical: string): boolean {
   const literals = policy.denyLiterals ?? []
   const globs = policy.denyGlobs ?? []
-  return candidates.some(
+  return pathCandidates(lexical, canonical).some(
     (candidate) =>
       literals.some((deny) => isSameOrSubpath(candidate, deny)) ||
       globs.some((glob) => new RegExp(glob.regex).test(candidate)),
   )
+}
+
+/** True when any lexical/canonical form hits a default deny root without a matching allow root. */
+function isDefaultDenied(
+  policy: CommandSandboxPolicy.Confined,
+  lexical: string,
+  canonical: string,
+  allowed: ReadonlyArray<string>,
+): boolean {
+  const literals = policy.defaultDenyLiterals ?? []
+  if (literals.length === 0) return false
+  return pathCandidates(lexical, canonical).some(
+    (candidate) =>
+      literals.some((deny) => isSameOrSubpath(candidate, deny)) &&
+      !allowed.some((root) => isSameOrSubpath(candidate, root)),
+  )
+}
+
+export function isDenied(policy: CommandSandboxPolicy.Confined, lexical: string, canonical: string): boolean {
+  if (isExplicitlyDenied(policy, lexical, canonical)) return true
+  const readAllowed = [
+    ...(policy.readOnly ?? []),
+    ...(policy.readWrite ?? []),
+    ...(CommandSandboxPolicy.baseProfile(policy) !== "strict" ? (policy.defaultReadAllow ?? []) : []),
+  ]
+  return isDefaultDenied(policy, lexical, canonical, readAllowed)
 }
 
 export function isProtectedOrAncestor(
@@ -291,8 +328,7 @@ export function isProtectedOrAncestor(
   lexical: string,
   canonical: string,
 ): boolean {
-  const candidates = lexical === canonical ? [canonical] : [lexical, canonical]
-  return candidates.some(
+  return pathCandidates(lexical, canonical).some(
     (candidate) =>
       policy.protected.some((prot) => isSameOrSubpath(candidate, prot)) || policy.ancestors.includes(candidate),
   )
@@ -311,10 +347,44 @@ export function canRead(policy: CommandSandboxPolicy.Confined, lexical: string, 
 }
 
 export function canWrite(policy: CommandSandboxPolicy.Confined, lexical: string, canonical: string): boolean {
-  if (isDenied(policy, lexical, canonical)) return false
+  if (isExplicitlyDenied(policy, lexical, canonical)) return false
   if (isProtectedOrAncestor(policy, lexical, canonical)) return false
+  const readWrite = policy.readWrite ?? []
+  if (isDefaultDenied(policy, lexical, canonical, readWrite)) return false
   if (CommandSandboxPolicy.allowsWorkspaceWrites(policy) && isSubpath(canonical, policy.workspace)) return true
-  return (policy.readWrite ?? []).some((rw) => isSameOrSubpath(canonical, rw))
+  return readWrite.some((rw) => isSameOrSubpath(canonical, rw))
+}
+
+async function resolveDefaultSensitiveDenies(
+  home: string,
+  workspace: string,
+  base: CommandSandboxPolicy.BaseProfile,
+  includeEnvXdg: boolean,
+): Promise<{ denyLiterals: string[]; readAllow: string[] }> {
+  const gitCredentials = path.join(home, ".git-credentials")
+  const configRoots = [path.join(home, ".config")]
+  const xdgConfigHome = includeEnvXdg ? process.env.XDG_CONFIG_HOME?.trim() : undefined
+  if (xdgConfigHome && path.isAbsolute(xdgConfigHome) && !xdgConfigHome.includes("\0")) configRoots.push(xdgConfigHome)
+  const denySet = new Set<string>()
+  const activeConfigRoots = new Set<string>()
+  for (const candidate of [gitCredentials, ...configRoots]) {
+    const resolved = await resolveTarget(candidate)
+    if (isSameOrSubpath(workspace, resolved.canonical) || isSameOrSubpath(workspace, resolved.lexical)) continue
+    denySet.add(resolved.canonical)
+    denySet.add(resolved.lexical)
+    if (candidate !== gitCredentials) activeConfigRoots.add(resolved.canonical)
+  }
+  const readAllowSet = new Set<string>()
+  if (base !== "strict") {
+    for (const root of activeConfigRoots) {
+      for (const subdir of DEV_TOOL_CONFIG_SUBDIRS) {
+        const resolved = await resolveTarget(path.join(root, subdir))
+        readAllowSet.add(resolved.canonical)
+        readAllowSet.add(resolved.lexical)
+      }
+    }
+  }
+  return { denyLiterals: [...denySet].sort(), readAllow: [...readAllowSet].sort() }
 }
 
 function isSameOrSubpath(candidate: string, root: string): boolean {
@@ -454,7 +524,10 @@ async function loadSandboxToml(filePath: string): Promise<SandboxTomlConfig> {
           })
       }
       const ext = raw.extends
-      if (ext !== undefined && (typeof ext !== "string" || !EXTENDABLE_PROFILES.has(ext as CommandSandboxPolicy.BaseProfile)))
+      if (
+        ext !== undefined &&
+        (typeof ext !== "string" || !EXTENDABLE_PROFILES.has(ext as CommandSandboxPolicy.BaseProfile))
+      )
         throw new CommandSandboxPolicy.Failure({
           code: "invalid_policy",
           message: `Profile '${name}' in ${filePath} extends unsupported base '${String(ext)}'`,
@@ -509,8 +582,7 @@ function resolveProfileSelection(
       deny: [],
     }
   }
-  const custom =
-    user.profiles.get(profile) ?? projectGrok.profiles.get(profile) ?? projectApexo.profiles.get(profile)
+  const custom = user.profiles.get(profile) ?? projectGrok.profiles.get(profile) ?? projectApexo.profiles.get(profile)
   if (!custom) {
     const available = [
       ...BUILTIN_PROFILES.map((item) => item.name),
@@ -760,11 +832,7 @@ function compileSegmentToRegex(segment: string, rawLabel: string): string {
   return out.join("")
 }
 
-function parseGlobCharClass(
-  segment: string,
-  start: number,
-  rawLabel: string,
-): { regex: string; nextIndex: number } {
+function parseGlobCharClass(segment: string, start: number, rawLabel: string): { regex: string; nextIndex: number } {
   let i = start
   let negated = false
   if (i < segment.length && (segment[i] === "!" || segment[i] === "^")) {

@@ -24,3 +24,16 @@
   - `packages/apexo`: `bun test test/provider test/session/llm.test.ts test/session/llm-native.test.ts test/session/goal-role-selection.test.ts test/config/v2-compat.test.ts` → 770 pass, 0 fail (includes `models-dev-variants.test.ts`, `llm-openai-chat-deepseek.test.ts`); `bun run typecheck` passes.
   - `packages/core`, `packages/llm`: `bun run typecheck` passes.
   - `bun run lint` on the changed files reports 0 errors (existing warnings only).
+
+## BUG-20261204-001 Native custom provider imports dropped per-model reasoning efforts
+
+Merging PR #211 into PR #213 combined the native custom provider import with the per-model effort selector. The save path sent the model ID and name to the import endpoint, and the import schema and catalog projection had no effort field. The resulting catalog had no variants for the selected efforts.
+
+To reproduce with the original import path, connect a custom provider in a V2 session with distinct effort selections for a Chat Completions model and a Responses model. After saving, inspect each model in `GET /api/model`. Each model should expose its own selected variants, while models with no explicit selection should use the existing defaults.
+
+The app now sends optional per-model efforts with the validated import. The import schema validates the effort values and uniqueness. The catalog projects each selected effort using the model's resolved API and gives imported models the same text and tool capabilities as the legacy form. The merged app tests use the shared model-row factory for the API-mode fixture, which initially failed because the fixture lacked the new efforts array.
+
+Verification with Bun 1.4.4
+
+- `packages/app` ran `bun run test:unit` with 128 passes and zero failures.
+- `packages/apexo` ran `bun test --timeout 30000 --only-failures test/server/httpapi-config.test.ts test/provider/models-dev-variants.test.ts test/provider/provider.test.ts test/session/llm-openai-chat-deepseek.test.ts` with 108 passes and zero failures. The import test checks persistence across open project catalogs, Chat and Responses request bodies, invalid or duplicate effort rejection, and models with the field omitted.

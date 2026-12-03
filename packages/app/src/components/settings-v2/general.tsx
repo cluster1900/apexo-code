@@ -1,4 +1,5 @@
 import { SettingsRuntimeProfile } from "../settings-runtime-profile"
+import { SettingsStatusLine } from "../settings-status-line"
 import { Component, Show, createMemo, createResource } from "solid-js"
 import { createMediaQuery } from "@solid-primitives/media"
 import { SelectV2 } from "@apexo/ui/v2/select-v2"
@@ -537,6 +538,8 @@ export const SettingsGeneralV2: Component = () => {
         <GeneralSection />
 
         <SettingsRuntimeProfile />
+
+        <SettingsStatusLine />
 
         <NotificationsSection />
 

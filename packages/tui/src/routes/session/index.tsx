@@ -39,6 +39,7 @@ import { Spinner } from "../../component/spinner"
 import { createSyntaxStyleMemo, generateSubtleSyntax, selectedForeground, useTheme } from "../../context/theme"
 import { BoxRenderable, ScrollBoxRenderable, addDefaultParsers, TextAttributes, RGBA } from "@opentui/core"
 import { Prompt, type PromptRef } from "../../component/prompt"
+import { SessionEvent } from "@apexo/schema/session-event"
 import type { AssistantMessage, Part, Provider, ToolPart, UserMessage, TextPart, ReasoningPart } from "@apexo/sdk/v2"
 import { useLocal } from "../../context/local"
 import { Locale } from "../../util/locale"
@@ -1528,6 +1529,14 @@ function UserMessage(props: {
     return texts.join("\n\n")
   })
   const files = createMemo(() => props.parts.flatMap((x) => (x.type === "file" ? [x] : [])))
+  const peerSender = createMemo(() => {
+    for (const part of props.parts) {
+      if (part.type !== "text") continue
+      const sender = SessionEvent.readPeerSender(part.metadata)
+      if (sender) return sender
+    }
+    return undefined
+  })
   const { theme } = useTheme()
   const [hover, setHover] = createSignal(false)
   const queued = createMemo(() => props.pending !== undefined && props.index > props.pending)
@@ -1562,6 +1571,16 @@ function UserMessage(props: {
             backgroundColor={hover() ? theme.backgroundElement : theme.backgroundPanel}
             flexShrink={0}
           >
+            <Show when={peerSender()}>
+              {(sender) => (
+                <text fg={theme.textMuted}>
+                  ↳ From peer subagent:{" "}
+                  {sender().fromDescription
+                    ? `${sender().fromDescription} (${sender().fromSessionID.slice(0, 12)})`
+                    : sender().fromSessionID}
+                </text>
+              )}
+            </Show>
             <text fg={theme.text}>{text()}</text>
             <Show when={files().length}>
               <box

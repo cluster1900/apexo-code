@@ -71,9 +71,9 @@ const require = __cjs_mod__.createRequire(import.meta.url);
       {
         name: "apexo:copy-server-assets",
         async writeBundle() {
-          for (const l of await fs.readdir(APEXO_SERVER_DIST)) {
-            if (!l.endsWith(".wasm")) continue
-            await fs.writeFile(`./out/main/chunks/${l}`, await fs.readFile(`${APEXO_SERVER_DIST}/${l}`))
+          for (const name of await fs.readdir(APEXO_SERVER_DIST)) {
+            if (!name.endsWith(".wasm") && name !== "workflow-js-worker.mjs") continue
+            await fs.copyFile(`${APEXO_SERVER_DIST}/${name}`, `./out/main/chunks/${name}`)
           }
         },
       },

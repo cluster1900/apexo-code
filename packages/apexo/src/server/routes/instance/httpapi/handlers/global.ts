@@ -2,9 +2,10 @@ import { Config } from "@/config/config"
 import { GlobalBus, type GlobalEvent as GlobalBusEvent } from "@/bus/global"
 import { EffectBridge } from "@/effect/bridge"
 import { EventV2 } from "@apexo/core/event"
+import { LocationServiceMap } from "@apexo/core/location-service-map"
 import { disposeAllInstancesAndEmitGlobalDisposed } from "@/server/global-lifecycle"
 import { InstallationVersion } from "@apexo/core/installation/version"
-import { Effect, Queue } from "effect"
+import { Effect, Queue, RcMap } from "effect"
 import * as Stream from "effect/Stream"
 import { HttpServerResponse } from "effect/unstable/http"
 import { HttpApiBuilder } from "effect/unstable/httpapi"
@@ -59,6 +60,7 @@ function eventResponse() {
 export const globalHandlers = HttpApiBuilder.group(RootHttpApi, "global", (handlers) =>
   Effect.gen(function* () {
     const config = yield* Config.Service
+    const locations = yield* LocationServiceMap.Service
     const bridge = yield* EffectBridge.make()
 
     const health = Effect.fn("GlobalHttpApi.health")(function* () {
@@ -75,7 +77,14 @@ export const globalHandlers = HttpApiBuilder.group(RootHttpApi, "global", (handl
 
     const configUpdate = Effect.fn("GlobalHttpApi.configUpdate")(function* (ctx) {
       const result = yield* config.updateGlobal(ctx.payload)
-      if (result.changed) bridge.fork(disposeAllInstancesAndEmitGlobalDisposed({ swallowErrors: true }))
+      if (result.changed) {
+        if (ctx.payload.provider || ctx.payload.enabled_providers || ctx.payload.disabled_providers) {
+          // Native-only Locations can have warm catalogs without a legacy instance to dispose.
+          const refs = Array.from(yield* RcMap.keys(locations.rcMap))
+          yield* Effect.forEach(refs, (ref) => locations.invalidate(ref), { discard: true })
+        }
+        bridge.fork(disposeAllInstancesAndEmitGlobalDisposed({ swallowErrors: true }))
+      }
       return redactConfigSecrets(result.info)
     })
 

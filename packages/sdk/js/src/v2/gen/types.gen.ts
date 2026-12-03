@@ -928,6 +928,7 @@ export type GlobalEvent = {
           delivery: "steer" | "queue"
           origin?: SessionInputOrigin1
           executionPolicy?: SessionInputExecutionPolicy
+          peerSender?: SessionNextEventPeerSender
         }
       }
     | {
@@ -941,6 +942,7 @@ export type GlobalEvent = {
           delivery: "steer" | "queue"
           origin?: SessionInputOrigin1
           executionPolicy?: SessionInputExecutionPolicy
+          peerSender?: SessionNextEventPeerSender
         }
       }
     | {
@@ -1266,6 +1268,8 @@ export type GlobalEvent = {
           reason: "auto" | "manual"
           text: string
           recent: string
+          files?: Array<PromptFileAttachment>
+          imageFiles?: Array<string>
         }
       }
     | {
@@ -2308,6 +2312,7 @@ export type Config = {
   }
   task?: {
     activeMessages?: boolean
+    peerMessages?: boolean
     maxDepth?: number
   }
   toolset?: {
@@ -3858,6 +3863,8 @@ export type SessionMessageCompaction = {
   reason: "auto" | "manual"
   summary: string
   recent: string
+  files?: Array<PromptFileAttachment>
+  imageFiles?: Array<string>
   id: string
   metadata?: {
     [key: string]: unknown
@@ -3886,6 +3893,16 @@ export type SessionInputOrigin1 = "user" | "task" | "workflow" | "schedule" | "i
 
 export type SessionInputOrigin = SessionInputOrigin1
 
+export type PermissionV2Effect = "allow" | "deny" | "ask"
+
+export type PermissionV2Rule = {
+  action: string
+  resource: string
+  effect: PermissionV2Effect
+}
+
+export type PermissionV2Ruleset = Array<PermissionV2Rule>
+
 export type SessionInputExecutionPolicy = {
   mode: "headless"
   permissions: "reject" | "approve_once"
@@ -3896,6 +3913,16 @@ export type SessionInputExecutionPolicy = {
   outputSchema?: {
     [key: string]: unknown
   }
+  systemPrompt?: string
+  tools?: Array<string>
+  disallowedTools?: Array<string>
+  disallowedAgents?: "*" | Array<string>
+  permissionRules?: PermissionV2Ruleset
+}
+
+export type SessionNextEventPeerSender = {
+  fromSessionID: string
+  fromDescription?: string
 }
 
 export type SessionNextRetryError = {
@@ -4301,6 +4328,7 @@ export type SyncEventSessionNextPrompted = {
       delivery: "steer" | "queue"
       origin?: SessionInputOrigin1
       executionPolicy?: SessionInputExecutionPolicy
+      peerSender?: SessionNextEventPeerSender
     }
   }
 }
@@ -4321,6 +4349,7 @@ export type SyncEventSessionNextPromptAdmitted = {
       delivery: "steer" | "queue"
       origin?: SessionInputOrigin1
       executionPolicy?: SessionInputExecutionPolicy
+      peerSender?: SessionNextEventPeerSender
     }
   }
 }
@@ -4757,6 +4786,8 @@ export type SyncEventSessionNextCompactionEnded = {
       reason: "auto" | "manual"
       text: string
       recent: string
+      files?: Array<PromptFileAttachment>
+      imageFiles?: Array<string>
     }
   }
 }
@@ -5403,16 +5434,6 @@ export type ProviderRequest = {
 
 export type AgentColor = string | "primary" | "secondary" | "accent" | "success" | "warning" | "error" | "info"
 
-export type PermissionV2Effect = "allow" | "deny" | "ask"
-
-export type PermissionV2Rule = {
-  action: string
-  resource: string
-  effect: PermissionV2Effect
-}
-
-export type PermissionV2Ruleset = Array<PermissionV2Rule>
-
 export type AgentV2Info = {
   id: string
   model?: ModelRef
@@ -5723,6 +5744,7 @@ export type SessionNextPrompted = {
     delivery: "steer" | "queue"
     origin?: SessionInputOrigin1
     executionPolicy?: SessionInputExecutionPolicy
+    peerSender?: SessionNextEventPeerSender
   }
 }
 
@@ -5746,6 +5768,7 @@ export type SessionNextPromptAdmitted = {
     delivery: "steer" | "queue"
     origin?: SessionInputOrigin1
     executionPolicy?: SessionInputExecutionPolicy
+    peerSender?: SessionNextEventPeerSender
   }
 }
 
@@ -6248,6 +6271,8 @@ export type SessionNextCompactionEnded = {
     reason: "auto" | "manual"
     text: string
     recent: string
+    files?: Array<PromptFileAttachment>
+    imageFiles?: Array<string>
   }
 }
 
@@ -6320,6 +6345,8 @@ export type TaskMessageReceipt = {
   status: "admitted" | "promoted" | "cancelled" | "interrupted"
   admittedAt: number
   promotedAt?: number
+  fromSessionID?: string
+  peer?: boolean
 }
 
 export type TaskStatus = "running" | "completed" | "failed" | "cancelled" | "interrupted"
@@ -6693,6 +6720,8 @@ export type WorkflowInfo = {
   children: Array<string>
 }
 
+export type WorkflowScriptLanguage = "rhai" | "javascript"
+
 export type WorkflowSource =
   | {
       type: "saved"
@@ -6702,6 +6731,7 @@ export type WorkflowSource =
       type: "script"
       name: string
       script: string
+      language?: WorkflowScriptLanguage
     }
   | {
       type: "definition"
@@ -6736,9 +6766,12 @@ export type WorkflowLaunch = {
   agent?: string
 }
 
+export type WorkflowSourceLanguage = "builtin" | "rhai" | "javascript"
+
 export type WorkflowSourceEntry = {
   name: string
   scope: "builtin" | "project" | "user"
+  language?: WorkflowSourceLanguage
   description?: string
 }
 
@@ -6954,6 +6987,21 @@ export type ModelV2Info = {
   }
 }
 
+export type ProviderCustomDefinition = {
+  name: string
+  baseURL: string
+  api: "auto" | "chat" | "responses"
+  models: Array<{
+    id: string
+    name: string
+    reasoningEfforts?: Array<"none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max">
+  }>
+  headers?: {
+    [key: string]: string
+  }
+  env?: string
+}
+
 export type ProviderAisdk = {
   type: "aisdk"
   package: string
@@ -6977,6 +7025,7 @@ export type ProviderV2Info = {
   id: string
   integrationID?: string
   name: string
+  imported?: boolean
   disabled?: boolean
   api: ProviderApi
   request: ProviderRequest
@@ -8459,6 +8508,117 @@ export type ProjectCopyCopy = {
   directory: string
 }
 
+export type StatusLineType = "builtin" | "command"
+
+export type StatusLineItem =
+  | "cwd"
+  | "model"
+  | "context"
+  | "cost"
+  | "turn_timer"
+  | "session_name"
+  | "branch"
+  | "mcp"
+  | "lsp"
+  | "permissions"
+
+export type StatusLineConfig = {
+  type?: StatusLineType
+  items?: Array<StatusLineItem>
+  command?: string
+  padding?: number
+  refreshInterval?: number
+}
+
+export type StatusLineConfigResponse = {
+  config: StatusLineConfig
+  source: "user" | "default"
+  warning?: string
+}
+
+export type StatusLineModelContext = {
+  id?: string
+  display_name?: string
+}
+
+export type StatusLineWorkspaceContext = {
+  current_dir: string
+  repo_root?: string
+  branch?: string
+  git_worktree?: string
+}
+
+export type StatusLineCostContext = {
+  total_cost_usd?: number
+  total_duration_ms?: number
+  total_api_duration_ms?: number
+}
+
+export type StatusLineContextWindow = {
+  context_window_size?: number
+  context_tokens?: number
+  session_input_tokens?: number
+  session_output_tokens?: number
+  used_percentage?: number
+  remaining_percentage?: number
+  auto_compact_threshold_percent?: number
+}
+
+export type StatusLineEffortContext = {
+  level?: string
+}
+
+export type StatusLineTurnContext = {
+  started_at_ms?: number
+}
+
+export type StatusLineTrigger = "state" | "refresh_interval"
+
+export type StatusLineApexoMetrics = {
+  mcp_connected?: number
+  mcp_error?: boolean
+  lsp_count?: number
+  pending_permissions?: number
+}
+
+export type StatusLineContext = {
+  schema_version?: 1
+  cwd: string
+  session_id?: string
+  session_name?: string
+  prompt_id?: string
+  model: StatusLineModelContext
+  workspace: StatusLineWorkspaceContext
+  version: string
+  cost: StatusLineCostContext
+  context_window: StatusLineContextWindow
+  effort?: StatusLineEffortContext
+  turn?: StatusLineTurnContext
+  trigger?: StatusLineTrigger
+  apexo?: StatusLineApexoMetrics
+}
+
+export type StatusLineRenderRequest = {
+  context: StatusLineContext
+  items?: Array<StatusLineItem>
+}
+
+export type StatusLineSegmentTone = "dim" | "warn" | "error" | "ok"
+
+export type StatusLineSegment = {
+  text: string
+  tone: StatusLineSegmentTone
+}
+
+export type StatusLineRendered = {
+  mode: "default" | "builtin" | "command"
+  segments: Array<StatusLineSegment>
+  text?: string
+  padding: number
+  refreshInterval?: number
+  warning?: string
+}
+
 export type EventModelsDevRefreshed = {
   id: string
   type: "models-dev.refreshed"
@@ -8647,6 +8807,7 @@ export type EventSessionNextPrompted = {
     delivery: "steer" | "queue"
     origin?: SessionInputOrigin1
     executionPolicy?: SessionInputExecutionPolicy
+    peerSender?: SessionNextEventPeerSender
   }
 }
 
@@ -8661,6 +8822,7 @@ export type EventSessionNextPromptAdmitted = {
     delivery: "steer" | "queue"
     origin?: SessionInputOrigin1
     executionPolicy?: SessionInputExecutionPolicy
+    peerSender?: SessionNextEventPeerSender
   }
 }
 
@@ -9012,6 +9174,8 @@ export type EventSessionNextCompactionEnded = {
     reason: "auto" | "manual"
     text: string
     recent: string
+    files?: Array<PromptFileAttachment>
+    imageFiles?: Array<string>
   }
 }
 
@@ -15635,6 +15799,7 @@ export type V2SessionCreateData = {
     model?: ModelRef
     location?: LocationRef
     commandSandbox?: SandboxProfile
+    permissions?: PermissionV2Ruleset
   }
   path?: never
   query?: never
@@ -20590,6 +20755,93 @@ export type V2ModelListResponses = {
 
 export type V2ModelListResponse = V2ModelListResponses[keyof V2ModelListResponses]
 
+export type V2ProviderRemoveCustomData = {
+  body?: never
+  path: {
+    providerID: string
+  }
+  query?: {
+    location?: {
+      directory?: string
+      workspace?: string
+    }
+  }
+  url: "/api/provider/{providerID}/custom"
+}
+
+export type V2ProviderRemoveCustomErrors = {
+  /**
+   * InvalidRequestError
+   */
+  400: InvalidRequestError
+  /**
+   * UnauthorizedError
+   */
+  401: UnauthorizedError
+  /**
+   * ProviderNotFoundError
+   */
+  404: ProviderNotFoundError
+}
+
+export type V2ProviderRemoveCustomError = V2ProviderRemoveCustomErrors[keyof V2ProviderRemoveCustomErrors]
+
+export type V2ProviderRemoveCustomResponses = {
+  /**
+   * <No Content>
+   */
+  204: void
+}
+
+export type V2ProviderRemoveCustomResponse = V2ProviderRemoveCustomResponses[keyof V2ProviderRemoveCustomResponses]
+
+export type V2ProviderImportCustomData = {
+  body: {
+    definition: ProviderCustomDefinition
+    apiKey?: string
+  }
+  path: {
+    providerID: string
+  }
+  query?: {
+    location?: {
+      directory?: string
+      workspace?: string
+    }
+  }
+  url: "/api/provider/{providerID}/custom"
+}
+
+export type V2ProviderImportCustomErrors = {
+  /**
+   * InvalidRequestError
+   */
+  400: InvalidRequestError
+  /**
+   * UnauthorizedError
+   */
+  401: UnauthorizedError
+  /**
+   * ConflictError
+   */
+  409: ConflictError
+  /**
+   * ServiceUnavailableError
+   */
+  503: ServiceUnavailableError
+}
+
+export type V2ProviderImportCustomError = V2ProviderImportCustomErrors[keyof V2ProviderImportCustomErrors]
+
+export type V2ProviderImportCustomResponses = {
+  /**
+   * <No Content>
+   */
+  204: void
+}
+
+export type V2ProviderImportCustomResponse = V2ProviderImportCustomResponses[keyof V2ProviderImportCustomResponses]
+
 export type V2ProviderListData = {
   body?: never
   path?: never
@@ -22324,6 +22576,106 @@ export type V2CodeReviewCapabilitiesResponses = {
 
 export type V2CodeReviewCapabilitiesResponse =
   V2CodeReviewCapabilitiesResponses[keyof V2CodeReviewCapabilitiesResponses]
+
+export type V2StatusLineGetConfigData = {
+  body?: never
+  path?: never
+  query?: never
+  url: "/api/status-line/config"
+}
+
+export type V2StatusLineGetConfigErrors = {
+  /**
+   * InvalidRequestError
+   */
+  400: InvalidRequestError
+  /**
+   * UnauthorizedError
+   */
+  401: UnauthorizedError
+  /**
+   * ServiceUnavailableError
+   */
+  503: ServiceUnavailableError
+}
+
+export type V2StatusLineGetConfigError = V2StatusLineGetConfigErrors[keyof V2StatusLineGetConfigErrors]
+
+export type V2StatusLineGetConfigResponses = {
+  /**
+   * StatusLine.ConfigResponse
+   */
+  200: StatusLineConfigResponse
+}
+
+export type V2StatusLineGetConfigResponse = V2StatusLineGetConfigResponses[keyof V2StatusLineGetConfigResponses]
+
+export type V2StatusLineUpdateConfigData = {
+  body: StatusLineConfig
+  path?: never
+  query?: never
+  url: "/api/status-line/config"
+}
+
+export type V2StatusLineUpdateConfigErrors = {
+  /**
+   * InvalidRequestError
+   */
+  400: InvalidRequestError
+  /**
+   * UnauthorizedError
+   */
+  401: UnauthorizedError
+  /**
+   * ServiceUnavailableError
+   */
+  503: ServiceUnavailableError
+}
+
+export type V2StatusLineUpdateConfigError = V2StatusLineUpdateConfigErrors[keyof V2StatusLineUpdateConfigErrors]
+
+export type V2StatusLineUpdateConfigResponses = {
+  /**
+   * StatusLine.ConfigResponse
+   */
+  200: StatusLineConfigResponse
+}
+
+export type V2StatusLineUpdateConfigResponse =
+  V2StatusLineUpdateConfigResponses[keyof V2StatusLineUpdateConfigResponses]
+
+export type V2StatusLineRenderData = {
+  body: StatusLineRenderRequest
+  path?: never
+  query?: never
+  url: "/api/status-line/render"
+}
+
+export type V2StatusLineRenderErrors = {
+  /**
+   * InvalidRequestError
+   */
+  400: InvalidRequestError
+  /**
+   * UnauthorizedError
+   */
+  401: UnauthorizedError
+  /**
+   * ServiceUnavailableError
+   */
+  503: ServiceUnavailableError
+}
+
+export type V2StatusLineRenderError = V2StatusLineRenderErrors[keyof V2StatusLineRenderErrors]
+
+export type V2StatusLineRenderResponses = {
+  /**
+   * StatusLine.Rendered
+   */
+  200: StatusLineRendered
+}
+
+export type V2StatusLineRenderResponse = V2StatusLineRenderResponses[keyof V2StatusLineRenderResponses]
 
 export type PtyConnectData = {
   body?: never

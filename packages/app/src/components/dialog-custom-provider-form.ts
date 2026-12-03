@@ -1,8 +1,22 @@
-const PROVIDER_ID = /^[a-z0-9][a-z0-9-_]*$/
-const OPENAI_COMPATIBLE = "@ai-sdk/openai-compatible"
+import { openAIResponsesOverride } from "@apexo/core/provider/openai-responses-models"
+import { ReasoningEffort } from "@apexo/schema/llm"
 
-export const MODEL_EFFORTS = ["none", "minimal", "low", "medium", "high", "xhigh", "max"] as const
-export type ModelEffort = (typeof MODEL_EFFORTS)[number]
+const PROVIDER_ID = /^[a-z0-9][a-z0-9-_]*$/
+
+const packages = {
+  chat: "@ai-sdk/openai-compatible",
+  responses: "@ai-sdk/openai",
+} as const
+
+export type CustomProviderApi = keyof typeof packages | "auto"
+
+export function isCustomProviderConfig(providerID: string, provider?: { npm?: string; models?: object }) {
+  return (
+    (provider?.npm === packages.chat || (provider?.npm === packages.responses && providerID !== "openai")) &&
+    !!provider.models &&
+    Object.keys(provider.models).length > 0
+  )
+}
 
 type Translator = (key: string, vars?: Record<string, string | number | boolean>) => string
 
@@ -20,7 +34,7 @@ export type ModelRow = {
   row: string
   id: string
   name: string
-  efforts: ModelEffort[]
+  efforts: ReasoningEffort[]
   err: ModelErr
 }
 
@@ -35,6 +49,7 @@ export type FormState = {
   providerID: string
   name: string
   baseURL: string
+  api?: CustomProviderApi
   apiKey: string
   models: ModelRow[]
   headers: HeaderRow[]
@@ -118,33 +133,35 @@ export function validateCustomProvider(input: ValidateArgs) {
     return { id: idError, name: nameError }
   })
   const modelsValid = models.every((m) => !m.id && !m.name)
+  const customModels = input.form.models.map((model) => ({
+    id: model.id.trim(),
+    name: model.name.trim(),
+    ...(model.efforts.length > 0 && { reasoningEfforts: [...model.efforts] }),
+  }))
   const modelConfig = Object.fromEntries(
-    input.form.models.map((m) => [
-      m.id.trim(),
-      {
-        name: m.name.trim(),
-        // Custom models must be usable by tool-driven flows (goals, subagents) and accept text by default.
-        tool_call: true,
-        modalities: { input: ["text" as const], output: ["text" as const] },
-        // A model that only offers "none" cannot reason, so only mark it as reasoning when another effort is selected.
-        ...(m.efforts.some((effort) => effort !== "none") ? { reasoning: true } : {}),
-        ...(m.efforts.length
-          ? {
-              // The provider derives default effort variants for the model. Disable every unchecked effort so
-              // those defaults do not leak back into the selector.
-              variants: {
-                ...Object.fromEntries(m.efforts.map((effort) => [effort, { reasoningEffort: effort }])),
-                ...Object.fromEntries(
-                  MODEL_EFFORTS.filter((effort) => !m.efforts.includes(effort)).map((effort) => [
-                    effort,
-                    { disabled: true },
-                  ]),
-                ),
-              },
-            }
-          : {}),
-      },
-    ]),
+    customModels.map((model) => {
+      const efforts = model.reasoningEfforts ?? []
+      return [
+        model.id,
+        {
+          name: model.name,
+          // Custom models must be usable by tool-driven flows (goals, subagents) and accept text by default.
+          tool_call: true,
+          modalities: { input: ["text" as const], output: ["text" as const] },
+          // A model that only offers "none" cannot reason, so only mark it as reasoning when another effort is selected.
+          ...(efforts.some((effort) => effort !== "none") ? { reasoning: true } : {}),
+          ...(efforts.length > 0 && {
+            // Disable unchecked efforts so legacy provider defaults do not reappear in the selector.
+            variants: Object.fromEntries(
+              ReasoningEffort.literals.map((effort) => [
+                effort,
+                efforts.includes(effort) ? { reasoningEffort: effort } : { disabled: true },
+              ]),
+            ),
+          }),
+        },
+      ]
+    }),
   )
 
   const seenHeaders = new Set<string>()
@@ -190,18 +207,64 @@ export function validateCustomProvider(input: ValidateArgs) {
       providerID,
       name,
       key,
+      api: input.form.api ?? "auto",
+      models: customModels,
       config: {
-        npm: OPENAI_COMPATIBLE,
+        npm: packages[input.form.api === "responses" ? "responses" : "chat"],
         name,
         ...(env ? { env: [env] } : {}),
         options: {
           baseURL,
+          autoResponses: input.form.api !== "chat",
           ...(Object.keys(headerConfig).length ? { headers: headerConfig } : {}),
         },
         models: modelConfig,
       },
     },
   }
+}
+
+type CustomProvider = NonNullable<ReturnType<typeof validateCustomProvider>["result"]>
+
+export function customProviderConfigPatch(
+  provider: CustomProvider,
+  config: { enabled_providers?: string[]; disabled_providers?: string[] },
+) {
+  return {
+    provider: { [provider.providerID]: provider.config },
+    ...(config.enabled_providers && !config.enabled_providers.includes(provider.providerID)
+      ? { enabled_providers: [...config.enabled_providers, provider.providerID] }
+      : {}),
+    ...(config.disabled_providers?.includes(provider.providerID)
+      ? { disabled_providers: config.disabled_providers.filter((id) => id !== provider.providerID) }
+      : {}),
+  }
+}
+
+export async function customProviderProbeFailure(provider: CustomProvider) {
+  if (!provider.key) return
+  const options = provider.config.options
+  const base = options.baseURL.replace(/\/+$/, "")
+  const headers = { Authorization: `Bearer ${provider.key}`, ...options.headers }
+  const catalog = await fetch(`${base}/models`, { headers, signal: AbortSignal.timeout(6000) }).catch(() => undefined)
+  // The server can reach providers that the renderer cannot probe directly.
+  if (!catalog || catalog.ok) return
+  if (catalog.status !== 404) return catalog.status
+
+  const model = Object.keys(provider.config.models)[0]!
+  const sdk = openAIResponsesOverride(model, base, provider.config.npm, options.autoResponses) ?? provider.config.npm
+  const responses = sdk === packages.responses
+  const response = await fetch(`${base}${responses ? "/responses" : "/chat/completions"}`, {
+    method: "POST",
+    headers: { ...headers, "Content-Type": "application/json" },
+    body: JSON.stringify(
+      responses
+        ? { model, input: "ping", max_output_tokens: 16, store: false }
+        : { model, messages: [{ role: "user", content: "ping" }], max_tokens: 1 },
+    ),
+    signal: AbortSignal.timeout(6000),
+  }).catch(() => undefined)
+  if (response && !response.ok) return response.status
 }
 
 let row = 0

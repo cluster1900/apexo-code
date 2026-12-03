@@ -9,6 +9,8 @@ import { SideQuestionBrowser, sideQuestionImages } from "@apexo/tui/component/si
 import { HooksBrowser } from "@apexo/tui/component/hooks-browser"
 import { FeedbackBrowser } from "@apexo/tui/component/feedback-browser"
 import { SessionGoal } from "@apexo/tui/component/session-goal"
+import { TuiStatusLine } from "@apexo/tui/component/status-line"
+import { StatusLine } from "@apexo/schema/status-line"
 // Footer layout
 //
 // Renders the footer region as a compact vertical stack:
@@ -113,7 +115,7 @@ type RunFooterViewProps = {
   backgroundSubagents: boolean
   history?: RunPrompt[]
   agent: string
-  onSubmit: (input: RunPrompt) => boolean
+  onSubmit: (input: RunPrompt) => boolean | Promise<boolean>
   onPermissionReply: (input: PermissionReply) => void | Promise<void>
   onQuestionReply: (input: QuestionReply) => void | Promise<void>
   onQuestionReject: (input: QuestionReject) => void | Promise<void>
@@ -134,6 +136,10 @@ type RunFooterViewProps = {
   hooksActions?: import("@apexo/tui/component/hooks-browser").HooksActions
   feedbackActions?: import("@apexo/tui/component/feedback-browser").FeedbackActions
   memoryActions?: import("@apexo/tui/component/memory-browser").MemoryBrowserActions
+  renderStatusLine?: (
+    context: StatusLine.Context,
+    signal: AbortSignal,
+  ) => Promise<StatusLine.Rendered | undefined>
   onEditorOpen: (input: { value: string }) => Promise<string | undefined>
   onInputClear: () => void
   onExitRequest?: () => boolean
@@ -1479,6 +1485,38 @@ export function RunFooterView(props: RunFooterViewProps) {
                     </text>
                   </Show>
                 </box>
+
+                <Show when={props.tuiConfig.status_line?.type}>
+                  <box paddingRight={1} backgroundColor="transparent" flexShrink={1}>
+                    <TuiStatusLine
+                      config={() => props.tuiConfig.status_line}
+                      context={() => {
+                        const model = props.currentModel()
+                        const variant = props.currentVariant()
+                        return {
+                          schema_version: StatusLine.SCHEMA_VERSION,
+                          cwd: props.directory,
+                          model: {
+                            ...(model ? { id: `${model.providerID}/${model.modelID}`, display_name: model.modelID } : {}),
+                          },
+                          workspace: { current_dir: props.directory },
+                          version: "apexo",
+                          cost: {},
+                          context_window: {},
+                          ...(variant ? { effort: { level: variant } } : {}),
+                        }
+                      }}
+                      theme={() => ({
+                        text: theme().text,
+                        muted: theme().muted,
+                        warning: theme().warning,
+                        error: theme().error,
+                        success: theme().success,
+                      })}
+                      renderCommand={props.renderStatusLine}
+                    />
+                  </box>
+                </Show>
 
                 <Show when={activityMeta().length > 0}>
                   <box paddingRight={1} backgroundColor="transparent" flexShrink={1}>

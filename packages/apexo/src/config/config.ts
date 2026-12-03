@@ -4,10 +4,11 @@ import { LayerNode } from "@apexo/core/effect/layer-node"
 import { httpClient } from "@apexo/core/effect/app-node-platform"
 import { serviceUse } from "@apexo/core/effect/service-use"
 import path from "path"
-import { pathToFileURL } from "url"
+import { fileURLToPath, pathToFileURL } from "url"
 import os from "os"
 import { mergeDeep } from "remeda"
 import { Global } from "@apexo/core/global"
+import { Glob } from "@apexo/core/util/glob"
 import { LEGACY_APP_DIR_NAME, LEGACY_CONFIG_NAME, PLUGIN_SDK_NPM_SPEC } from "@apexo/core/legacy-compat"
 import fsNode from "fs/promises"
 import { Flag } from "@apexo/core/flag/flag"
@@ -483,6 +484,7 @@ const layer = Layer.effect(
         }
 
         const deps: Fiber.Fiber<void>[] = []
+        const dirsWithPlugins = new Set<string>()
 
         for (const dir of directories) {
           if (ConfigPaths.isConfigDir(dir) || dir === Flag.APEXO_CONFIG_DIR) {
@@ -498,33 +500,13 @@ const layer = Layer.effect(
 
           yield* ensureGitignore(dir).pipe(Effect.orDie)
 
-          const dep = yield* npmSvc
-            .install(dir, {
-              add: [
-                {
-                  name: "@apexo/plugin",
-                  version: InstallationLocal ? PLUGIN_SDK_NPM_SPEC : `${PLUGIN_SDK_NPM_SPEC}@${InstallationVersion}`,
-                },
-              ],
-            })
-            .pipe(
-              Effect.exit,
-              Effect.tap((exit) =>
-                Exit.isFailure(exit)
-                  ? Effect.logWarning("background dependency install failed", { dir, error: String(exit.cause) })
-                  : Effect.void,
-              ),
-              Effect.asVoid,
-              Effect.forkDetach,
-            )
-          deps.push(dep)
-
           result.command = mergeDeep(result.command ?? {}, yield* Effect.promise(() => ConfigCommand.load(dir)))
           result.agent = mergeDeep(result.agent ?? {}, yield* Effect.promise(() => ConfigAgent.load(dir)))
           result.agent = mergeDeep(result.agent ?? {}, yield* Effect.promise(() => ConfigAgent.loadMode(dir)))
           // Auto-discovered plugins under `.apexo/plugin(s)` are already local files, so ConfigPlugin.load
           // returns normalized Specs and we only need to attach origin metadata here.
           const list = yield* Effect.promise(() => ConfigPlugin.load(dir))
+          if (list.length > 0) dirsWithPlugins.add(dir)
           yield* mergePluginOrigins(dir, list)
         }
 
@@ -556,6 +538,47 @@ const layer = Layer.effect(
               source: managed.source,
             }),
           )
+        }
+
+        const localPluginFiles = (result.plugin_origins ?? []).flatMap((item) => {
+          const file = localPluginPath(ConfigPlugin.pluginSpecifier(item.spec))
+          return file ? [file] : []
+        })
+
+        // Only install config-scoped JS/TS dependencies when a directory actually contains
+        // local plugins, custom tools, or a package.json; Arborist reify against npm blocks the
+        // event loop and pollutes non-plugin config directories (e.g. sandbox.toml, skills).
+        for (const dir of directories) {
+          const hasPlugins = dirsWithPlugins.has(dir) || localPluginFiles.some((file) => isPathWithinDir(dir, file))
+          const hasPackage = hasPlugins ? false : yield* fs.existsSafe(path.join(dir, "package.json"))
+          const hasTools =
+            hasPlugins || hasPackage
+              ? false
+              : (yield* Effect.promise(() =>
+                  Glob.scan("{tool,tools}/*.{js,ts}", { cwd: dir, dot: true, symlink: true }).catch(() => []),
+                )).length > 0
+          if (!hasPlugins && !hasPackage && !hasTools) continue
+
+          const dep = yield* npmSvc
+            .install(dir, {
+              add: [
+                {
+                  name: "@apexo/plugin",
+                  version: InstallationLocal ? PLUGIN_SDK_NPM_SPEC : `${PLUGIN_SDK_NPM_SPEC}@${InstallationVersion}`,
+                },
+              ],
+            })
+            .pipe(
+              Effect.exit,
+              Effect.tap((exit) =>
+                Exit.isFailure(exit)
+                  ? Effect.logWarning("background dependency install failed", { dir, error: String(exit.cause) })
+                  : Effect.void,
+              ),
+              Effect.asVoid,
+              Effect.forkDetach,
+            )
+          deps.push(dep)
         }
 
         for (const [name, mode] of Object.entries(result.mode ?? {})) {
@@ -708,5 +731,23 @@ export const node = LayerNode.make({
   layer: layer,
   deps: [FSUtil.node, Auth.node, Env.node, Npm.node, httpClient],
 })
+
+function localPluginPath(spec: string) {
+  if (!spec.startsWith("file://")) return undefined
+  try {
+    return fileURLToPath(spec)
+  } catch {
+    return undefined
+  }
+}
+
+function isPathWithinDir(dir: string, file: string) {
+  if (FSUtil.contains(dir, file)) return true
+  try {
+    return FSUtil.contains(FSUtil.resolve(dir), FSUtil.resolve(file))
+  } catch {
+    return false
+  }
+}
 
 export * as Config from "./config"

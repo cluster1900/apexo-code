@@ -1267,10 +1267,75 @@ const scenarios: Scenario[] = [
       "review fields",
     )
   }),
+  http.protected.get("/api/status-line/config", "v2.statusLine.getConfig").json(200, (body) => {
+    object(body)
+    object(body.config)
+    check(body.source === "user" || body.source === "default", "status line config source")
+  }),
+  http.protected
+    .patch("/api/status-line/config", "v2.statusLine.updateConfig")
+    .mutating()
+    .at((ctx) => ({
+      path: "/api/status-line/config",
+      headers: ctx.headers(),
+      body: { type: "builtin", items: ["cwd", "model"] },
+    }))
+    .json(200, (body) => {
+      object(body)
+      check(body.source === "user", "status line config should persist to user scope")
+      object(body.config)
+      check(body.config.type === "builtin", "status line config type should be builtin")
+    }),
+  http.protected
+    .post("/api/status-line/render", "v2.statusLine.render")
+    .at((ctx) => ({
+      path: "/api/status-line/render",
+      headers: ctx.headers(),
+      body: {
+        items: ["cwd", "model"],
+        context: {
+          schema_version: 1,
+          cwd: ctx.directory,
+          model: { display_name: "Grok" },
+          workspace: { current_dir: ctx.directory },
+          version: "test",
+          cost: {},
+          context_window: {},
+        },
+      },
+    }))
+    .json(200, (body) => {
+      object(body)
+      check(body.mode === "builtin", "status line render mode should be builtin")
+      array(body.segments)
+      check(body.segments.length >= 2, "status line render should emit cwd and model segments")
+    }),
   http.protected.get("/api/location", "v2.location.get").json(200, object),
   http.protected.get("/api/agent", "v2.agent.list").json(200, locationData(array)),
   http.protected.get("/api/model", "v2.model.list").json(200, locationData(array)),
   http.protected.get("/api/provider", "v2.provider.list").json(200, locationData(array)),
+  http.protected
+    .put("/api/provider/{providerID}/custom", "v2.provider.importCustom")
+    .at((ctx) => ({
+      path: route("/api/provider/{providerID}/custom", { providerID: "httpapi-import" }),
+      headers: ctx.headers(),
+      body: {
+        definition: {
+          name: "Import",
+          baseURL: "https://provider.example.invalid/v1",
+          api: "auto",
+          models: [{ id: "fixture", name: "Fixture" }],
+        },
+      },
+    }))
+    .status(204, undefined, "status"),
+  http.protected
+    .delete("/api/provider/{providerID}/custom", "v2.provider.removeCustom")
+    .at((ctx) => ({
+      path: route("/api/provider/{providerID}/custom", { providerID: "missing-import" }),
+      headers: ctx.headers(),
+    }))
+    .status(404),
   http.protected.get("/api/integration", "v2.integration.list").json(200, locationData(array)),
   http.protected
     .get("/api/integration/{integrationID}", "v2.integration.get")

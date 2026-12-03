@@ -63,6 +63,7 @@
     "./component/memory-work": "./src/component/memory-work.tsx",
     "./component/memory-operations": "./src/component/memory-operations.tsx",
     "./component/session-goal": "./src/component/session-goal.tsx",
+    "./component/status-line": "./src/component/status-line.tsx",
     "./component/memory-browser": "./src/component/memory-browser.tsx",
     "./component/spinner": "./src/component/spinner.tsx",
     "./component/register-spinner": "./src/component/register-spinner.ts",

@@ -2,6 +2,9 @@ import { constants } from "node:fs"
 import { open } from "node:fs/promises"
 import path from "node:path"
 import { FSUtil } from "@apexo/core/fs-util"
+import { sniffAttachmentMime } from "@/util/media"
+
+const SUPPORTED_IMAGE_MIMES = new Set(["image/jpeg", "image/png", "image/gif", "image/webp"])
 
 /** Snapshot an explicitly supplied local file using the existing upload convention. */
 export async function readRunAttachment(filename: string) {
@@ -19,8 +22,14 @@ export async function readRunAttachment(filename: string) {
       offset += read.bytesRead
     }
     const content = buffer.subarray(0, offset)
+    const sniffed = sniffAttachmentMime(content, FSUtil.mimeType(filename))
     const text = content.toString("utf8")
-    const mime = Buffer.from(text, "utf8").equals(content) ? "text/plain" : FSUtil.mimeType(filename)
+    const mime =
+      SUPPORTED_IMAGE_MIMES.has(sniffed) || sniffed === "application/pdf"
+        ? sniffed
+        : Buffer.from(text, "utf8").equals(content)
+          ? "text/plain"
+          : sniffed
     return {
       type: "file" as const,
       url: `data:${mime};base64,${content.toString("base64")}`,
@@ -30,4 +39,12 @@ export async function readRunAttachment(filename: string) {
   } finally {
     await handle.close()
   }
+}
+
+export async function readRunImageAttachment(filename: string) {
+  const attachment = await readRunAttachment(filename)
+  if (!SUPPORTED_IMAGE_MIMES.has(attachment.mime)) {
+    throw new Error(`--image requires a supported image (png, jpeg, gif, webp): ${filename} (detected ${attachment.mime})`)
+  }
+  return attachment
 }

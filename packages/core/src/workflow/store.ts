@@ -57,6 +57,7 @@ export const State = Schema.Struct({
   owner: Schema.String,
   definition: Workflow.Definition,
   script: optional(Schema.String),
+  scriptLanguage: optional(Workflow.ScriptLanguage),
   context: optional(Schema.String.check(Schema.isMaxLength(64_000))),
   calls: Schema.Array(Schema.Struct({ id: NonNegativeInt, hash: Schema.String, result: Schema.Json })),
   args: Schema.Json,
@@ -326,7 +327,12 @@ export function make(db: Database.Interface["db"]) {
               owner,
               revision: 0,
               definition,
-              script: input.source.type === "script" ? input.source.script : undefined,
+              ...(input.source.type === "script"
+                ? {
+                    script: input.source.script,
+                    ...(input.source.language ? { scriptLanguage: input.source.language } : {}),
+                  }
+                : {}),
               context,
               args: input.args ?? null,
               tasks: [],

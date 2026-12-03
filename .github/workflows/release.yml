@@ -140,6 +140,8 @@ jobs:
           merge-multiple: true
       - name: Build all CLI targets with embedded web UI
         working-directory: packages/apexo
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
         run: bun run build --skip-install
       - name: Prepare CLI archives and npm packages
         working-directory: packages/apexo

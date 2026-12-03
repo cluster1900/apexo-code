@@ -27,11 +27,19 @@ export const validText = (text: string) => text.trim().length > 0 && Buffer.byte
 export const SenderSource = Schema.Literals(["tool", "operator"])
 export type SenderSource = typeof SenderSource.Type
 
+const MAX_PEER_PENDING_PER_SENDER = 8
+const MAX_PEER_PENDING_BYTES_PER_SENDER = 65_536
+const MAX_PEER_TOTAL_PER_SENDER = 16
+const MAX_PEER_TOTAL_PER_TARGET = 32
+const MAX_PEER_SENT_PER_LAUNCH = 16
+
 const StoredBinding = Schema.Struct({
   parentCreated: Schema.String,
   senderID: SessionSchema.ID,
   senderCreated: Schema.String,
   source: optional(SenderSource),
+  peer: optional(Schema.Boolean),
+  senderDescription: optional(Schema.String),
 })
 type StoredBinding = typeof StoredBinding.Type
 const decodeStoredBinding = Schema.decodeUnknownOption(Schema.fromJsonString(StoredBinding))
@@ -87,6 +95,7 @@ const make = Effect.gen(function* () {
         ),
       )
   const signals = new Map<string, Deferred.Deferred<void>>()
+  const peerSent = new Map<string, Set<SessionMessage.ID>>()
   const pending = (launchID: string) =>
     db
       .select({ input: SessionInputTable, binding: SessionTaskMessageTable })
@@ -146,7 +155,14 @@ const make = Effect.gen(function* () {
     })
   const receiptWithBinding = (viewerID: SessionSchema.ID, childID: SessionSchema.ID, inputID: SessionMessage.ID) =>
     Effect.gen(function* () {
-      const record = yield* tasks.descendant(viewerID, childID)
+      const direct = yield* tasks.descendant(viewerID, childID).pipe(Effect.result)
+      const resolved =
+        direct._tag === "Success"
+          ? { record: direct.success, peerViewer: false }
+          : direct.failure.code === "missing"
+            ? { record: (yield* tasks.sibling(viewerID, childID)).target, peerViewer: true }
+            : yield* Effect.fail(direct.failure)
+      const record = resolved.record
       const row = yield* db
         .select()
         .from(SessionTaskMessageTable)
@@ -166,7 +182,8 @@ const make = Effect.gen(function* () {
         binding.parentCreated !== record.parentCreated ||
         row.child_created !== record.childCreated ||
         !senderCreated ||
-        binding.senderCreated !== senderCreated
+        binding.senderCreated !== senderCreated ||
+        (resolved.peerViewer && (binding.senderID !== viewerID || binding.peer !== true))
       )
         return yield* new SessionTaskStore.Failure({ code: "missing", message: "Task message is unavailable" })
       const value: Task.MessageReceipt = {
@@ -179,6 +196,7 @@ const make = Effect.gen(function* () {
             : (row.terminal ?? (input.withdrawnSeq !== undefined ? "interrupted" : "admitted")),
         admittedAt: DateTime.toEpochMillis(input.timeCreated),
         ...(row.promoted_at === null ? {} : { promotedAt: row.promoted_at }),
+        ...(binding.peer ? { fromSessionID: binding.senderID, peer: true } : {}),
       }
       return { receipt: value, binding, structured: row.parent_created.startsWith("{") }
     })
@@ -316,6 +334,8 @@ const make = Effect.gen(function* () {
     options?: {
       readonly agent?: SessionSchema.Info["agent"]
       readonly source?: SenderSource
+      readonly peer?: boolean
+      readonly senderDescription?: string
     },
   ) =>
     Effect.gen(function* () {
@@ -339,6 +359,8 @@ const make = Effect.gen(function* () {
           code: "denied",
           message: "Active Task delivery is unavailable to this managed child",
         })
+      let senderLaunchID: string | undefined
+      let senderDescription = options?.senderDescription
       if (senderTask) {
         yield* tasks.owned(senderTask.parentID, senderID)
         const senderRole = roles.get(senderID)
@@ -347,8 +369,33 @@ const make = Effect.gen(function* () {
             code: "stale",
             message: "Sender Task has no live capability",
           })
+        senderLaunchID = senderRole.launchID
       }
-      const record = yield* tasks.descendant(senderID, childID)
+      const isPeer = options?.peer === true
+      if (isPeer) {
+        if (!senderTask || !senderLaunchID)
+          return yield* new SessionTaskStore.Failure({
+            code: "denied",
+            message: "Peer Task delivery requires a live sibling Task sender",
+          })
+        const senderLaunch = yield* tasks.launch(senderLaunchID)
+        if (
+          !senderLaunch ||
+          senderLaunch.status !== "running" ||
+          senderLaunch.owner !== tasks.owner ||
+          !senderLaunch.request.activeMessages ||
+          !senderLaunch.request.peerMessages ||
+          senderLaunch.request.executionPolicy
+        )
+          return yield* new SessionTaskStore.Failure({
+            code: "denied",
+            message: "Peer Task delivery is disabled for this Task launch",
+          })
+        senderDescription = senderDescription ?? senderLaunch.request.description
+      }
+      const record = isPeer
+        ? (yield* tasks.sibling(senderID, childID)).target
+        : yield* tasks.descendant(senderID, childID)
       const senderCreated = yield* SessionIncarnation.created(db, senderID).pipe(Effect.orDie)
       if (!senderCreated)
         return yield* new SessionTaskStore.Failure({ code: "missing", message: "Sender Session is unavailable" })
@@ -357,6 +404,11 @@ const make = Effect.gen(function* () {
       if (previous) return previous
       const latest = yield* tasks.latest(record.parentID, childID)
       if (!latest) return yield* new SessionTaskStore.Failure({ code: "missing", message: "Task has no launch" })
+      if (isPeer && !latest.request.peerMessages)
+        return yield* new SessionTaskStore.Failure({
+          code: "denied",
+          message: "Target sibling Task does not accept peer messages",
+        })
       yield* active(latest.id)
       yield* events
         .publish(
@@ -373,7 +425,9 @@ const make = Effect.gen(function* () {
             commit: () =>
               Effect.gen(function* () {
                 const current = yield* active(latest.id)
-                const currentRecord = yield* tasks.descendant(senderID, childID)
+                const currentRecord = isPeer
+                  ? (yield* tasks.sibling(senderID, childID)).target
+                  : yield* tasks.descendant(senderID, childID)
                 const currentSenderCreated = yield* SessionIncarnation.created(db, senderID).pipe(Effect.orDie)
                 if (
                   !currentSenderCreated ||
@@ -402,6 +456,20 @@ const make = Effect.gen(function* () {
                           }),
                       ),
                     )
+                }
+                if (isPeer) {
+                  const currentSenderLaunch = senderLaunchID ? yield* tasks.launch(senderLaunchID) : undefined
+                  if (
+                    !current.launch.request.peerMessages ||
+                    !currentSenderLaunch ||
+                    currentSenderLaunch.status !== "running" ||
+                    currentSenderLaunch.owner !== tasks.owner ||
+                    !currentSenderLaunch.request.peerMessages
+                  )
+                    return yield* new SessionTaskStore.Failure({
+                      code: "stale",
+                      message: "Peer Task delivery capability changed during admission",
+                    })
                 }
                 if (options && "agent" in options) {
                   const parent = yield* db
@@ -439,6 +507,30 @@ const make = Effect.gen(function* () {
                 const maxSenderPending = narrowQuota ? 16 : 32
                 const maxSenderPendingBytes = narrowQuota ? 524_288 : 1_048_576
                 const maxSenderTotal = narrowQuota ? 64 : 128
+                if (isPeer && senderLaunchID) {
+                  const peerPendingFromSender = decodedPending.filter(
+                    (item) => item.binding.peer === true && item.binding.senderID === senderID,
+                  )
+                  const peerTotalFromSender = decodedTotal.filter(
+                    (binding) => binding.peer === true && binding.senderID === senderID,
+                  )
+                  const peerTotalOnTarget = decodedTotal.filter((binding) => binding.peer === true)
+                  const sentByLaunch = peerSent.get(senderLaunchID)
+                  if (
+                    peerPendingFromSender.length >= MAX_PEER_PENDING_PER_SENDER ||
+                    peerPendingFromSender.reduce((sum, item) => sum + item.bytes, 0) + bytes >
+                      MAX_PEER_PENDING_BYTES_PER_SENDER ||
+                    peerTotalFromSender.length >= MAX_PEER_TOTAL_PER_SENDER ||
+                    peerTotalOnTarget.length >= MAX_PEER_TOTAL_PER_TARGET ||
+                    (sentByLaunch !== undefined &&
+                      !sentByLaunch.has(input.inputID) &&
+                      sentByLaunch.size >= MAX_PEER_SENT_PER_LAUNCH)
+                  )
+                    return yield* new SessionTaskStore.Failure({
+                      code: "busy",
+                      message: "Peer Task message rate limit reached",
+                    })
+                }
                 if (
                   rows.length >= 32 ||
                   rows.reduce((sum, row) => sum + row.binding.bytes, 0) + bytes > 1048576 ||
@@ -461,6 +553,8 @@ const make = Effect.gen(function* () {
                       senderID,
                       senderCreated,
                       source: options?.source,
+                      ...(isPeer ? { peer: true } : {}),
+                      ...(isPeer && senderDescription ? { senderDescription } : {}),
                     }),
                     child_created: current.record.childCreated,
                     delivery,
@@ -468,6 +562,11 @@ const make = Effect.gen(function* () {
                   })
                   .run()
                   .pipe(Effect.orDie)
+                if (isPeer && senderLaunchID) {
+                  const sent = peerSent.get(senderLaunchID) ?? new Set<SessionMessage.ID>()
+                  sent.add(input.inputID)
+                  peerSent.set(senderLaunchID, sent)
+                }
               }).pipe(Effect.orDie),
           },
         )
@@ -515,27 +614,40 @@ const make = Effect.gen(function* () {
               ...rows.filter((row) => row.binding.delivery === "interject"),
               ...rows.filter((row) => row.binding.delivery === "steer"),
             ]
-      const counts = yield* Effect.forEach(selected, (row) =>
-        SessionInput.promoteOwned(db, events, current.launch.sessionID, SessionMessage.ID.make(row.input.id), () =>
-          Effect.gen(function* () {
-            yield* active(launchID)
-            const binding = yield* db
-              .select()
-              .from(SessionTaskMessageTable)
-              .where(eq(SessionTaskMessageTable.input_id, row.input.id))
-              .get()
-              .pipe(Effect.orDie)
-            if (!binding || binding.launch_id !== launchID || binding.terminal)
-              return yield* Effect.die(new SessionInput.Withdrawn({ id: SessionMessage.ID.make(row.input.id) }))
-            yield* db
-              .update(SessionTaskMessageTable)
-              .set({ promoted_at: Date.now() })
-              .where(eq(SessionTaskMessageTable.input_id, row.input.id))
-              .run()
-              .pipe(Effect.orDie)
-          }).pipe(Effect.orDie),
-        ),
-      )
+      const counts = yield* Effect.forEach(selected, (row) => {
+        const binding = decodeBinding(row.binding.parent_created, current.record)
+        const peerSender: SessionEvent.PeerSender | undefined = binding.peer
+          ? {
+              fromSessionID: binding.senderID,
+              ...(binding.senderDescription ? { fromDescription: binding.senderDescription } : {}),
+            }
+          : undefined
+        return SessionInput.promoteOwned(
+          db,
+          events,
+          current.launch.sessionID,
+          SessionMessage.ID.make(row.input.id),
+          () =>
+            Effect.gen(function* () {
+              yield* active(launchID)
+              const stored = yield* db
+                .select()
+                .from(SessionTaskMessageTable)
+                .where(eq(SessionTaskMessageTable.input_id, row.input.id))
+                .get()
+                .pipe(Effect.orDie)
+              if (!stored || stored.launch_id !== launchID || stored.terminal)
+                return yield* Effect.die(new SessionInput.Withdrawn({ id: SessionMessage.ID.make(row.input.id) }))
+              yield* db
+                .update(SessionTaskMessageTable)
+                .set({ promoted_at: Date.now() })
+                .where(eq(SessionTaskMessageTable.input_id, row.input.id))
+                .run()
+                .pipe(Effect.orDie)
+            }).pipe(Effect.orDie),
+          peerSender,
+        )
+      })
       if (!(yield* pending(launchID)).some((row) => row.binding.delivery === "interject"))
         signals.set(launchID, Deferred.makeUnsafe<void>())
       return counts.reduce((sum, count) => sum + count, 0)
@@ -567,6 +679,7 @@ const make = Effect.gen(function* () {
               .where(eq(SessionTaskLaunchTable.id, launchID))
               .run()
               .pipe(Effect.orDie)
+            peerSent.delete(launchID)
             return undefined
           }),
         { behavior: "immediate" },
@@ -598,6 +711,7 @@ const make = Effect.gen(function* () {
         )
       }
       signals.delete(launchID)
+      peerSent.delete(launchID)
     })
   const interruptWait = <A, E, R>(sessionID: SessionSchema.ID, wait: Effect.Effect<A, E, R>) =>
     Effect.gen(function* () {

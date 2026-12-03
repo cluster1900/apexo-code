@@ -40,6 +40,12 @@ export default {
         );
       `)
       yield* tx.run(`
+        CREATE TABLE \`custom_provider\` (
+          \`id\` text PRIMARY KEY,
+          \`definition\` text NOT NULL
+        );
+      `)
+      yield* tx.run(`
         CREATE TABLE \`session_code_review\` (
           \`id\` text PRIMARY KEY,
           \`parent_session_id\` text NOT NULL,

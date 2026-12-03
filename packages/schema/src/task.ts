@@ -57,5 +57,14 @@ export const MessageReceipt = Schema.Struct({
   status: Schema.Literals(["admitted", "promoted", "cancelled", "interrupted"]),
   admittedAt: NonNegativeInt,
   promotedAt: optional(NonNegativeInt),
+  fromSessionID: optional(SessionID),
+  peer: optional(Schema.Boolean),
 }).annotate({ identifier: "Task.MessageReceipt" })
 export type MessageReceipt = typeof MessageReceipt.Type
+export const PeerSummary = Schema.Struct({
+  id: SessionID,
+  agent: Schema.String,
+  description: Schema.String,
+  status: Status,
+}).annotate({ identifier: "Task.PeerSummary" })
+export type PeerSummary = typeof PeerSummary.Type

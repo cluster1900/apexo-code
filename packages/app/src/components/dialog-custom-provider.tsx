@@ -1,9 +1,11 @@
+import { ReasoningEffort } from "@apexo/schema/llm"
 import { Button } from "@apexo/ui/button"
 import { Checkbox } from "@apexo/ui/checkbox"
 import { useDialog } from "@apexo/ui/context/dialog"
 import { Dialog } from "@apexo/ui/dialog"
 import { IconButton } from "@apexo/ui/icon-button"
 import { ProviderIcon } from "@apexo/ui/provider-icon"
+import { Select } from "@apexo/ui/select"
 import { useMutation } from "@tanstack/solid-query"
 import { TextField } from "@apexo/ui/text-field"
 import { showToast } from "@/utils/toast"
@@ -15,13 +17,16 @@ import { useServerSDK } from "@/context/server-sdk"
 import { useServerSync } from "@/context/server-sync"
 import { useLanguage } from "@/context/language"
 import {
+  type CustomProviderApi,
   type FormState,
+  customProviderConfigPatch,
+  customProviderProbeFailure,
   headerRow,
-  MODEL_EFFORTS,
-  type ModelEffort,
   modelRow,
   validateCustomProvider,
 } from "./dialog-custom-provider-form"
+
+const apiOptions: CustomProviderApi[] = ["auto", "chat", "responses"]
 
 type Props = {
   onBack: () => void
@@ -60,6 +65,7 @@ export function CustomProviderForm(props: { autofocus?: boolean; onComplete?: ()
     providerID: "",
     name: "",
     baseURL: "",
+    api: "auto",
     apiKey: "",
     models: [modelRow()],
     headers: [headerRow()],
@@ -116,9 +122,9 @@ export function CustomProviderForm(props: { autofocus?: boolean; onComplete?: ()
     })
   }
 
-  const setModelEffort = (index: number, effort: ModelEffort, checked: boolean) => {
+  const setModelEffort = (index: number, effort: ReasoningEffort, checked: boolean) => {
     setForm("models", index, "efforts", (current) =>
-      MODEL_EFFORTS.filter((item) => (item === effort ? checked : current.includes(item))),
+      ReasoningEffort.literals.filter((item) => (item === effort ? checked : current.includes(item))),
     )
   }
 
@@ -145,74 +151,44 @@ export function CustomProviderForm(props: { autofocus?: boolean; onComplete?: ()
     return output.result
   }
 
-  const verifyCustomEndpoint = async (result: NonNullable<ReturnType<typeof validate>>) => {
-    if (!result.key) return undefined
-    const base = result.config.options.baseURL.replace(/\/+$/, "")
-    const extraHeaders = result.config.options.headers ?? {}
-    const headers: Record<string, string> = {
-      Authorization: `Bearer ${result.key}`,
-      ...extraHeaders,
-    }
-    const res = await fetch(`${base}/models`, {
-      method: "GET",
-      headers,
-      signal: AbortSignal.timeout(6000),
-    }).catch(() => undefined)
-    if (!res) {
-      await fetch(`${base}/models`, {
-        method: "GET",
-        mode: "no-cors",
-        signal: AbortSignal.timeout(3000),
-      }).catch(() => undefined)
-      return language.t("provider.connect.apiKey.invalid")
-    }
-    if (res.status === 401 || res.status === 403) {
-      return `${language.t("provider.connect.apiKey.invalid")} (HTTP ${res.status})`
-    }
-    if (res.status === 404) {
-      const modelID = Object.keys(result.config.models ?? {})[0] ?? "default"
-      const probe = await fetch(`${base}/chat/completions`, {
-        method: "POST",
-        headers: { ...headers, "Content-Type": "application/json" },
-        body: JSON.stringify({ model: modelID, messages: [{ role: "user", content: "ping" }], max_tokens: 1 }),
-        signal: AbortSignal.timeout(6000),
-      }).catch(() => undefined)
-      if (!probe) return language.t("provider.connect.apiKey.invalid")
-      if (probe.status === 401 || probe.status === 403 || !probe.ok) {
-        return `${language.t("provider.connect.apiKey.invalid")} (HTTP ${probe.status})`
-      }
-      return undefined
-    }
-    if (!res.ok) {
-      return `${language.t("provider.connect.apiKey.invalid")} (HTTP ${res.status})`
-    }
-    return undefined
-  }
-
   const saveMutation = useMutation(() => ({
     mutationFn: async (result: NonNullable<ReturnType<typeof validate>>) => {
-      const verifyError = await verifyCustomEndpoint(result)
-      if (verifyError) {
+      const status = await customProviderProbeFailure(result)
+      if (status !== undefined) {
+        const label =
+          status === 401 || status === 403
+            ? language.t("provider.connect.apiKey.invalid")
+            : language.t("common.requestFailed")
+        const verifyError = `${label} (HTTP ${status})`
         setForm("err", "apiKey", verifyError)
         throw new Error(verifyError)
       }
-      const disabledProviders = serverSync().data.config.disabled_providers ?? []
-      const nextDisabled = disabledProviders.filter((id) => id !== result.providerID)
-
-      if (result.key) {
-        await serverSDK().client.auth.set({
-          providerID: result.providerID,
-          auth: {
-            type: "api",
-            key: result.key,
+      const sdk = serverSDK()
+      if ((await sdk.protocol) === "v2") {
+        const options = result.config.options
+        await sdk.client.v2.provider.importCustom(
+          {
+            providerID: result.providerID,
+            definition: {
+              name: result.name,
+              baseURL: options.baseURL,
+              api: result.api,
+              models: result.models,
+              ...(options.headers && { headers: options.headers }),
+              ...(result.config.env?.[0] && { env: result.config.env[0] }),
+            },
+            ...(result.key && { apiKey: result.key }),
           },
-        })
+          { throwOnError: true },
+        )
+      } else {
+        if (result.key)
+          await sdk.client.auth.set(
+            { providerID: result.providerID, auth: { type: "api", key: result.key } },
+            { throwOnError: true },
+          )
+        await serverSync().updateConfig(customProviderConfigPatch(result, serverSync().data.config))
       }
-
-      await serverSync().updateConfig({
-        provider: { [result.providerID]: result.config },
-        disabled_providers: nextDisabled,
-      })
       await serverSync()
         .refreshProviders()
         .catch(() => undefined)
@@ -288,6 +264,17 @@ export function CustomProviderForm(props: { autofocus?: boolean; onComplete?: ()
             validationState={form.err.baseURL ? "invalid" : undefined}
             error={form.err.baseURL}
           />
+          <div class="flex items-center justify-between gap-4">
+            <span class="text-12-medium text-text-weak">{language.t("provider.custom.field.api.label")}</span>
+            <Select
+              options={apiOptions}
+              current={form.api}
+              label={(option) => language.t(`provider.custom.field.api.${option}`)}
+              onSelect={(option) => option && setForm("api", option)}
+              variant="secondary"
+              aria-label={language.t("provider.custom.field.api.label")}
+            />
+          </div>
           <TextField
             type="password"
             label={language.t("provider.custom.field.apiKey.label")}
@@ -355,7 +342,7 @@ export function CustomProviderForm(props: { autofocus?: boolean; onComplete?: ()
                     role="group"
                     aria-label={language.t("provider.custom.models.efforts.label")}
                   >
-                    <For each={MODEL_EFFORTS}>
+                    <For each={ReasoningEffort.literals}>
                       {(effort) => (
                         <Checkbox
                           class="text-12-regular text-text-base"

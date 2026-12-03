@@ -1,6 +1,8 @@
 import { createHash } from "node:crypto"
 
-export function oauthServer(options: { challenge?: boolean; manualConsent?: boolean } = {}) {
+export function oauthServer(
+  options: { challenge?: boolean; manualConsent?: boolean; scopesSupported?: string[] } = {},
+) {
   const state = {
     authorize: 0,
     grants: 0,
@@ -57,6 +59,7 @@ export function oauthServer(options: { challenge?: boolean; manualConsent?: bool
           token_endpoint_auth_methods_supported: ["none"],
           code_challenge_methods_supported: ["S256"],
           authorization_response_iss_parameter_supported: state.issuerRequired,
+          ...(options.scopesSupported ? { scopes_supported: options.scopesSupported } : {}),
         })
       if (url.pathname === "/register") {
         state.register++

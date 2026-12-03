@@ -1,5 +1,6 @@
 import { Database } from "@apexo/core/database/database"
 import { Global } from "@apexo/core/global"
+import { AppProcess } from "@apexo/core/process"
 import { LayerNode } from "@apexo/core/effect/layer-node"
 import { httpClient } from "@apexo/core/effect/app-node-platform"
 import { AppNodeBuilder } from "@apexo/core/effect/app-node-builder"
@@ -7,6 +8,7 @@ import { EventV2 } from "@apexo/core/event"
 import { Credential } from "@apexo/core/credential"
 import { PermissionReviewState } from "@apexo/core/permission/review-state"
 import { PermissionSaved } from "@apexo/core/permission/saved"
+import { CustomProviders } from "@apexo/core/provider/custom"
 import { PtyTicket } from "@apexo/core/pty/ticket"
 import { ProjectCatalog } from "@apexo/core/project/catalog"
 import { SessionScheduleStore } from "@apexo/core/session/schedule-store"
@@ -41,6 +43,7 @@ import { sessionLocationLayer } from "./middleware/session-location"
 
 const applicationServices = LayerNode.group([
   Global.node,
+  AppProcess.node,
   Database.node,
   ProjectCatalog.node,
   EventV2.node,
@@ -62,6 +65,7 @@ const applicationServices = LayerNode.group([
   SessionCodeReview.node,
   PermissionSaved.node,
   PermissionReviewState.node,
+  CustomProviders.node,
   PtyTicket.node,
   Credential.node,
   PtyEnvironment.node,

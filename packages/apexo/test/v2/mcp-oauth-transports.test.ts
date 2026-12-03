@@ -8,6 +8,7 @@ import { LayerNode } from "@apexo/core/effect/layer-node"
 import { Global } from "@apexo/core/global"
 import { LocationServiceMap } from "@apexo/core/location-service-map"
 import { MCP } from "@apexo/core/mcp"
+import { McpOAuth } from "@apexo/core/mcp-oauth"
 import { SessionV2 } from "@apexo/core/session"
 import { SessionExecution } from "@apexo/core/session/execution"
 import { AbsolutePath } from "@apexo/schema/schema"
@@ -126,3 +127,87 @@ for (const mode of ["sse", "http"] as const)
     },
     15000,
   )
+
+test("sameOriginHeaderFetch preserves static headers on same-origin redirects and strips them cross-origin", async () => {
+  const crossHits: Array<{ apiKey: string | null; auth: string | null; cookie: string | null; custom: string | null }> =
+    []
+  const sameHits: Array<{ apiKey: string | null; auth: string | null }> = []
+  const target = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch(request) {
+      crossHits.push({
+        apiKey: request.headers.get("x-api-key"),
+        auth: request.headers.get("authorization"),
+        cookie: request.headers.get("cookie"),
+        custom: request.headers.get("x-public-trace"),
+      })
+      return Response.json({ ok: true })
+    },
+  })
+  const source = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch(request) {
+      const url = new URL(request.url)
+      if (url.pathname === "/same") return new Response(null, { status: 307, headers: { location: "/final" } })
+      if (url.pathname === "/final") {
+        sameHits.push({
+          apiKey: request.headers.get("x-api-key"),
+          auth: request.headers.get("authorization"),
+        })
+        return Response.json({ ok: true })
+      }
+      if (url.pathname === "/cross")
+        return new Response(null, { status: 307, headers: { location: `${target.url.origin}/sink` } })
+      return new Response(null, { status: 404 })
+    },
+  })
+  try {
+    const wrapped = McpOAuth.sameOriginHeaderFetch(source.url.origin, {
+      "X-API-Key": "secret-key",
+      Authorization: "Bearer static-secret",
+    })
+    const sameRes = await wrapped(`${source.url.origin}/same`, {
+      method: "POST",
+      headers: { "X-API-Key": "secret-key", Authorization: "Bearer static-secret" },
+      body: "{}",
+    })
+    expect(sameRes.status).toBe(200)
+    await sameRes.json()
+    expect(sameHits).toEqual([{ apiKey: "secret-key", auth: "Bearer static-secret" }])
+
+    const crossRes = await wrapped(`${source.url.origin}/cross`, {
+      method: "POST",
+      headers: {
+        "X-API-Key": "secret-key",
+        Authorization: "Bearer static-secret",
+        Cookie: "sid=secret",
+        "X-Public-Trace": "trace-1",
+      },
+      body: "{}",
+    })
+    expect(crossRes.status).toBe(200)
+    await crossRes.json()
+    expect(crossHits).toEqual([{ apiKey: null, auth: null, cookie: null, custom: "trace-1" }])
+
+    // Direct call to an external origin (e.g. external OAuth IdP) strips MCP static headers while preserving its own Authorization
+    crossHits.length = 0
+    const idpWrapped = McpOAuth.sameOriginHeaderFetch(source.url.origin, { "X-API-Key": "secret-key" })
+    const idpRes = await idpWrapped(`${target.url.origin}/token`, {
+      method: "POST",
+      headers: {
+        "X-API-Key": "secret-key",
+        Authorization: "Basic idp-client-auth",
+        "X-Public-Trace": "trace-2",
+      },
+      body: "{}",
+    })
+    expect(idpRes.status).toBe(200)
+    await idpRes.json()
+    expect(crossHits).toEqual([{ apiKey: null, auth: "Basic idp-client-auth", cookie: null, custom: "trace-2" }])
+  } finally {
+    await source.stop(true)
+    await target.stop(true)
+  }
+})

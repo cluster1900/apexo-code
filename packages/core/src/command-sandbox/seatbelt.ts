@@ -22,6 +22,8 @@ export interface Input {
   readonly ancestors: ReadonlyArray<string>
   readonly readOnly?: ReadonlyArray<string>
   readonly readWrite?: ReadonlyArray<string>
+  readonly defaultDenyLiterals?: ReadonlyArray<string>
+  readonly defaultReadAllow?: ReadonlyArray<string>
   readonly denyLiterals?: ReadonlyArray<string>
   readonly denyGlobs?: ReadonlyArray<CommandSandboxPolicy.DenyGlob>
   readonly shell: string
@@ -78,6 +80,8 @@ function buildSandboxPath(workspace: string, temporary: string): string {
 export function prepare(input: Input) {
   const readOnly = input.readOnly ?? []
   const readWrite = input.readWrite ?? []
+  const defaultDenyLiterals = input.defaultDenyLiterals ?? []
+  const defaultReadAllow = input.defaultReadAllow ?? []
   const denyLiterals = input.denyLiterals ?? []
   const denyGlobs = input.denyGlobs ?? []
   const base =
@@ -96,6 +100,8 @@ export function prepare(input: Input) {
     ...input.ancestors,
     ...readOnly,
     ...readWrite,
+    ...defaultDenyLiterals,
+    ...defaultReadAllow,
     ...denyLiterals,
   ]
   if (paths.some((value) => !path.isAbsolute(value) || value.includes("\0") || Buffer.byteLength(value) > 4096))
@@ -105,6 +111,8 @@ export function prepare(input: Input) {
     input.ancestors.length > 256 ||
     readOnly.length > 128 ||
     readWrite.length > 128 ||
+    defaultDenyLiterals.length > 32 ||
+    defaultReadAllow.length > 32 ||
     denyLiterals.length > 128 ||
     denyGlobs.length > 128
   )
@@ -116,7 +124,8 @@ export function prepare(input: Input) {
     (!Number.isInteger(input.proxyPort) || input.proxyPort < 1 || input.proxyPort > 65535)
   )
     throw new Error("Sandbox proxy port is invalid")
-  const proxyUrl = network !== "unrestricted" && input.proxyPort !== undefined ? `http://127.0.0.1:${input.proxyPort}` : undefined
+  const proxyUrl =
+    network !== "unrestricted" && input.proxyPort !== undefined ? `http://127.0.0.1:${input.proxyPort}` : undefined
   const bindings = [
     ["WORKSPACE", input.workspace],
     ["TEMPORARY", input.temporary],
@@ -124,6 +133,8 @@ export function prepare(input: Input) {
     ...input.ancestors.map((value, index) => [`ANCESTOR_${index}`, value]),
     ...readOnly.map((value, index) => [`READ_ONLY_${index}`, value]),
     ...readWrite.map((value, index) => [`READ_WRITE_${index}`, value]),
+    ...defaultDenyLiterals.map((value, index) => [`DEFAULT_DENY_${index}`, value]),
+    ...defaultReadAllow.map((value, index) => [`DEFAULT_READ_ALLOW_${index}`, value]),
     ...denyLiterals.map((value, index) => [`DENY_LITERAL_${index}`, value]),
   ]
   const allowsWorkspaceWrites = base === "workspace" || base === "devbox"
@@ -146,14 +157,20 @@ export function prepare(input: Input) {
           ...input.ancestors.map((_, index) => `(allow file-read-metadata (literal (param "ANCESTOR_${index}")))`),
           '(allow file-read* (subpath (param "TEMPORARY")))',
           '(allow file-read* (subpath (param "WORKSPACE")))',
-          ...readOnly.map((_, index) => `(allow file-read* (subpath (param "READ_ONLY_${index}")))`),
-          ...readWrite.map((_, index) => `(allow file-read* (subpath (param "READ_WRITE_${index}")))`),
         ]
       : ["(allow file-read*)"]),
+    ...defaultDenyLiterals.map((_, index) => `(deny file-read* (subpath (param "DEFAULT_DENY_${index}")))`),
+    ...(base !== "strict"
+      ? defaultReadAllow.map((_, index) => `(allow file-read* (subpath (param "DEFAULT_READ_ALLOW_${index}")))`)
+      : []),
+    ...readOnly.map((_, index) => `(allow file-read* (subpath (param "READ_ONLY_${index}")))`),
+    ...readWrite.map((_, index) => `(allow file-read* (subpath (param "READ_WRITE_${index}")))`),
     '(allow file-write-data (literal "/dev/null"))',
     '(allow file-write* (subpath (param "TEMPORARY")))',
     '(deny file-write-unlink (literal (param "TEMPORARY")))',
     ...(allowsWorkspaceWrites ? ['(allow file-write* (subpath (param "WORKSPACE")))'] : []),
+    // Emit default write denies after WORKSPACE so running inside ~ still protects ~/.config and ~/.git-credentials.
+    ...defaultDenyLiterals.map((_, index) => `(deny file-write* (subpath (param "DEFAULT_DENY_${index}")))`),
     ...readWrite.map((_, index) => `(allow file-write* (subpath (param "READ_WRITE_${index}")))`),
     ...input.protected.map((_, index) => `(deny file-write* (subpath (param "PROTECTED_${index}")))`),
     ...input.ancestors.map((_, index) => `(deny file-write-unlink (literal (param "ANCESTOR_${index}")))`),

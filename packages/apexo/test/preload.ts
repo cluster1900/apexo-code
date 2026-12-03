@@ -39,6 +39,7 @@ process.env["XDG_CACHE_HOME"] = path.join(dir, "cache")
 process.env["XDG_CONFIG_HOME"] = path.join(dir, "config")
 process.env["XDG_STATE_HOME"] = path.join(dir, "state")
 process.env["APEXO_MODELS_PATH"] = path.join(import.meta.dir, "tool", "fixtures", "models-api.json")
+process.env["APEXO_DISABLE_MODELS_FETCH"] = "true"
 process.env["APEXO_EXPERIMENTAL_EVENT_SYSTEM"] = "true"
 process.env["APEXO_EXPERIMENTAL_WORKSPACES"] = "true"
 

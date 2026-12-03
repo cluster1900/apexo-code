@@ -489,7 +489,9 @@ const layer = Layer.effect(
           for (const part of replay.parts) {
             if (part.type === "compaction") continue
             const replayPart =
-              part.type === "file" && MessageV2.isMedia(part.mime)
+              part.type === "file" &&
+              MessageV2.isMedia(part.mime) &&
+              (input.overflow === true || !part.mime.toLowerCase().startsWith("image/"))
                 ? { type: "text" as const, text: `[Attached ${part.mime}: ${part.filename ?? "file"}]` }
                 : part
             yield* session.updatePart({

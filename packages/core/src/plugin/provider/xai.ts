@@ -230,7 +230,6 @@ export const XAIPlugin = define({
                 id: item.id,
                 type: "aisdk",
                 package: "@ai-sdk/xai",
-                url: "https://api.x.ai/v1",
                 settings: {},
               }
             }

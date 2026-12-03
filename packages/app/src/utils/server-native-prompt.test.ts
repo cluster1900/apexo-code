@@ -9,18 +9,26 @@ test("native prompt adapts the current wire contract and preserves admission con
   const server = createServer(async (request, response) => {
     response.setHeader("access-control-allow-origin", "*")
     response.setHeader("access-control-allow-headers", "authorization, content-type")
-    response.setHeader("access-control-allow-methods", "POST, OPTIONS")
+    response.setHeader("access-control-allow-methods", "GET, POST, OPTIONS")
     if (request.method === "OPTIONS") {
       response.writeHead(204).end()
       return
     }
     const chunks = []
     for await (const chunk of request) chunks.push(chunk)
-    const body = JSON.parse(Buffer.concat(chunks).toString())
+    const body = chunks.length ? JSON.parse(Buffer.concat(chunks).toString()) : undefined
     requests.push({ path: request.url!, authorization: request.headers.authorization ?? null, body })
     response.setHeader("content-type", "application/json")
     if (request.url!.includes("missing")) {
       response.writeHead(404).end(JSON.stringify({ message: "Session not found" }))
+      return
+    }
+    if (request.method === "GET") {
+      response.end(JSON.stringify({ data: { agent: "build", model: { id: "ordinary", providerID: "previous" } } }))
+      return
+    }
+    if (request.url?.endsWith("/model") || request.url?.endsWith("/agent")) {
+      response.writeHead(body.model?.id === "refused" ? 409 : 204).end()
       return
     }
     response.end(
@@ -78,6 +86,21 @@ test("native prompt adapts the current wire contract and preserves admission con
     expect(result.delivery).toBe("queue")
     await expect(api.session.prompt({ sessionID: "missing", text: "hello" })).rejects.toBeDefined()
     expect(requests).toHaveLength(2)
+
+    const prompt = { sessionID: "ses_input", text: "switch and send", agent: "plan" }
+    await api.session.prompt({ ...prompt, model: { modelID: "selected", providerID: "custom" }, variant: "high" })
+    expect(requests.slice(2).map(({ path, body }) => [path, body])).toEqual([
+      ["/api/session/ses_input", undefined],
+      ["/api/session/ses_input/agent", { agent: "plan" }],
+      ["/api/session/ses_input/model", { model: { id: "selected", providerID: "custom", variant: "high" } }],
+      ["/api/session/ses_input/prompt", { prompt: { text: prompt.text } }],
+    ])
+    await api.session.prompt({ ...prompt, agent: "build", model: { modelID: "ordinary", providerID: "previous" } })
+    expect(requests.slice(6).map((r) => r.path)).toEqual(["/api/session/ses_input", "/api/session/ses_input/prompt"])
+    await expect(
+      api.session.prompt({ ...prompt, agent: "build", model: { modelID: "refused", providerID: "custom" } }),
+    ).rejects.toBeDefined()
+    expect(requests.slice(8).map((r) => r.path)).toEqual(["/api/session/ses_input", "/api/session/ses_input/model"])
   } finally {
     await new Promise<void>((resolve, reject) => server.close((error) => (error ? reject(error) : resolve())))
   }

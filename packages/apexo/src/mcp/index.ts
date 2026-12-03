@@ -23,6 +23,7 @@ import { withTimeout } from "@/util/timeout"
 import { FSUtil } from "@apexo/core/fs-util"
 import { Global } from "@apexo/core/global"
 import { McpPreferences } from "@apexo/core/mcp-preferences"
+import { McpOAuth } from "@apexo/core/mcp-oauth"
 import { AbsolutePath } from "@apexo/schema/schema"
 import { McpOAuthPendingProvider, McpOAuthProvider, OAUTH_CALLBACK_PATH } from "./oauth-provider"
 import { McpOAuthCallback } from "./oauth-callback"
@@ -273,12 +274,17 @@ const layer = Layer.effect(
         )
       }
 
+      const headerFetch =
+        mcp.headers && Object.keys(mcp.headers).length > 0
+          ? McpOAuth.sameOriginHeaderFetch(url.origin, mcp.headers)
+          : undefined
       const transports: Array<{ name: string; transport: TransportWithAuth }> = [
         {
           name: "StreamableHTTP",
           transport: new StreamableHTTPClientTransport(url, {
             authProvider,
             requestInit: mcp.headers ? { headers: mcp.headers } : undefined,
+            ...(headerFetch ? { fetch: headerFetch } : {}),
           }),
         },
         {
@@ -286,6 +292,7 @@ const layer = Layer.effect(
           transport: new SSEClientTransport(url, {
             authProvider,
             requestInit: mcp.headers ? { headers: mcp.headers } : undefined,
+            ...(headerFetch ? { fetch: headerFetch } : {}),
           }),
         },
       ]
@@ -871,9 +878,14 @@ const layer = Layer.effect(
         auth,
       )
 
+      const headerFetch =
+        mcpConfig.headers && Object.keys(mcpConfig.headers).length > 0
+          ? McpOAuth.sameOriginHeaderFetch(url.origin, mcpConfig.headers)
+          : undefined
       const transport = new StreamableHTTPClientTransport(url, {
         authProvider,
         requestInit: mcpConfig.headers ? { headers: mcpConfig.headers } : undefined,
+        ...(headerFetch ? { fetch: headerFetch } : {}),
       })
       const directory = yield* InstanceState.directory
 

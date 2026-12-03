@@ -4,9 +4,13 @@ import { ToolFailure } from "@apexo/llm"
 import { Effect, Layer, Schema } from "effect"
 import nodePath from "node:path"
 import { CommandSandbox } from "../command-sandbox"
+import { CursorRules } from "../cursor-rules"
 import { makeLocationNode } from "../effect/app-node"
 import { FileSystem } from "../filesystem"
+import { Flag } from "../flag/flag"
+import { FSUtil } from "../fs-util"
 import { Image } from "../image"
+import { Location } from "../location"
 import { LocationMutation } from "../location-mutation"
 import { PermissionV2 } from "../permission"
 import { AbsolutePath } from "../schema"
@@ -32,7 +36,11 @@ const LocationInput = Schema.Struct({
   }),
 })
 export const Input = LocationInput
-const Output = Schema.Union([FileSystem.Content, ReadToolFileSystem.TextPage, ReadToolFileSystem.ListPage])
+const AnnotatedContent = Schema.Struct({
+  ...FileSystem.Content.fields,
+  loaded: Schema.Array(Schema.String).pipe(Schema.optional),
+})
+const Output = Schema.Union([AnnotatedContent, ReadToolFileSystem.TextPage, ReadToolFileSystem.ListPage])
 
 const layer = Layer.effectDiscard(
   Effect.gen(function* () {
@@ -42,6 +50,20 @@ const layer = Layer.effectDiscard(
     const image = yield* Image.Service
     const permission = yield* PermissionV2.Service
     const sandbox = yield* CommandSandbox.Service
+    const fs = yield* FSUtil.Service
+    const location = yield* Location.Service
+    const loadedRulesBySession = new Map<string, Set<string>>()
+    const sessionLoadedSet = (sessionID: string) => {
+      const existing = loadedRulesBySession.get(sessionID)
+      if (existing) return existing
+      if (loadedRulesBySession.size >= 512) {
+        const oldest = loadedRulesBySession.keys().next().value
+        if (oldest !== undefined) loadedRulesBySession.delete(oldest)
+      }
+      const fresh = new Set<string>()
+      loadedRulesBySession.set(sessionID, fresh)
+      return fresh
+    }
 
     yield* tools
       .register({
@@ -107,6 +129,32 @@ const layer = Layer.effectDiscard(
               }
               if ("encoding" in content && content.encoding === "base64")
                 return yield* Effect.fail(new ReadToolFileSystem.BinaryFileError({ resource }))
+              if (!Flag.APEXO_DISABLE_PROJECT_CONFIG) {
+                const alreadyLoaded = sessionLoadedSet(context.sessionID)
+                const workspaceRoot = CursorRules.resolveWorkspaceRoot(location.project.directory, location.directory)
+                const matched = yield* CursorRules.matchRulesForRead(fs, {
+                  workspaceRoot,
+                  readPath: absolute,
+                  alreadyLoaded,
+                })
+                if (matched.length > 0) {
+                  for (const rule of matched) alreadyLoaded.add(rule.fullPath)
+                  const reminder = CursorRules.formatRulesReminder(matched)
+                  const loaded = matched.map((rule) => rule.fullPath)
+                  if ("type" in content && content.type === "text-page") {
+                    return new ReadToolFileSystem.TextPage({
+                      ...content,
+                      content: `${content.content}\n\n${reminder}`,
+                      loaded,
+                    })
+                  }
+                  return {
+                    ...content,
+                    content: `${content.content}\n\n${reminder}`,
+                    loaded,
+                  }
+                }
+              }
               return content
             }).pipe(
               Effect.mapError((error) => {
@@ -137,5 +185,7 @@ export const node = makeLocationNode({
     Image.node,
     PermissionV2.node,
     CommandSandbox.node,
+    FSUtil.node,
+    Location.node,
   ],
 })

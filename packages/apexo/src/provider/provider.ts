@@ -27,6 +27,7 @@ import { isRecord } from "@/util/record"
 import { optional } from "@apexo/core/schema"
 import { ProviderTransform } from "./transform"
 import { ProviderV2 } from "@apexo/core/provider"
+import { openAIResponsesOverride } from "@apexo/core/provider/openai-responses-models"
 import { ModelV2 } from "@apexo/core/model"
 import { ModelStatus } from "./model-status"
 import { RuntimeFlags } from "@/effect/runtime-flags"
@@ -172,8 +173,10 @@ function custom(dep: CustomDep): Record<string, CustomLoader> {
     openai: () =>
       Effect.succeed({
         autoload: false,
-        async getModel(sdk: any, modelID: string, _options?: Record<string, any>) {
-          return sdk.responses(modelID)
+        async getModel(sdk: BundledSDK, modelID: string, _options?: Record<string, unknown>, model?: Model) {
+          return model?.api.npm === "@ai-sdk/openai" && sdk.responses
+            ? sdk.responses(modelID)
+            : sdk.languageModel(modelID)
         },
         options: { headerTimeout: OPENAI_HEADER_TIMEOUT_DEFAULT },
       }),
@@ -319,10 +322,10 @@ export function toPublicInfo(provider: Info): Info {
   )
 }
 
-export function defaultModelIDs<T extends { models: Record<string, { id: string }> }>(providers: Record<string, T>) {
+export function defaultModelIDs(providers: Record<string, Info>) {
   return Object.fromEntries(
     Object.entries(providers).flatMap(([id, item]) => {
-      const model = sort(Object.values(item.models))[0]
+      const model = selectDefaultModel(Object.values(item.models))
       return model ? [[id, model.id]] : []
     }),
   )
@@ -494,12 +497,9 @@ function fromModelsDevModel(provider: ModelsDev.Provider, model: ModelsDev.Model
   }
 }
 
-const STEALTH_MODEL_ID = /(?:(?:^|\/)daybreak-|-(?:terra|luna)(?:-|$))/i
-
 export function fromModelsDevProvider(provider: ModelsDev.Provider): Info {
   const models: Record<string, Model> = {}
   for (const [key, model] of Object.entries(provider.models)) {
-    if (STEALTH_MODEL_ID.test(key) || STEALTH_MODEL_ID.test(model.id)) continue
     models[key] = fromModelsDevModel(provider, model)
     for (const [mode, opts] of Object.entries(model.experimental?.modes ?? {})) {
       const id = `${model.id}-${mode}`
@@ -671,12 +671,19 @@ const layer = Layer.effect(
           for (const [modelID, model] of Object.entries(provider.models ?? {})) {
             const existingModel = parsed.models[model.id ?? modelID]
             const apiID = model.id ?? existingModel?.api.id ?? modelID
+            const apiURL =
+              model.provider?.api ?? provider.api ?? existingModel?.api.url ?? modelsDev[providerID]?.api ?? ""
+            const defaultNpm =
+              provider.npm ?? existingModel?.api.npm ?? modelsDev[providerID]?.npm ?? "@ai-sdk/openai-compatible"
             const apiNpm =
               model.provider?.npm ??
-              provider.npm ??
-              existingModel?.api.npm ??
-              modelsDev[providerID]?.npm ??
-              "@ai-sdk/openai-compatible"
+              openAIResponsesOverride(
+                apiID,
+                typeof parsed.options.baseURL === "string" && parsed.options.baseURL ? parsed.options.baseURL : apiURL,
+                defaultNpm,
+                parsed.options.autoResponses,
+              ) ??
+              defaultNpm
             const name = iife(() => {
               if (model.name) return model.name
               if (model.id && model.id !== modelID) return modelID
@@ -687,7 +694,7 @@ const layer = Layer.effect(
               api: {
                 id: apiID,
                 npm: apiNpm,
-                url: model.provider?.api ?? provider?.api ?? existingModel?.api.url ?? modelsDev[providerID]?.api ?? "",
+                url: apiURL,
               },
               status: model.status ?? existingModel?.status ?? "active",
               name,
@@ -852,11 +859,6 @@ const layer = Layer.effect(
             )
               delete provider.models[modelID]
             if (model.status === "alpha" && !runtimeFlags.enableExperimentalModels) delete provider.models[modelID]
-            if (
-              !runtimeFlags.enableExperimentalModels &&
-              /(?:^|[-_\s/])(sol|terra|daybreak|luna)(?:$|[-_\s])/i.test(`${modelID} ${model.name ?? ""}`)
-            )
-              delete provider.models[modelID]
             // Native tier aliases remain callable by saved sessions, but are hidden in model pickers.
             if (model.status === "deprecated" && providerID !== "antigravity") delete provider.models[modelID]
             if (
@@ -1126,7 +1128,7 @@ const layer = Layer.effect(
       const configured = Object.keys(cfg.provider ?? {})
       const provider = Object.values(s.providers).find((p) => configured.length === 0 || configured.includes(p.id))
       if (!provider) return yield* new NoProvidersError()
-      const [model] = sort(Object.values(provider.models))
+      const model = selectDefaultModel(Object.values(provider.models))
       if (!model) return yield* new NoModelsError({ providerID: provider.id })
       return {
         providerID: provider.id,
@@ -1149,6 +1151,18 @@ export function sort<T extends { id: string; status?: string; capabilities?: { o
     [(model) => (model.id === "grok-4.7" ? 0 : 1), "asc"],
     [(model) => (model.id.includes("latest") ? 0 : 1), "asc"],
     [(model) => model.id, "desc"],
+  )
+}
+
+export function selectDefaultModel(models: Model[]) {
+  const candidates = sort(models)
+  const first = candidates[0]
+  if (!first || first.id === first.api.id) return first
+  // Catalog modes can trigger different pricing or reasoning options.
+  return (
+    candidates.find(
+      (model) => model.providerID === first.providerID && model.id === first.api.id && model.api.id === first.api.id,
+    ) ?? first
   )
 }
 

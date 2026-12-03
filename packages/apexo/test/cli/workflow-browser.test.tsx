@@ -65,3 +65,43 @@ test.each([19, 26])("Workflow list growth preserves visible header rows at heigh
     app.renderer.destroy()
   }
 })
+
+test("WorkflowBrowser renders [js] language tag for saved JavaScript workflows", async () => {
+  const actions: WorkflowActions = {
+    list: async () => [],
+    sources: async () => [
+      { name: "deep-research", scope: "builtin", language: "builtin" },
+      { name: "audit", scope: "project", language: "javascript" },
+    ],
+    validate: async () => ({ name: "audit", valid: true, diagnostics: [] }),
+    launch: async () => {
+      throw new Error("No launch expected")
+    },
+    pause: async () => {},
+    resume: async () => {},
+    stop: async () => {},
+  }
+  function Harness() {
+    const keymap = createDefaultOpenTuiKeymap(useRenderer())
+    return (
+      <ApexoKeymapProvider keymap={keymap}>
+        <WorkflowBrowser
+          command="/workflow validate audit"
+          actions={actions}
+          onClose={() => {}}
+          height={20}
+          theme={() => ({ text: "white", muted: "gray", error: "red", highlight: "cyan" })}
+        />
+      </ApexoKeymapProvider>
+    )
+  }
+  const app = await testRender(() => <Harness />, { width: 120, height: 26 })
+  try {
+    await app.renderOnce()
+    await app.renderOnce()
+    const frame = app.captureCharFrame()
+    expect(frame).toContain("Source: saved:audit [js] · Tab selects source")
+  } finally {
+    app.renderer.destroy()
+  }
+})

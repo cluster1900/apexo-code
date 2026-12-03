@@ -1,7 +1,7 @@
 import { Schema } from "effect"
-import { ProviderMetadata } from "@apexo/schema/llm"
+import { ProviderMetadata, ReasoningEffort } from "@apexo/schema/llm"
 
-export { ProviderMetadata }
+export { ProviderMetadata, ReasoningEffort }
 
 /** Stable string identifier for a protocol implementation. */
 export const ProtocolID = Schema.String
@@ -26,9 +26,7 @@ export type ContentBlockID = Schema.Schema.Type<typeof ContentBlockID>
 export const ToolCallID = Schema.String
 export type ToolCallID = Schema.Schema.Type<typeof ToolCallID>
 
-export const ReasoningEfforts = ["none", "minimal", "low", "medium", "high", "xhigh", "max"] as const
-export const ReasoningEffort = Schema.Literals(ReasoningEfforts)
-export type ReasoningEffort = Schema.Schema.Type<typeof ReasoningEffort>
+export const ReasoningEfforts = ReasoningEffort.literals
 
 export const TextVerbosity = Schema.Literals(["low", "medium", "high"])
 export type TextVerbosity = Schema.Schema.Type<typeof TextVerbosity>

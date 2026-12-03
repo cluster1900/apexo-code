@@ -64,6 +64,7 @@ import { PermissionSaved } from "@apexo/core/permission/saved"
 import { ProjectV2 } from "@apexo/core/project"
 import { ProjectCopy } from "@apexo/core/project/copy"
 import { ProjectCatalog } from "@apexo/core/project/catalog"
+import { CustomProviders } from "@apexo/core/provider/custom"
 import { PtyTicket } from "@apexo/core/pty/ticket"
 import { Ripgrep } from "@apexo/core/ripgrep"
 import { SessionProjector } from "@apexo/core/session/projector"
@@ -401,6 +402,7 @@ const app = LayerNode.group([
   EventV2.node,
   ProjectV2.node,
   ProjectCopy.node,
+  CustomProviders.node,
   PtyTicket.node,
 ])
 

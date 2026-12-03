@@ -1,18 +1,11 @@
-import type { Session as SDKSession, Message, Part } from "@apexo/sdk/v2"
 import { SessionV1 } from "@apexo/core/v1/session"
 import { Session } from "@/session/session"
 import { CliError, effectCmd } from "../effect-cmd"
-import { Database } from "@apexo/core/database/database"
-import { SessionTable, MessageTable, PartTable } from "@apexo/core/session/sql"
-import { InstanceRef } from "@/effect/instance-ref"
 import { EOL } from "os"
-import path from "path"
 import { FSUtil } from "@apexo/core/fs-util"
 import { Effect, Schema } from "effect"
-import type { InstanceContext } from "@/project/instance-context"
 
-const decodeMessageInfo = Schema.decodeUnknownSync(SessionV1.Info)
-const decodePart = Schema.decodeUnknownSync(SessionV1.Part)
+const Archive = Schema.Struct({ info: Session.Info, messages: Schema.Array(SessionV1.WithParts) })
 
 export function formatImportFileError(file: string, error: FSUtil.Error) {
   if (error._tag === "PlatformError") {
@@ -25,8 +18,6 @@ export function formatImportFileError(file: string, error: FSUtil.Error) {
   return `Invalid JSON in ${file}: ${detail}`
 }
 
-type ExportData = { info: SDKSession; messages: Array<{ info: Message; parts: Part[] }> }
-
 export const ImportCommand = effectCmd({
   command: "import <file>",
   describe: "import session data from a JSON file",
@@ -37,77 +28,27 @@ export const ImportCommand = effectCmd({
       demandOption: true,
     }),
   handler: Effect.fn("Cli.import")(function* (args) {
-    const ctx = yield* InstanceRef
-    if (!ctx) return yield* Effect.die("InstanceRef not provided")
-    return yield* runImport(args.file, ctx)
+    const fs = yield* FSUtil.Service
+    const session = yield* Session.Service
+    const json = yield* fs
+      .readJson(args.file)
+      .pipe(Effect.mapError((error) => new CliError({ message: formatImportFileError(args.file, error) })))
+    const archive = yield* Schema.decodeUnknownEffect(Archive)(json).pipe(
+      Effect.mapError(
+        () => new CliError({ message: "Invalid session archive: expected session info, messages and parts." }),
+      ),
+    )
+    if (
+      archive.messages.some(
+        ({ info, parts }) =>
+          info.sessionID !== archive.info.id ||
+          parts.some((part) => part.sessionID !== info.sessionID || part.messageID !== info.id),
+      )
+    )
+      return yield* new CliError({ message: "Invalid session archive: message or part ownership does not match." })
+    yield* session
+      .restoreArchive(archive.info as Session.Info, archive.messages as SessionV1.WithParts[])
+      .pipe(Effect.mapError((error) => new CliError({ message: error.message })))
+    process.stdout.write(`Imported session: ${archive.info.id}${EOL}`)
   }),
-})
-
-const runImport = Effect.fn("Cli.import.body")(function* (file: string, ctx: InstanceContext) {
-  const fs = yield* FSUtil.Service
-  const { db } = yield* Database.Service
-
-  const exportData = (yield* fs
-    .readJson(file)
-    .pipe(Effect.mapError((error) => new CliError({ message: formatImportFileError(file, error) })))) as
-    | ExportData
-    | undefined
-
-  if (!exportData) {
-    process.stdout.write(`Failed to read session data`)
-    process.stdout.write(EOL)
-    return
-  }
-
-  const info = Schema.decodeUnknownSync(Session.Info)({
-    ...exportData.info,
-    projectID: ctx.project.id,
-    directory: ctx.directory,
-    path: path.relative(path.resolve(ctx.worktree), ctx.directory).replaceAll("\\", "/"),
-  }) as Session.Info
-  const row = Session.toRow(info)
-  yield* db
-    .insert(SessionTable)
-    .values(row)
-    .onConflictDoUpdate({
-      target: SessionTable.id,
-      set: { project_id: row.project_id, directory: row.directory, path: row.path },
-    })
-    .run()
-    .pipe(Effect.orDie)
-
-  for (const msg of exportData.messages) {
-    const msgInfo = decodeMessageInfo(msg.info) as SessionV1.Info
-    const { id, sessionID: _, ...msgData } = msgInfo
-    yield* db
-      .insert(MessageTable)
-      .values({
-        id,
-        session_id: row.id,
-        time_created: msgInfo.time?.created ?? Date.now(),
-        data: msgData as never,
-      })
-      .onConflictDoNothing()
-      .run()
-      .pipe(Effect.orDie)
-
-    for (const part of msg.parts) {
-      const partInfo = decodePart(part) as SessionV1.Part
-      const { id: partId, sessionID: _s, messageID, ...partData } = partInfo
-      yield* db
-        .insert(PartTable)
-        .values({
-          id: partId,
-          message_id: messageID,
-          session_id: row.id,
-          data: partData,
-        })
-        .onConflictDoNothing()
-        .run()
-        .pipe(Effect.orDie)
-    }
-  }
-
-  process.stdout.write(`Imported session: ${exportData.info.id}`)
-  process.stdout.write(EOL)
 })

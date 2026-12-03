@@ -85,6 +85,13 @@ export function retryable(error: Err, provider: string): Retryable | undefined {
   if (SessionV1.APIError.isInstance(error)) {
     const status = error.data.statusCode
     if (status === 501 || status === 505) return undefined
+    // A gateway can wrap an upstream parameter rejection in HTTP 500.
+    if (
+      [error.data.message, error.data.responseBody].some(
+        (value) => value && /"code"\s*:\s*"unsupported_parameter"/.test(value),
+      )
+    )
+      return undefined
     // Transient 5xx errors (excluding 501 Not Implemented / 505 Version Not Supported)
     // should be retried even when the provider SDK doesn't explicitly mark them as retryable.
     if (

@@ -28,9 +28,13 @@ import { nativeLocalDirectory } from "./native-local"
 import { createNativeLocalHost } from "./native-local-host"
 import {
   appendOutputSchemaPrompt,
+  formatInactivityTimeoutMessage,
   loadOutputSchema,
+  loadPromptFile,
+  loadSystemPromptFile,
   parseRunGuardrails,
   parseStructuredText,
+  resolveInactivityTimeoutMs,
   validateRunOutputOptions,
   writeLastMessage,
   type LoadedOutputSchema,
@@ -65,6 +69,12 @@ export interface ParallelAttemptsArgs {
   readonly message?: ReadonlyArray<string>
   readonly "--"?: ReadonlyArray<string>
   readonly file?: ReadonlyArray<string>
+  readonly image?: ReadonlyArray<string>
+  readonly "prompt-file"?: string
+  readonly tools?: ReadonlyArray<string>
+  readonly "disallowed-tools"?: ReadonlyArray<string>
+  readonly allow?: ReadonlyArray<string>
+  readonly deny?: ReadonlyArray<string>
   readonly dir?: string
   readonly model?: string
   readonly variant?: string
@@ -72,6 +82,8 @@ export interface ParallelAttemptsArgs {
   readonly format?: string
   readonly "output-schema"?: string
   readonly "output-last-message"?: string
+  readonly "system-prompt-file"?: string
+  readonly "inactivity-timeout"?: number
   readonly o?: string
   readonly ephemeral?: boolean
   readonly "max-turns"?: number
@@ -121,10 +133,7 @@ function listDirtyPaths(worktree: string): string[] {
     stderr: "pipe",
   })
   const decoder = new TextDecoder()
-  const names = [
-    ...decoder.decode(tracked.stdout).split(/\r?\n/),
-    ...decoder.decode(untracked.stdout).split(/\r?\n/),
-  ]
+  const names = [...decoder.decode(tracked.stdout).split(/\r?\n/), ...decoder.decode(untracked.stdout).split(/\r?\n/)]
     .map((line) => line.trim())
     .filter(Boolean)
   return [...new Set(names)].toSorted()
@@ -204,6 +213,8 @@ async function runSingleWorktreeAttempt(options: {
   readonly auto: boolean
   readonly thinking: boolean
   readonly outputSchema?: LoadedOutputSchema
+  readonly systemPrompt?: string
+  readonly inactivityTimeoutMs?: number
   readonly guardrails?: ParsedRunGuardrails
   readonly ephemeral: boolean
   readonly signal: AbortSignal
@@ -214,8 +225,7 @@ async function runSingleWorktreeAttempt(options: {
   let inputID: string | undefined
   try {
     const catalog = await transport.catalog(AbortSignal.timeout(10000))
-    const agent =
-      options.agent ?? catalog.agents.find((item) => item.mode !== "subagent" && !item.hidden)?.id
+    const agent = options.agent ?? catalog.agents.find((item) => item.mode !== "subagent" && !item.hidden)?.id
     const configured = catalog.agents.find((item) => item.id === agent)?.model
     const fallback = catalog.models.find(
       (item) =>
@@ -245,6 +255,8 @@ async function runSingleWorktreeAttempt(options: {
       error: () => {},
     })
 
+    const activity = { at: Date.now() }
+    const inactivityTimeoutMs = options.inactivityTimeoutMs ?? resolveInactivityTimeoutMs()
     const playback = { sequence: 0, prompted: false, closed: false }
     const replay = async (boundary?: number) => {
       while (!playback.closed) {
@@ -271,6 +283,7 @@ async function runSingleWorktreeAttempt(options: {
           }
           output.apply(event)
           playback.sequence = durable.seq
+          activity.at = Date.now()
           if (boundary !== undefined && durable.seq >= boundary) {
             playback.closed = true
             break
@@ -306,11 +319,26 @@ async function runSingleWorktreeAttempt(options: {
                 id: options.guardrails.fallbackModel.id,
               },
             }),
+        ...(options.systemPrompt === undefined ? {} : { systemPrompt: options.systemPrompt }),
+        ...(options.guardrails?.tools === undefined ? {} : { tools: [...options.guardrails.tools] }),
+        ...(options.guardrails?.disallowedTools === undefined
+          ? {}
+          : { disallowedTools: [...options.guardrails.disallowedTools] }),
+        ...(options.guardrails?.disallowedAgents === undefined
+          ? {}
+          : {
+              disallowedAgents:
+                options.guardrails.disallowedAgents === "*" ? ("*" as const) : [...options.guardrails.disallowedAgents],
+            }),
+        ...(options.guardrails?.permissionRules === undefined
+          ? {}
+          : { permissionRules: [...options.guardrails.permissionRules] }),
       },
     }
 
     const admitted = await transport.admit({ ...request, resume: false }, AbortSignal.timeout(10000))
     playback.sequence = admitted.admittedSeq - 1
+    activity.at = Date.now()
     await transport.admit(request, AbortSignal.timeout(10000))
 
     while (true) {
@@ -339,7 +367,26 @@ async function runSingleWorktreeAttempt(options: {
       ).data.data
       const execution = decode(waited.execution)
       await replay(execution.endedSeq)
-      if (waited.timedOut) continue
+      if (waited.timedOut) {
+        if (inactivityTimeoutMs > 0 && Date.now() - activity.at >= inactivityTimeoutMs) {
+          await options.sdk.v2.session.input
+            .interrupt({ sessionID: session.id, inputID }, { signal: AbortSignal.timeout(5000) })
+            .catch(() => undefined)
+          const changes = await inspectWorktreeChanges(options.worktreeRoot, options.baselineHashes)
+          return {
+            attempt: options.attempt,
+            status: "failed",
+            sessionID: session.id,
+            directory: options.directory,
+            worktreeReplacedOnExit: options.ephemeral,
+            changedFiles: changes.changedFiles,
+            diffStat: changes.diffStat,
+            message: output.lastMessage() ?? "",
+            error: formatInactivityTimeoutMessage(inactivityTimeoutMs),
+          }
+        }
+        continue
+      }
       output.finish(execution)
 
       const lastText = output.lastMessage() ?? ""
@@ -417,9 +464,7 @@ async function runSingleWorktreeAttempt(options: {
     }
   } finally {
     if (options.ephemeral && sessionID) {
-      await options.sdk.v2.session
-        .remove({ sessionID }, { signal: AbortSignal.timeout(5000) })
-        .catch(() => undefined)
+      await options.sdk.v2.session.remove({ sessionID }, { signal: AbortSignal.timeout(5000) }).catch(() => undefined)
     }
   }
 }
@@ -483,11 +528,18 @@ export async function runParallelAttempts(args: ParallelAttemptsArgs) {
         ephemeral: args.ephemeral,
         outputSchema: args["output-schema"],
         outputLastMessage: rawLastMessage,
+        systemPromptFile: args["system-prompt-file"],
+        promptFile: args["prompt-file"],
+        inactivityTimeout: args["inactivity-timeout"],
         model: args.model,
         maxTurns: args["max-turns"],
         maxTokens: args["max-tokens"],
         maxBudgetUsd: args["max-budget-usd"],
         fallbackModel: args["fallback-model"],
+        tools: args.tools,
+        disallowedTools: args["disallowed-tools"],
+        allow: args.allow,
+        deny: args.deny,
       })
       return parseRunGuardrails({
         interactive: false,
@@ -496,6 +548,10 @@ export async function runParallelAttempts(args: ParallelAttemptsArgs) {
         maxTokens: args["max-tokens"],
         maxBudgetUsd: args["max-budget-usd"],
         fallbackModel: args["fallback-model"],
+        tools: args.tools,
+        disallowedTools: args["disallowed-tools"],
+        allow: args.allow,
+        deny: args.deny,
       })
     } catch (error) {
       return failCli(error instanceof Error ? error.message : String(error))
@@ -514,21 +570,45 @@ export async function runParallelAttempts(args: ParallelAttemptsArgs) {
         failCli(error instanceof Error ? error.message : String(error)),
       )
     : undefined
+  const systemPrompt = args["system-prompt-file"]
+    ? await loadSystemPromptFile(args["system-prompt-file"], callerRoot).catch((error) =>
+        failCli(error instanceof Error ? error.message : String(error)),
+      )
+    : undefined
+  const promptFileText = args["prompt-file"]
+    ? await loadPromptFile(args["prompt-file"], callerRoot).catch((error) =>
+        failCli(error instanceof Error ? error.message : String(error)),
+      )
+    : undefined
+  const inactivityTimeoutMs = resolveInactivityTimeoutMs(args["inactivity-timeout"])
   const outputLastMessage = rawLastMessage ? path.resolve(callerRoot, rawLastMessage) : undefined
   const startDirectory = await nativeLocalDirectory(args.dir).catch((error) =>
     failCli(error instanceof Error ? error.message : String(error)),
   )
 
   const positional = [...(args.message ?? []), ...(args["--"] ?? [])].join(" ")
-  const piped = await readPipedStdin(positional.trim().length > 0 || Boolean(args.file?.length))
-  const text = [positional, piped].filter(Boolean).join("\n")
+  const hasExplicitPrompt =
+    positional.trim().length > 0 ||
+    Boolean(promptFileText?.trim()) ||
+    Boolean(args.file?.length) ||
+    Boolean(args.image?.length)
+  const piped = await readPipedStdin(hasExplicitPrompt)
+  const text = [promptFileText, positional, piped].filter(Boolean).join("\n")
   const filenames = args.file ?? []
-  const files: RunInput["files"] = filenames.length
-    ? await (async () => {
-        const { readRunAttachment } = await import("./file-attachment")
-        return Promise.all(filenames.map((filename) => readRunAttachment(path.resolve(startDirectory, filename))))
-      })()
-    : []
+  const images = args.image ?? []
+  const files: RunInput["files"] =
+    filenames.length || images.length
+      ? await (async () => {
+          const { readRunAttachment, readRunImageAttachment } = await import("./file-attachment")
+          const attachedFiles = await Promise.all(
+            filenames.map((filename) => readRunAttachment(path.resolve(startDirectory, filename))),
+          )
+          const attachedImages = await Promise.all(
+            images.map((filename) => readRunImageAttachment(path.resolve(callerRoot, filename))),
+          )
+          return [...attachedFiles, ...attachedImages]
+        })()
+      : []
   if (!text.trim() && files.length === 0) {
     failCli("A prompt message or file attachment is required for --attempts")
   }
@@ -545,7 +625,9 @@ export async function runParallelAttempts(args: ParallelAttemptsArgs) {
       const fs = yield* FSUtil.Service
       const repo = yield* git.repo.discover(AbsolutePath.make(startDirectory))
       if (!repo) {
-        return yield* Effect.fail(new CliError({ message: `--attempts requires a Git repository (none found at ${startDirectory})` }))
+        return yield* Effect.fail(
+          new CliError({ message: `--attempts requires a Git repository (none found at ${startDirectory})` }),
+        )
       }
       const head = yield* git.history.head(repo)
       if (!head) {
@@ -600,9 +682,7 @@ export async function runParallelAttempts(args: ParallelAttemptsArgs) {
     }).pipe(Effect.provide(gitRuntimeLayer)),
   )
 
-  const baselineTree = args.ephemeral
-    ? undefined
-    : await captureWorktreeTree(worktrees.created[0]!.worktreeRoot)
+  const baselineTree = args.ephemeral ? undefined : await captureWorktreeTree(worktrees.created[0]!.worktreeRoot)
 
   const baselinePerAttempt = await Promise.all(
     worktrees.created.map(async (item) => [item.attempt, await snapshotDirtyHashes(item.worktreeRoot)] as const),
@@ -643,6 +723,8 @@ export async function runParallelAttempts(args: ParallelAttemptsArgs) {
           auto,
           thinking,
           outputSchema,
+          systemPrompt,
+          inactivityTimeoutMs,
           guardrails,
           ephemeral,
           signal: controller.signal,
@@ -692,10 +774,7 @@ export async function runParallelAttempts(args: ParallelAttemptsArgs) {
       (winnerAttempt !== undefined ? ordered.find((item) => item.attempt === winnerAttempt) : undefined) ??
       ordered.find((item) => item.status === "completed")
     if (outputLastMessage && firstWinner) {
-      await writeLastMessage(
-        outputLastMessage,
-        outputSchema ? `${firstWinner.message}\n` : firstWinner.message,
-      )
+      await writeLastMessage(outputLastMessage, outputSchema ? `${firstWinner.message}\n` : firstWinner.message)
     }
 
     process.stdout.write(format === "json" ? JSON.stringify(report, null, 2) + EOL : formatAttemptsReport(report))

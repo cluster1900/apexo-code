@@ -2,6 +2,7 @@ export * as SessionExecutionPolicy from "./execution-policy"
 
 import { Context, Effect } from "effect"
 import { SessionInput } from "@apexo/schema/session-input"
+import { PermissionCliRules } from "../permission/cli-rules"
 import type { ToolRegistry } from "../tool/registry"
 import { SessionSchema } from "./schema"
 
@@ -48,18 +49,52 @@ export const unsupported = new Set([
   "memory_dream",
 ])
 
-export function materialize(base: ToolRegistry.Materialization): ToolRegistry.Materialization {
-  const definitions = base.definitions.filter((tool) => !unsupported.has(tool.name.toLowerCase()))
+const mcpMetaTools = new Set([
+  "search_tool",
+  "execute",
+  "list_mcp_resources",
+  "list_mcp_resource_templates",
+  "read_mcp_resource",
+])
+
+function isToolAllowed(name: string, policy?: Policy): boolean {
+  const lower = name.toLowerCase()
+  const canonical = PermissionCliRules.canonicalToolName(lower)
+  if (unsupported.has(lower) || unsupported.has(canonical)) return false
+  if (policy?.disallowedTools?.length) {
+    const denied = new Set(policy.disallowedTools.map(PermissionCliRules.canonicalToolName))
+    if (denied.has(lower) || denied.has(canonical)) return false
+  }
+  if (policy?.tools !== undefined) {
+    if (mcpMetaTools.has(lower)) return true
+    const allowed = new Set(policy.tools.map(PermissionCliRules.canonicalToolName))
+    if (!allowed.has(lower) && !allowed.has(canonical)) return false
+  }
+  return true
+}
+
+export function materialize(base: ToolRegistry.Materialization, policy?: Policy): ToolRegistry.Materialization {
+  const definitions = base.definitions.filter((tool) => isToolAllowed(tool.name, policy))
   return {
     definitions,
-    settle: (input) =>
-      unsupported.has(input.call.name.toLowerCase())
-        ? Effect.succeed({
-            result: {
-              type: "error" as const,
-              value: "Tool requires an interactive operator or unsupported detached execution",
-            },
-          })
-        : base.settle(input),
+    settle: (input) => {
+      const lower = input.call.name.toLowerCase()
+      const canonical = PermissionCliRules.canonicalToolName(lower)
+      if (unsupported.has(lower) || unsupported.has(canonical))
+        return Effect.succeed({
+          result: {
+            type: "error" as const,
+            value: "Tool requires an interactive operator or unsupported detached execution",
+          },
+        })
+      if (!isToolAllowed(input.call.name, policy))
+        return Effect.succeed({
+          result: {
+            type: "error" as const,
+            value: `Tool "${input.call.name}" is disabled by execution policy`,
+          },
+        })
+      return base.settle(input)
+    },
   }
 }

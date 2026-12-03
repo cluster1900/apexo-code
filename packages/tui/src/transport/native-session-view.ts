@@ -62,10 +62,19 @@ function fragmentKey(event: SessionEvent.Event) {
 
 // Only presentation data is converted. Native message/tool identities and full values
 // remain authoritative, and no generated view event is sent back to the server.
-export function terminalMessages(sessionID: string, directory: string, source: readonly Source[]): TerminalMessage[] {
+export function terminalMessages(
+  sessionID: string,
+  directory: string,
+  source: readonly Source[],
+  initial?: { agent?: string; model?: { id: string; providerID: string; variant?: string } },
+): TerminalMessage[] {
   const current = {
-    agent: "",
-    model: { id: "", providerID: "", variant: undefined as string | undefined },
+    agent: initial?.agent ?? "",
+    model: {
+      id: initial?.model?.id ?? "",
+      providerID: initial?.model?.providerID ?? "",
+      variant: initial?.model?.variant,
+    },
     parentID: "",
   }
   return source.flatMap((message): TerminalMessage[] => {
@@ -90,7 +99,14 @@ export function terminalMessages(sessionID: string, directory: string, source: r
             model: { providerID: current.model.providerID, modelID: current.model.id, variant: current.model.variant },
           },
           parts: [
-            { id: `${message.id}:text`, sessionID, messageID: message.id, type: "text", text: message.text },
+            {
+              id: `${message.id}:text`,
+              sessionID,
+              messageID: message.id,
+              type: "text",
+              text: message.text,
+              ...(message.metadata ? { metadata: message.metadata } : {}),
+            },
             ...(message.files ?? []).map(
               (file, index): FilePart => ({
                 id: `${message.id}:file:${index}`,
@@ -179,6 +195,14 @@ export function terminalMessages(sessionID: string, directory: string, source: r
                 metadata: part.state.structured,
                 time: { start, end: part.time.completed ?? start },
               }
+            const contentFiles = part.state.content.flatMap((content) =>
+              content.type === "file" ? [{ mime: content.mime, name: content.name, uri: content.uri }] : [],
+            )
+            const seenUris = new Set(contentFiles.map((file) => file.uri))
+            const mergedFiles = [
+              ...contentFiles,
+              ...(part.state.attachments ?? []).filter((file) => !seenUris.has(file.uri)),
+            ]
             return {
               status: "completed",
               input: part.state.input,
@@ -188,15 +212,17 @@ export function terminalMessages(sessionID: string, directory: string, source: r
               title: part.name,
               metadata: part.state.structured,
               time: { start, end: part.time.completed ?? start },
-              attachments: part.state.attachments?.map((file, index) => ({
-                id: `${part.id}:file:${index}`,
-                sessionID,
-                messageID: message.id,
-                type: "file" as const,
-                mime: file.mime,
-                filename: file.name ?? undefined,
-                url: file.uri,
-              })),
+              attachments: mergedFiles.length
+                ? mergedFiles.map((file, index) => ({
+                    id: `${part.id}:file:${index}`,
+                    sessionID,
+                    messageID: message.id,
+                    type: "file" as const,
+                    mime: file.mime,
+                    filename: file.name ?? undefined,
+                    url: file.uri,
+                  }))
+                : undefined,
             }
           })()
           return { ...base, type: "tool", callID: part.id, tool: part.name, state }

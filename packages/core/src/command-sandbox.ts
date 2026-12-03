@@ -95,6 +95,8 @@ export const make = Effect.gen(function* () {
         ancestors: policy.ancestors,
         readOnly: policy.readOnly,
         readWrite: policy.readWrite,
+        defaultDenyLiterals: policy.defaultDenyLiterals,
+        defaultReadAllow: policy.defaultReadAllow,
         denyLiterals: policy.denyLiterals,
         denyGlobs: policy.denyGlobs,
         temporary: directory,

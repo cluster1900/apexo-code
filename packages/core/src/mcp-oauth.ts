@@ -86,6 +86,59 @@ export const identity = (location: Location.Ref, name: string, server: ConfigMCP
       .digest("hex"),
   ])
 
+const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308])
+const REDIRECT_CREDENTIAL_HEADERS = ["authorization", "proxy-authorization", "cookie"] as const
+
+/** Strip configured static headers off-origin and credential headers across origin redirects. */
+export function sameOriginHeaderFetch(
+  origin: string,
+  configuredHeaders: Readonly<Record<string, string>>,
+  baseFetch: FetchLike = fetch,
+): FetchLike {
+  const configuredNames = new Set(Object.keys(configuredHeaders).map((name) => name.toLowerCase()))
+  return async (input, init) => {
+    const initialUrl = typeof input === "string" ? input : input.toString()
+    const initialOrigin = new URL(initialUrl).origin
+    const request = { url: initialUrl, init: init as RequestInit | undefined }
+    for (let redirects = 0; ; redirects++) {
+      const target = new URL(request.url)
+      const headers = new Headers(request.init?.headers)
+      if (target.origin !== origin) configuredNames.forEach((name) => headers.delete(name))
+      if (target.origin !== initialOrigin) REDIRECT_CREDENTIAL_HEADERS.forEach((name) => headers.delete(name))
+      const response = await baseFetch(target.href, { ...request.init, headers, redirect: "manual" })
+      const location = REDIRECT_STATUSES.has(response.status) ? response.headers.get("location") : null
+      if (!location) return response
+      await response.body?.cancel()
+      if (redirects >= 5) throw new Error("MCP server exceeded redirect limit")
+      const next = new URL(location, target)
+      if (next.protocol !== "http:" && next.protocol !== "https:")
+        throw new Error("MCP server redirected to an unsupported protocol")
+      const downgrade =
+        response.status === 303 ||
+        ((response.status === 301 || response.status === 302) &&
+          (request.init?.method ?? "GET").toUpperCase() === "POST")
+      if (downgrade) {
+        headers.delete("content-type")
+        headers.delete("content-length")
+      }
+      request.url = next.href
+      request.init = downgrade
+        ? { ...request.init, method: "GET", body: undefined, headers }
+        : { ...request.init, headers }
+    }
+  }
+}
+
+/** Request offline_access when the server advertises it and no scope was selected. */
+export function withOfflineAccessScope(url: URL, discovery?: OAuthDiscoveryState): URL {
+  const scopes = discovery?.authorizationServerMetadata?.scopes_supported
+  if (url.searchParams.get("scope") || !Array.isArray(scopes) || !scopes.includes("offline_access")) return url
+  const target = new URL(url.href)
+  target.searchParams.set("scope", "offline_access")
+  if (!target.searchParams.getAll("prompt").includes("consent")) target.searchParams.append("prompt", "consent")
+  return target
+}
+
 /** OAuth requests are finite JSON exchanges; never follow a credential-bearing redirect. */
 const boundedFetch =
   (signal: AbortSignal): FetchLike =>
@@ -201,7 +254,7 @@ const provider = (
     },
     redirectToAuthorization: (url) => {
       if (passive || remote(url.href).searchParams.get("state") !== state) throw new Failure("auth")
-      pending.url = url.href
+      pending.url = withOfflineAccessScope(url, pending.discovery).href
     },
     discoveryState: () => pending.discovery,
     saveDiscoveryState: (discovery) => {

@@ -35,6 +35,7 @@ import { IntegrationHandler } from "./handlers/integration"
 import { CredentialHandler } from "./handlers/credential"
 import { ProjectCopyHandler } from "./handlers/project-copy"
 import { ProjectHandler } from "./handlers/project"
+import { StatusLineHandler } from "./handlers/status-line"
 
 export const handlers = Layer.mergeAll(
   HealthHandler,
@@ -74,4 +75,5 @@ export const handlers = Layer.mergeAll(
   ReferenceHandler,
   ProjectCopyHandler,
   ProjectHandler,
+  StatusLineHandler,
 )

@@ -194,6 +194,8 @@ export const Compaction = Schema.Struct({
   reason: Schema.Literals(["auto", "manual"]),
   summary: Schema.String,
   recent: Schema.String,
+  files: Schema.Array(FileAttachment).pipe(optional),
+  imageFiles: Schema.Array(Schema.String).pipe(optional),
   ...Base,
 }).annotate({ identifier: "Session.Message.Compaction" })
 

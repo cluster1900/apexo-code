@@ -12,6 +12,14 @@
 - Fix: on idle, the loop checks the session's running background tasks (`experimental.task.list`, excluding schedulers). While any are running, it keeps consuming events, and a 250 ms settle timer applies the wait limit counted from the latest idle. A completed task that wakes no turn within 2 s ends the wait. When the limit runs out, the loop aborts the session first, so stopped work can't wake another billable model turn, then cancels the tasks and reports `the wait for background work ran out after N s and exit stopped K background task(s) (…)`. The SSE subscription now takes an abort signal so the loop can end without another event. `streaming-json` emits `end` only once, at the true end. Attach mode is unchanged.
 - Known boundary: native headless (`--session-protocol native`) still rejects owned background shell by design (`bash.ts`), so this applies to the compatibility path.
 
+## BUG-20261202-011 — Headless inactivity timeout skipped background waits
+
+- Scope covers compatibility headless runs that wait for background tasks after a model turn.
+- Observed behavior was that `--inactivity-timeout 2` stopped applying once a background wait began. The run could remain open until the separate background wait deadline.
+- Expected behavior is for either applicable deadline to end an idle run and cancel the work it was waiting for.
+- The inactivity check returned early whenever the background poll timer existed. It now tracks Session activity through the background wait and shares the cancellation path with the background wait deadline. Only the first deadline initiates cleanup.
+- Reproduce with a fixture provider that starts a background command longer than the inactivity limit and then emits `started`. Run from `packages/apexo` with `GITHUB_ACTIONS=false bun test test/cli/run/run-process.test.ts --test-name-pattern 'stops background work at'`. Both deadlines exited with status 1, retained the completed turn's text, and made no follow-up provider turn.
+
 ## BUG-20261018-442: `-s` accepted only session IDs
 
 - Observed: `apexo run -s "<title>"` failed with `Session not found`, and the interactive terminal rejected a non-ID with `Invalid session ID`.
