@@ -1,5 +1,8 @@
-import { afterEach, describe, expect } from "bun:test"
+import { afterEach, describe, expect, test } from "bun:test"
+import { Global } from "@apexo/core/global"
 import path from "path"
+import { Config } from "../../src/config/config"
+import { AppRuntime } from "../../src/effect/app-runtime"
 import { Server } from "../../src/server/server"
 import { Effect, Fiber } from "effect"
 import { resetDatabase } from "../fixture/db"
@@ -30,6 +33,41 @@ afterEach(async () => {
 })
 
 describe("config HttpApi", () => {
+  test("a global provider update reaches an already-open native-only project", async () => {
+    await using project = await tmpdir()
+    const file = Bun.file(path.join(Global.Path.config, "apexo.jsonc"))
+    const previous = (await file.exists()) ? await file.text() : undefined
+    const url = "/api/model?" + new URLSearchParams({ "location[directory]": project.path })
+    const model = { providerID: "catalog-test", id: "test-model" }
+    try {
+      if (previous === undefined) await Bun.write(file, "{}")
+      const before = await app().request(url)
+      expect(before.status).toBe(200)
+      expect((await before.json()).data).not.toContainEqual(expect.objectContaining(model))
+      const update = await app().request("/global/config", {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          provider: {
+            [model.providerID]: {
+              npm: "@ai-sdk/openai-compatible",
+              options: { baseURL: "https://example.invalid/v1", apiKey: "fixture" },
+              models: { [model.id]: { name: "Test" } },
+            },
+          },
+        }),
+      })
+      expect(update.status).toBe(200)
+      const after = await app().request(url)
+      expect(after.status).toBe(200)
+      expect((await after.json()).data).toContainEqual(expect.objectContaining(model))
+    } finally {
+      if (previous === undefined) await file.delete()
+      else await Bun.write(file, previous)
+      await AppRuntime.runPromise(Config.use.invalidate())
+    }
+  })
+
   it.live(
     "serves config update through the default server app",
     Effect.gen(function* () {

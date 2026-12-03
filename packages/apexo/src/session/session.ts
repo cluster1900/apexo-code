@@ -1,5 +1,6 @@
 import { SessionCommandSandbox } from "@apexo/core/session/command-sandbox"
 import { CommandSandboxPolicy } from "@apexo/core/command-sandbox/policy"
+import { SessionProjector } from "@apexo/core/session/projector"
 import { SessionLifecycle } from "@apexo/core/session/lifecycle"
 import { SessionRemoval } from "@apexo/core/session/removal"
 import { SessionExecution } from "@apexo/core/session/execution"
@@ -34,7 +35,7 @@ import { inArray } from "drizzle-orm"
 import { lt } from "drizzle-orm"
 import { or } from "drizzle-orm"
 import type { SQL } from "drizzle-orm"
-import { PartTable, SessionMessageTable, SessionTable } from "@apexo/core/session/sql"
+import { MessageTable, PartTable, SessionMessageTable, SessionTable } from "@apexo/core/session/sql"
 import { ProjectTable } from "@apexo/core/project/sql"
 import { MessageV2 } from "./message-v2"
 import type { InstanceContext } from "../project/instance-context"
@@ -429,7 +430,15 @@ export interface Interface {
     permission?: PermissionV1.Ruleset
     workspaceID?: WorkspaceV2.ID
   }) => Effect.Effect<Info>
-  readonly fork: (input: { sessionID: SessionID; messageID?: MessageID; title?: string }) => Effect.Effect<Info, NotFound>
+  readonly restoreArchive: (
+    info: Info,
+    messages: readonly SessionV1.WithParts[],
+  ) => Effect.Effect<void, NotFound | CommandSandboxPolicy.Failure>
+  readonly fork: (input: {
+    sessionID: SessionID
+    messageID?: MessageID
+    title?: string
+  }) => Effect.Effect<Info, NotFound>
   readonly touch: (sessionID: SessionID) => Effect.Effect<void>
   readonly get: (id: SessionID) => Effect.Effect<Info, NotFound>
   readonly setTitle: (input: { sessionID: SessionID; title: string }) => Effect.Effect<void>
@@ -520,6 +529,24 @@ const layer: Layer.Layer<
     const events = yield* EventV2Bridge.Service
     const flags = yield* RuntimeFlags.Service
 
+    const publishCreated = Effect.fn("Session.publishCreated")(function* (
+      info: Info,
+      parent: SessionCommandSandbox.Capability | undefined,
+      transcript: Effect.Effect<void> = Effect.void,
+    ) {
+      const prepared = yield* parent
+        ? policies.prepareChild(parent, info.id)
+        : policies.prepareRoot(info.id, CommandSandboxPolicy.off)
+      yield* events.publish(
+        SessionV1.Event.Created,
+        { sessionID: info.id, info },
+        {
+          id: prepared.eventID,
+          commit: () => prepared.commit.pipe(Effect.andThen(transcript), Effect.orDie),
+        },
+      )
+    })
+
     const createNext = Effect.fn("Session.createNext")(function* (input: {
       id?: SessionID
       title?: string
@@ -558,17 +585,7 @@ const layer: Layer.Layer<
       const publish = Effect.gen(function* () {
         if (input.parentID) yield* get(input.parentID)
         yield* Effect.logInfo("created", result)
-        const prepared = yield* parent
-          ? policies.prepareChild(parent, result.id)
-          : policies.prepareRoot(result.id, CommandSandboxPolicy.off)
-        yield* events.publish(
-          SessionV1.Event.Created,
-          { sessionID: result.id, info: result },
-          {
-            id: prepared.eventID,
-            commit: () => prepared.commit.pipe(Effect.orDie),
-          },
-        )
+        yield* publishCreated(result, parent)
         return result
       })
       return yield* (
@@ -709,6 +726,93 @@ const layer: Layer.Layer<
       },
       (effect, input) => (input?.parentID ? lifecycle.read(input.parentID, effect).pipe(Effect.orDie) : effect),
     )
+
+    const restoreArchive: Interface["restoreArchive"] = Effect.fn("Session.restoreArchive")(function* (info, messages) {
+      const ctx = yield* InstanceState.context
+      const workspaceID = yield* InstanceState.workspaceID
+      const location = {
+        project_id: ctx.project.id,
+        directory: ctx.directory,
+        path: sessionPath(ctx.worktree, ctx.directory),
+      }
+      const transcript = Effect.gen(function* () {
+        for (const message of messages) {
+          const { id, sessionID, ...data } = message.info
+          const stored = yield* db
+            .insert(MessageTable)
+            .values({ id, session_id: sessionID, time_created: data.time.created, data })
+            .onConflictDoUpdate({
+              target: MessageTable.id,
+              set: { id },
+              setWhere: eq(MessageTable.session_id, sessionID),
+            })
+            .returning({ id: MessageTable.id })
+            .get()
+          if (!stored) return yield* Effect.die(new Error("The archived message belongs to another Session."))
+          for (const part of message.parts) {
+            const { id, sessionID, messageID, ...data } = part
+            const stored = yield* db
+              .insert(PartTable)
+              .values({ id, message_id: messageID, session_id: sessionID, data })
+              .onConflictDoUpdate({
+                target: PartTable.id,
+                set: { id },
+                setWhere: and(eq(PartTable.session_id, sessionID), eq(PartTable.message_id, messageID)),
+              })
+              .returning({ id: PartTable.id })
+              .get()
+            if (!stored) return yield* Effect.die(new Error("The archived part belongs to another message."))
+          }
+        }
+      }).pipe(Effect.orDie)
+
+      const existing = Effect.gen(function* () {
+        const recorded = yield* get(info.id)
+        if (recorded.directory !== ctx.directory || recorded.projectID !== ctx.project.id)
+          yield* policies.assertLegacy(info.id)
+        yield* db
+          .transaction(
+            () =>
+              Effect.gen(function* () {
+                yield* db.update(SessionTable).set(location).where(eq(SessionTable.id, info.id)).run()
+                yield* transcript
+              }),
+            { behavior: "immediate" },
+          )
+          .pipe(Effect.orDie)
+      })
+      const restore = Effect.gen(function* () {
+        const recorded = yield* db
+          .select({ id: SessionTable.id })
+          .from(SessionTable)
+          .where(eq(SessionTable.id, info.id))
+          .get()
+          .pipe(Effect.orDie)
+        if (recorded) return yield* existing
+        if (info.parentID) yield* get(info.parentID)
+        const parent = info.parentID ? yield* policies.capture(info.parentID) : undefined
+        // An archive carries history. The local parent or local root creation supplies execution authority.
+        yield* publishCreated(
+          {
+            ...info,
+            projectID: ctx.project.id,
+            directory: location.directory,
+            path: location.path,
+            workspaceID,
+            permission: undefined,
+          },
+          parent,
+          transcript,
+        ).pipe(
+          Effect.catchDefect((error) =>
+            error instanceof SessionProjector.SessionAlreadyProjected ? existing : Effect.die(error),
+          ),
+        )
+      })
+      yield* (info.parentID ? lifecycle.child(info.parentID, info.id, restore) : lifecycle.use(info.id, restore)).pipe(
+        Effect.catchTag("SessionLifecycle.Closed", (error) => Effect.die(error)),
+      )
+    })
 
     const fork = Effect.fn("Session.fork")(
       function* (input: { sessionID: SessionID; messageID?: MessageID; title?: string }) {
@@ -980,6 +1084,7 @@ const layer: Layer.Layer<
       list,
       listGlobal,
       create,
+      restoreArchive,
       fork,
       touch,
       get,

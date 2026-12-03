@@ -1,3 +1,5 @@
+import { openAIResponsesOverride } from "@apexo/core/provider/openai-responses-models"
+
 const PROVIDER_ID = /^[a-z0-9][a-z0-9-_]*$/
 
 const packages = {
@@ -187,6 +189,49 @@ export function validateCustomProvider(input: ValidateArgs) {
       },
     },
   }
+}
+
+type CustomProvider = NonNullable<ReturnType<typeof validateCustomProvider>["result"]>
+
+export function customProviderConfigPatch(
+  provider: CustomProvider,
+  config: { enabled_providers?: string[]; disabled_providers?: string[] },
+) {
+  return {
+    provider: { [provider.providerID]: provider.config },
+    ...(config.enabled_providers && !config.enabled_providers.includes(provider.providerID)
+      ? { enabled_providers: [...config.enabled_providers, provider.providerID] }
+      : {}),
+    ...(config.disabled_providers?.includes(provider.providerID)
+      ? { disabled_providers: config.disabled_providers.filter((id) => id !== provider.providerID) }
+      : {}),
+  }
+}
+
+export async function customProviderProbeFailure(provider: CustomProvider) {
+  if (!provider.key) return
+  const options = provider.config.options
+  const base = options.baseURL.replace(/\/+$/, "")
+  const headers = { Authorization: `Bearer ${provider.key}`, ...options.headers }
+  const catalog = await fetch(`${base}/models`, { headers, signal: AbortSignal.timeout(6000) }).catch(() => undefined)
+  // The server can reach providers that the renderer cannot probe directly.
+  if (!catalog || catalog.ok) return
+  if (catalog.status !== 404) return catalog.status
+
+  const model = Object.keys(provider.config.models)[0]!
+  const sdk = openAIResponsesOverride(model, base, provider.config.npm, options.autoResponses) ?? provider.config.npm
+  const responses = sdk === packages.responses
+  const response = await fetch(`${base}${responses ? "/responses" : "/chat/completions"}`, {
+    method: "POST",
+    headers: { ...headers, "Content-Type": "application/json" },
+    body: JSON.stringify(
+      responses
+        ? { model, input: "ping", max_output_tokens: 16, store: false }
+        : { model, messages: [{ role: "user", content: "ping" }], max_tokens: 1 },
+    ),
+    signal: AbortSignal.timeout(6000),
+  }).catch(() => undefined)
+  if (response && !response.ok) return response.status
 }
 
 let row = 0

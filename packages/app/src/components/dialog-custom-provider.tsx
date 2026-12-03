@@ -1,4 +1,3 @@
-import { openAIResponsesOverride } from "@apexo/core/provider/openai-responses-models"
 import { Button } from "@apexo/ui/button"
 import { useDialog } from "@apexo/ui/context/dialog"
 import { Dialog } from "@apexo/ui/dialog"
@@ -18,6 +17,8 @@ import { useLanguage } from "@/context/language"
 import {
   type CustomProviderApi,
   type FormState,
+  customProviderConfigPatch,
+  customProviderProbeFailure,
   headerRow,
   modelRow,
   validateCustomProvider,
@@ -142,68 +143,18 @@ export function CustomProviderForm(props: { autofocus?: boolean; onComplete?: ()
     return output.result
   }
 
-  const verifyCustomEndpoint = async (result: NonNullable<ReturnType<typeof validate>>) => {
-    if (!result.key) return undefined
-    const base = result.config.options.baseURL.replace(/\/+$/, "")
-    const extraHeaders = result.config.options.headers ?? {}
-    const headers: Record<string, string> = {
-      Authorization: `Bearer ${result.key}`,
-      ...extraHeaders,
-    }
-    const res = await fetch(`${base}/models`, {
-      method: "GET",
-      headers,
-      signal: AbortSignal.timeout(6000),
-    }).catch(() => undefined)
-    if (!res) {
-      await fetch(`${base}/models`, {
-        method: "GET",
-        mode: "no-cors",
-        signal: AbortSignal.timeout(3000),
-      }).catch(() => undefined)
-      return language.t("provider.connect.apiKey.invalid")
-    }
-    if (res.status === 401 || res.status === 403) {
-      return `${language.t("provider.connect.apiKey.invalid")} (HTTP ${res.status})`
-    }
-    if (res.status === 404) {
-      const modelID = Object.keys(result.config.models ?? {})[0] ?? "default"
-      const npm =
-        openAIResponsesOverride(modelID, base, result.config.npm, result.config.options.autoResponses) ??
-        result.config.npm
-      const responses = npm === "@ai-sdk/openai"
-      const probe = await fetch(`${base}${responses ? "/responses" : "/chat/completions"}`, {
-        method: "POST",
-        headers: { ...headers, "Content-Type": "application/json" },
-        body: JSON.stringify(
-          responses
-            ? { model: modelID, input: "ping", max_output_tokens: 16, store: false }
-            : { model: modelID, messages: [{ role: "user", content: "ping" }], max_tokens: 1 },
-        ),
-        signal: AbortSignal.timeout(6000),
-      }).catch(() => undefined)
-      if (!probe) return language.t("provider.connect.apiKey.invalid")
-      if (probe.status === 401 || probe.status === 403 || !probe.ok) {
-        return `${language.t("provider.connect.apiKey.invalid")} (HTTP ${probe.status})`
-      }
-      return undefined
-    }
-    if (!res.ok) {
-      return `${language.t("provider.connect.apiKey.invalid")} (HTTP ${res.status})`
-    }
-    return undefined
-  }
-
   const saveMutation = useMutation(() => ({
     mutationFn: async (result: NonNullable<ReturnType<typeof validate>>) => {
-      const verifyError = await verifyCustomEndpoint(result)
-      if (verifyError) {
+      const status = await customProviderProbeFailure(result)
+      if (status !== undefined) {
+        const label =
+          status === 401 || status === 403
+            ? language.t("provider.connect.apiKey.invalid")
+            : language.t("common.requestFailed")
+        const verifyError = `${label} (HTTP ${status})`
         setForm("err", "apiKey", verifyError)
         throw new Error(verifyError)
       }
-      const disabledProviders = serverSync().data.config.disabled_providers ?? []
-      const nextDisabled = disabledProviders.filter((id) => id !== result.providerID)
-
       if (result.key) {
         await serverSDK().client.auth.set({
           providerID: result.providerID,
@@ -214,10 +165,7 @@ export function CustomProviderForm(props: { autofocus?: boolean; onComplete?: ()
         })
       }
 
-      await serverSync().updateConfig({
-        provider: { [result.providerID]: result.config },
-        disabled_providers: nextDisabled,
-      })
+      await serverSync().updateConfig(customProviderConfigPatch(result, serverSync().data.config))
       await serverSync()
         .refreshProviders()
         .catch(() => undefined)

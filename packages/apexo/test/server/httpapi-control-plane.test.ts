@@ -4,6 +4,7 @@ import { Context, Effect, Layer, Option, Ref } from "effect"
 import { HttpBody, HttpClient, HttpClientRequest, HttpRouter } from "effect/unstable/http"
 import { HttpApiBuilder } from "effect/unstable/httpapi"
 import { MoveSession } from "@apexo/core/control-plane/move-session"
+import { locationServiceMapLayer } from "@apexo/core/location-services"
 import { AbsolutePath } from "@apexo/core/schema"
 import { SessionV2 } from "@apexo/core/session"
 import { Auth } from "../../src/auth"
@@ -36,6 +37,7 @@ const apiLayer = HttpRouter.serve(
   { disableListenLog: true, disableLogger: true },
 ).pipe(
   Layer.provideMerge(NodeHttpServer.layerTest),
+  Layer.provide(locationServiceMapLayer),
   Layer.provide(Layer.mock(Auth.Service)({})),
   Layer.provide(Layer.mock(Config.Service)({})),
   Layer.provide(Layer.mock(Installation.Service)({})),

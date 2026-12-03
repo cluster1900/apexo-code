@@ -2,6 +2,8 @@ import { expect } from "bun:test"
 import { Effect, Exit, Layer, Schema } from "effect"
 import { AppNodeBuilder } from "@apexo/core/effect/app-node-builder"
 import { LayerNode } from "@apexo/core/effect/layer-node"
+import { Database } from "@apexo/core/database/database"
+import { SessionTable } from "@apexo/core/session/sql"
 import { EventV2 } from "@apexo/core/event"
 import { SessionV1 } from "@apexo/core/v1/session"
 import { SessionV2 } from "@apexo/core/session"
@@ -19,6 +21,7 @@ import { testEffect } from "../lib/effect"
 const it = testEffect(
   AppNodeBuilder.build(
     LayerNode.group([
+      Database.node,
       Session.node,
       SessionV2.node,
       SessionCommandSandbox.node,
@@ -72,6 +75,28 @@ it.instance(
       const fork = yield* legacy.fork({ sessionID: parent.id })
       expect((yield* policies.get(fork.id)).profile).toBe("off")
     }),
+)
+
+it.instance("archive restores bind new identities once and keep pre-existing and child authority intact", () =>
+  Effect.gen(function* () {
+    const sessions = yield* Session.Service
+    const policies = yield* SessionCommandSandbox.Service
+    const database = yield* Database.Service
+    const parent = yield* sessions.create()
+    const info = { ...parent, id: SessionV2.ID.create(), title: "Imported conversation" }
+    yield* sessions.restoreArchive(info, [])
+    const first = yield* policies.inspect(info.id)
+    yield* sessions.restoreArchive(info, [])
+    expect((yield* policies.inspect(info.id)).created).toBe(first.created)
+    expect((yield* sessions.fork({ sessionID: info.id })).title).toContain(info.title)
+    const child = { ...info, id: SessionV2.ID.create(), parentID: info.id }
+    yield* sessions.restoreArchive(child, [])
+    expect((yield* policies.inspect(child.id)).parent?.createdEventID).toBe(first.created)
+    const historical = { ...info, id: SessionV2.ID.create() }
+    yield* database.db.insert(SessionTable).values(Session.toRow(historical)).run()
+    yield* sessions.restoreArchive(historical, [])
+    expect(Exit.isFailure(yield* policies.get(historical.id).pipe(Effect.exit))).toBe(true)
+  }),
 )
 
 if (process.platform === "darwin")

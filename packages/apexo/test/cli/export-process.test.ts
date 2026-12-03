@@ -11,7 +11,6 @@ describe("apexo export (subprocess)", () => {
       Effect.gen(function* () {
         yield* llm.text("the answer is four")
         // The test preload uses an in-memory database per process; export reads what `run` wrote, so share a file.
-        // `run` resolves its project from PWD, so keep every invocation in the same project directory too.
         const env = { PWD: home, APEXO_DB: path.join(home, "apexo.db") }
         const run = yield* apexo.run("what is two plus two", { format: "json", env })
         apexo.expectExit(run, 0)
@@ -20,6 +19,15 @@ describe("apexo export (subprocess)", () => {
           .map((event) => event.sessionID)
           .find((id): id is string => typeof id === "string")
         expect(sessionID).toStartWith("ses_")
+
+        yield* llm.text("resumed in the original project")
+        const resumed = yield* apexo.run("carry on", {
+          format: "json",
+          extraArgs: ["--session", sessionID!],
+          env: { ...env, PWD: path.dirname(home) },
+        })
+        apexo.expectExit(resumed, 0)
+        expect(resumed.stdout).toContain("resumed in the original project")
 
         const markdown = yield* apexo.spawn(["export", sessionID!, "--format", "markdown"], { env })
         apexo.expectExit(markdown, 0)

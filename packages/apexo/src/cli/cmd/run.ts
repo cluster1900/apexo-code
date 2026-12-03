@@ -581,7 +581,7 @@ const CompatibilityRunCommand = effectCmd({
 
       const replay = args.replay === false ? false : args.replay || args["replay-limit"] !== undefined
 
-      const root = Filesystem.resolve(process.env.PWD ?? process.cwd())
+      const root = Filesystem.resolve(args.dir ? (process.env.PWD ?? process.cwd()) : process.cwd())
       const outputSchemaSpec: LoadedOutputSchema | undefined = args["output-schema"]
         ? await loadOutputSchema(args["output-schema"], root).catch((error) =>
             die(error instanceof Error ? error.message : String(error)),
@@ -1401,7 +1401,7 @@ const CompatibilityRunCommand = effectCmd({
           }
           return error
         }
-        const cwd = args.attach ? (directory ?? sess.directory ?? (await current(sdk))) : (directory ?? root)
+        const cwd = sess.directory ?? directory ?? (await current(sdk))
         const client = args.attach ? attachSDK(cwd) : sdk
 
         // Validate agent if specified
@@ -1434,7 +1434,7 @@ const CompatibilityRunCommand = effectCmd({
           const promptController = new AbortController()
           let signalCode: number | undefined
           const inactivityState = { timedOut: false, signalled: () => signalCode !== undefined }
-          const events = await client.event.subscribe(undefined, { signal: stream.signal })
+          const events = await client.event.subscribe({ directory: cwd }, { signal: stream.signal })
           const completed = loop(client, events, stream, promptController, inactivityState).catch((e) => {
             console.error(e)
             process.exitCode = 1

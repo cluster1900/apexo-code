@@ -6,6 +6,7 @@ import { HttpClient, HttpClientResponse, HttpClientRequest, HttpRouter, HttpServ
 import { layerWebSocketConstructorGlobal } from "effect/unstable/socket/Socket"
 import { SessionMessage } from "@apexo/core/session/message"
 import { SessionInput } from "@apexo/schema/session-input"
+import { Workflow } from "@apexo/schema/workflow"
 import { HttpApiApp } from "@/server/routes/instance/httpapi/server"
 import { createRoutes } from "@apexo/server/routes"
 import { TestInstance } from "../fixture/fixture"
@@ -134,6 +135,25 @@ for (const compatibility of [false, true])
         })
         expect((yield* response(Outcome)(yield* HttpClient.get(running))).data.status).toBe("completed")
         expect((yield* response(Outcome)(yield* HttpClient.post(`${running}/interrupt`))).data.status).toBe("completed")
+        expect(yield* llm.calls).toBe(1)
+
+        yield* HttpClient.post(`${root}/wait`)
+        const started = yield* request("POST", `${root}/workflow`, {
+          source: { type: "script", name: "after-headless", script: 'complete("workflow result");' },
+          agentBudget: 1,
+        })
+        expect(started.status).toBe(200)
+        const workflow = yield* response(Workflow.Info)(started)
+        const settled = yield* pollWithTimeout(
+          HttpClient.get(`${root}/workflow/${workflow.id}`).pipe(
+            Effect.flatMap(response(Workflow.Info)),
+            Effect.map((info) => (["pending", "running"].includes(info.status) ? undefined : info)),
+          ),
+          "Explicit workflow after the headless input did not settle",
+          "5 seconds",
+        )
+        expect(settled).toMatchObject({ status: "completed", result: "workflow result" })
+        expect((yield* response(Outcome)(yield* HttpClient.get(running))).data.status).toBe("completed")
         expect(yield* llm.calls).toBe(1)
 
         yield* llm.hang

@@ -1319,6 +1319,15 @@ const layer = Layer.effect(
               return
           }
         }
+        if (input.force && !ownedRole) {
+          const workflow = yield* workflows.pending(input.sessionID)
+          if (workflow) {
+            yield* SessionExecutionStore.Current
+            yield* workflows.execute(input.sessionID, workflow.id)
+            const pending = yield* SessionInput.hasPending(db, input.sessionID, "steer")
+            if (!pending && !(yield* SessionInput.hasPending(db, input.sessionID, "queue"))) return
+          }
+        }
         const ownedInput = ownedRole ? yield* SessionInput.find(db, ownedRole.inputID) : undefined
         const hasSteer = ownedRole
           ? ownedInput !== undefined && ownedInput.promotedSeq === undefined
@@ -1330,15 +1339,6 @@ const layer = Layer.effect(
             code: "conflict",
             message: "Headless continuation requires a newly admitted input",
           })
-        }
-        if (input.force && !ownedRole) {
-          const workflow = yield* workflows.pending(input.sessionID)
-          if (workflow) {
-            yield* SessionExecutionStore.Current
-            yield* workflows.execute(input.sessionID, workflow.id)
-            const pending = yield* SessionInput.hasPending(db, input.sessionID, "steer")
-            if (!pending && !(yield* SessionInput.hasPending(db, input.sessionID, "queue"))) return
-          }
         }
         const hasCompletion =
           !ownedRole &&
