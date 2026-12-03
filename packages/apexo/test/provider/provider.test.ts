@@ -322,7 +322,7 @@ it.instance("getModel returns model for valid provider/model", () =>
 )
 
 it.instance(
-  "explicit OpenAI-compatible SDK under openai uses Chat Completions",
+  "explicit Chat Completions under openai disables automatic Responses routing",
   Effect.gen(function* () {
     const provider = yield* Provider.Service
     const model = yield* provider.getModel(ProviderV2.ID.openai, ModelV2.ID.make("gpt-5.6-terra"))
@@ -335,7 +335,7 @@ it.instance(
       provider: {
         openai: {
           npm: "@ai-sdk/openai-compatible",
-          options: { apiKey: "fixture", baseURL: "https://gateway.example/v1" },
+          options: { apiKey: "fixture", baseURL: "https://gateway.example/v1", autoResponses: false },
           models: { "gpt-5.6-terra": {} },
         },
       },
@@ -343,29 +343,36 @@ it.instance(
   },
 )
 
-test("official Responses overrides match exact upstream IDs and endpoints", () => {
+test("automatic Responses routing uses an exact upstream model ID with a configured HTTP endpoint", () => {
   const sdk = "@ai-sdk/openai-compatible"
-  expect(openAIResponsesOverride("o3-2025-04-16", "https://api.openai.com/v1", sdk)).toBe("@ai-sdk/openai")
-  expect(openAIResponsesOverride("gpt-5.5-pro", "https://api.openai.com/v1/", sdk)).toBe("@ai-sdk/openai")
-  expect(openAIResponsesOverride("o3-2025-04-16", "https://gateway.example/v1", sdk)).toBeUndefined()
-  expect(openAIResponsesOverride("gpt-5.5-pro", "https://api.openai.com.example/v1", sdk)).toBeUndefined()
-  expect(openAIResponsesOverride("gpt-5.5-pro-custom", "https://api.openai.com/v1", sdk)).toBeUndefined()
-  expect(openAIResponsesOverride("o4-mini", "https://api.openai.com/v1", sdk)).toBeUndefined()
+  const baseURL = "https://gateway.example/v1"
+  expect(openAIResponsesOverride("o3-2025-04-16", baseURL, sdk)).toBe("@ai-sdk/openai")
+  expect(openAIResponsesOverride("gpt-5.5-pro", baseURL, sdk)).toBe("@ai-sdk/openai")
+  expect(openAIResponsesOverride("gpt-5.6-terra", "http://other.example/proxy/v1/", sdk)).toBe("@ai-sdk/openai")
+  expect(openAIResponsesOverride("grok-4.20-multi-agent-latest", baseURL, sdk)).toBe("@ai-sdk/openai")
+  expect(openAIResponsesOverride("grok-4.20-multi-agent", baseURL, "@ai-sdk/xai")).toBeUndefined()
+  expect(openAIResponsesOverride("gpt-5.6-terra-custom", baseURL, sdk)).toBeUndefined()
+  expect(openAIResponsesOverride("gpt-5.5-pro-custom", baseURL, sdk)).toBeUndefined()
+  expect(openAIResponsesOverride("o4-mini", baseURL, sdk)).toBeUndefined()
+  expect(openAIResponsesOverride("gpt-5.6-terra", undefined, sdk)).toBeUndefined()
+  expect(openAIResponsesOverride("gpt-5.6-terra", "file:///provider", sdk)).toBeUndefined()
 })
 
 it.instance(
-  "official defaults and explicit gateway adapters select token fields in both catalogs",
+  "model-based defaults and explicit adapters select token fields in both catalogs",
   Effect.gen(function* () {
     const instance = yield* TestInstance
     const provider = yield* Provider.Service
     const cases = [
-      { id: "terra", upstream: "gpt-5.6-terra", responses: true },
+      { id: "terra", upstream: "gpt-5.6-terra", responses: true, reasoning: true },
       { id: "terra-chat", upstream: "gpt-5.6-terra", responses: false },
       { id: "gpt-5.6-sol", upstream: "gpt-5.6-sol", responses: false },
       { id: "gpt-5.6-luna", upstream: "gpt-5.6-luna", responses: false },
-      { provider: "official-fixture", id: "o3-auto", upstream: "o3-2025-04-16", responses: true },
-      { provider: "official-fixture", id: "o3-chat", upstream: "o3-2025-04-16", responses: false },
-      { provider: "official-chat", id: "o3", upstream: "o3", responses: false },
+      { id: "grok-multi-agent", upstream: "grok-4.20-multi-agent-0309", responses: true },
+      { id: "MiniMax-M3.1-Flash", upstream: "MiniMax-M3.1-Flash", responses: false },
+      { provider: "other-fixture", id: "terra", upstream: "gpt-5.6-terra", responses: true },
+      { provider: "other-fixture", id: "o3-auto", upstream: "o3-2025-04-16", responses: true, reasoning: true },
+      { provider: "gateway-chat", id: "gpt-5.6-terra", upstream: "gpt-5.6-terra", responses: false },
     ]
     for (const item of cases) {
       const providerID = ProviderV2.ID.make(item.provider ?? "gateway-fixture")
@@ -381,8 +388,11 @@ it.instance(
         const providerID = ProviderV2.ID.make(item.provider ?? "gateway-fixture")
         const entry = yield* catalog.model.get(providerID, ModelV2.ID.make(item.id))
         if (!entry) throw new Error(`Missing model ${item.id}`)
-        if (item.responses) expect(entry.request.body.reasoning).toEqual({ effort: "low" })
+        if (item.reasoning) expect(entry.request.body.reasoning).toEqual({ effort: "low" })
         const model = yield* SessionRunnerModel.fromCatalogModel(entry)
+        expect(model.route.endpoint.baseURL).toBe(
+          item.provider === "other-fixture" ? "https://other.example/proxy/v1/" : "https://gateway.example/v1",
+        )
         const prepared = yield* LLMClient.prepare(
           LLM.request({ model, prompt: "Hello", generation: { maxTokens: 64 } }),
         )
@@ -390,7 +400,12 @@ it.instance(
           model: item.upstream,
           [item.responses ? "max_output_tokens" : "max_tokens"]: 64,
         })
-        expect(JSON.stringify(prepared.body)).not.toContain(item.responses ? '"max_tokens"' : '"max_output_tokens"')
+        if (item.responses) {
+          expect(prepared.body).not.toHaveProperty("max_tokens")
+          expect(prepared.body).not.toHaveProperty("max_completion_tokens")
+        } else {
+          expect(prepared.body).not.toHaveProperty("max_output_tokens")
+        }
       }
     }).pipe(
       Effect.provide(
@@ -408,26 +423,27 @@ it.instance(
           models: {
             terra: {
               id: "gpt-5.6-terra",
-              provider: { npm: "@ai-sdk/openai" },
               options: { reasoningEffort: "low" },
             },
-            "terra-chat": { id: "gpt-5.6-terra" },
+            "terra-chat": { id: "gpt-5.6-terra", provider: { npm: "@ai-sdk/openai-compatible" } },
             "gpt-5.6-sol": {},
             "gpt-5.6-luna": {},
+            "grok-multi-agent": { id: "grok-4.20-multi-agent-0309" },
+            "MiniMax-M3.1-Flash": {},
           },
         },
-        "official-fixture": {
+        "other-fixture": {
           npm: "@ai-sdk/openai-compatible",
-          options: { apiKey: "fixture", baseURL: "https://api.openai.com/v1/" },
+          options: { apiKey: "fixture", baseURL: "https://other.example/proxy/v1/" },
           models: {
+            terra: { id: "gpt-5.6-terra" },
             "o3-auto": { id: "o3-2025-04-16", options: { reasoningEffort: "low" } },
-            "o3-chat": { id: "o3-2025-04-16", provider: { npm: "@ai-sdk/openai-compatible" } },
           },
         },
-        "official-chat": {
+        "gateway-chat": {
           npm: "@ai-sdk/openai-compatible",
-          options: { apiKey: "fixture", baseURL: "https://api.openai.com/v1", autoResponses: false },
-          models: { o3: {} },
+          options: { apiKey: "fixture", baseURL: "https://gateway.example/v1", autoResponses: false },
+          models: { "gpt-5.6-terra": {} },
         },
       },
     },

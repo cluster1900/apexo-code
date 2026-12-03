@@ -20,11 +20,11 @@ Import `gpt-5.6-terra`, `gpt-5.6-sol`, and `gpt-5.6-luna` together with the Chat
 
 The same key returned HTTP 403 for `gpt-5.4-responses`, `gpt-5.5-responses`, and `gpt-oss-20b`. Their parameter support on this gateway remains unverified.
 
-The [compatibility list](../../../packages/core/src/provider/openai-responses-models.ts) applies to the official OpenAI API and matches the exact upstream ID. It covers documented Pro models and the o3 models that reject legacy `max_tokens`. The output limit uses `max_output_tokens` on Responses. [OpenAI Chat Completions](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create) · [OpenAI Responses](https://developers.openai.com/api/reference/resources/responses/methods/create) · [OpenAI model documentation](https://developers.openai.com/api/docs/models/all)
+The [compatibility list](../../../packages/core/src/provider/openai-responses-models.ts) matches exact upstream model IDs for OpenAI-compatible providers with a configured HTTP(S) base URL. It selects Responses on that same endpoint and sends the output cap as `max_output_tokens`. The list includes Terra based on the gateway results above, OpenAI o3 and Pro entries based on their documented API support, and the documented Grok 4.20 Multi-Agent IDs and aliases. xAI documents Responses for this variant and limits its tools to built-in tools and remote MCP. [OpenAI Chat Completions](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create) · [OpenAI model documentation](https://developers.openai.com/api/docs/models/all) · [Grok Multi-Agent guide](https://docs.grok.com/developers/model-capabilities/text/multi-agent) · [Grok model IDs](https://docs.grok.com/developers/models/grok-4.20-multi-agent-0309)
 
 **Automatic** is the default in the custom-provider form. An explicit per-model adapter takes precedence. Use **Chat Completions** or set `options.autoResponses` to `false` to turn off automatic routing for the provider. Use **Responses API** to route every model in that provider through Responses.
 
-This `apexo.json` example selects Responses for Terra on a custom gateway. Sol and Luna inherit the provider's Chat adapter. Use your own base URL and reference the API key through the environment or the provider credential store.
+This `apexo.json` example uses automatic routing for Terra on a custom gateway. Sol and Luna inherit the provider's Chat adapter. Set the gateway base URL in your local configuration and reference its API key through the environment or the provider credential store.
 
 ```json
 {
@@ -35,10 +35,7 @@ This `apexo.json` example selects Responses for Terra on a custom gateway. Sol a
       "env": ["GATEWAY_API_KEY"],
       "options": { "baseURL": "https://gateway.example.com/v1" },
       "models": {
-        "gpt-5.6-terra": {
-          "name": "gpt-5.6-terra",
-          "provider": { "npm": "@ai-sdk/openai" }
-        },
+        "gpt-5.6-terra": { "name": "gpt-5.6-terra" },
         "gpt-5.6-sol": { "name": "gpt-5.6-sol" },
         "gpt-5.6-luna": { "name": "gpt-5.6-luna" }
       }
@@ -48,7 +45,7 @@ This `apexo.json` example selects Responses for Terra on a custom gateway. Sol a
 }
 ```
 
-An isolated run sent real requests through both runtimes with a cap of 128 tokens. Terra returned a reply through Responses and Sol returned a reply through Chat Completions in both runtimes.
+An earlier isolated run used an explicit per-model Responses adapter for Terra and sent real requests through both runtimes with a cap of 128 tokens. Terra returned a reply through Responses and Sol returned a reply through Chat Completions in both runtimes.
 
 ## BUG-20261203-006 Built-in OpenAI routing overrode custom gateway settings
 
@@ -62,8 +59,12 @@ Send a capped Chat Completions request to the same gateway. The compatibility ru
 
 ## BUG-20261203-008 A test gateway address was embedded in the project
 
-The first automatic routing policy included the live test endpoint in the runtime list, a provider fixture, and an example configuration. The test endpoint should be supplied through local provider configuration. The built-in list now covers documented models on the official OpenAI endpoint. The mixed gateway example uses a placeholder URL and selects Responses per model.
+The first automatic routing policy included the live test endpoint in the runtime list, a provider fixture, and an example configuration. A follow-up restricted automatic routing to the official endpoint, which left Terra on Chat Completions when imported through a gateway. To reproduce, configure Terra by its upstream ID or a local alias with `id: "gpt-5.6-terra"`, then send a capped request using the provider's default compatible adapter. The expected request uses Responses on the configured base URL. The runtime list now stores only upstream IDs, and the fixtures and example use placeholder domains.
 
-`bun test --only-failures --timeout 30000 test/provider/provider.test.ts` passed 93 tests from `packages/apexo`. Both catalogs preserved automatic routing for an official model and explicit Responses selection for a custom gateway model. The native request assertions verified the corresponding output cap fields. A search of the tracked files found zero references to the test hostname.
+`bun test --only-failures --timeout 30000 test/provider/provider.test.ts` passed 93 tests from `packages/apexo`. It exercises two placeholder gateways, exact upstream ID matching, local model aliases, explicit Chat overrides, and the provider-level opt-out. It checks adapter selection in both catalogs and verifies the configured base URLs and output cap fields on native routes. Sol, Luna, and MiniMax keep their Chat Completions routes. The Grok fixture verifies routing and request shape.
 
-Typechecking, both generated-code checks, and all three HTTP API modes passed. The first local full unit run reported a broken pipe in the TUI test and a scheduler call-count failure. Batch 2 passed on its own. Batch 11 passed the scheduler test on retry and reported a broken pipe in a separate Rust search test. A focused run of all three affected files passed six tests. The initial failure causes remain unconfirmed.
+`bun run test:unit` passed 122 App tests. `bun turbo typecheck --concurrency=2` passed all 21 tasks. The tracked files and the PR diff contain zero references to the private test hostname or test credentials.
+
+`GITHUB_ACTIONS=false bun turbo test --concurrency=2` passed all 18 Apexo batches. `bun run check:generated` passed in `packages/client` and `packages/sdk/js`. `bun run test:httpapi` passed 364 checks in each of the coverage, auth, and effect modes.
+
+The earlier endpoint-removal patch passed typechecking, both generated-code checks, and all three HTTP API modes. Its first local full unit run reported a broken pipe in the TUI test and a scheduler call-count failure. Batch 2 passed on its own. Batch 11 passed the scheduler test on retry and reported a broken pipe in a separate Rust search test. A focused run of all three affected files passed six tests. The initial failure causes remain unconfirmed.
