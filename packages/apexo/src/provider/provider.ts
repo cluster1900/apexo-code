@@ -27,6 +27,7 @@ import { isRecord } from "@/util/record"
 import { optional } from "@apexo/core/schema"
 import { ProviderTransform } from "./transform"
 import { ProviderV2 } from "@apexo/core/provider"
+import { openAIResponsesOverride } from "@apexo/core/provider/openai-responses-models"
 import { ModelV2 } from "@apexo/core/model"
 import { ModelStatus } from "./model-status"
 import { RuntimeFlags } from "@/effect/runtime-flags"
@@ -670,12 +671,19 @@ const layer = Layer.effect(
           for (const [modelID, model] of Object.entries(provider.models ?? {})) {
             const existingModel = parsed.models[model.id ?? modelID]
             const apiID = model.id ?? existingModel?.api.id ?? modelID
+            const apiURL =
+              model.provider?.api ?? provider.api ?? existingModel?.api.url ?? modelsDev[providerID]?.api ?? ""
+            const defaultNpm =
+              provider.npm ?? existingModel?.api.npm ?? modelsDev[providerID]?.npm ?? "@ai-sdk/openai-compatible"
             const apiNpm =
               model.provider?.npm ??
-              provider.npm ??
-              existingModel?.api.npm ??
-              modelsDev[providerID]?.npm ??
-              "@ai-sdk/openai-compatible"
+              openAIResponsesOverride(
+                apiID,
+                typeof parsed.options.baseURL === "string" && parsed.options.baseURL ? parsed.options.baseURL : apiURL,
+                defaultNpm,
+                parsed.options.autoResponses,
+              ) ??
+              defaultNpm
             const name = iife(() => {
               if (model.name) return model.name
               if (model.id && model.id !== modelID) return modelID
@@ -686,7 +694,7 @@ const layer = Layer.effect(
               api: {
                 id: apiID,
                 npm: apiNpm,
-                url: model.provider?.api ?? provider?.api ?? existingModel?.api.url ?? modelsDev[providerID]?.api ?? "",
+                url: apiURL,
               },
               status: model.status ?? existingModel?.status ?? "active",
               name,

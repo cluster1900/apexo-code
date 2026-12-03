@@ -5,7 +5,7 @@ const packages = {
   responses: "@ai-sdk/openai",
 } as const
 
-export type CustomProviderApi = keyof typeof packages
+export type CustomProviderApi = keyof typeof packages | "auto"
 
 export function isCustomProviderConfig(providerID: string, provider?: { npm?: string; models?: object }) {
   return (
@@ -175,11 +175,12 @@ export function validateCustomProvider(input: ValidateArgs) {
       name,
       key,
       config: {
-        npm: packages[input.form.api ?? "chat"],
+        npm: packages[input.form.api === "responses" ? "responses" : "chat"],
         name,
         ...(env ? { env: [env] } : {}),
         options: {
           baseURL,
+          autoResponses: input.form.api !== "chat",
           ...(Object.keys(headerConfig).length ? { headers: headerConfig } : {}),
         },
         models: modelConfig,

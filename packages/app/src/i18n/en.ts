@@ -916,6 +916,7 @@ export const dict = {
   "provider.custom.field.baseURL.label": "Base URL",
   "provider.custom.field.baseURL.placeholder": "https://api.myprovider.com/v1",
   "provider.custom.field.api.label": "API",
+  "provider.custom.field.api.auto": "Automatic",
   "provider.custom.field.api.chat": "Chat Completions",
   "provider.custom.field.api.responses": "Responses API",
   "provider.custom.field.apiKey.label": "API key",

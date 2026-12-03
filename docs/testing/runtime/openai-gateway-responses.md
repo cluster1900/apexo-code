@@ -4,26 +4,50 @@
 
 Import `gpt-5.6-terra` from an OpenAI-compatible gateway that lists it at `GET /v1/models`. The model appears in the picker. The first Desktop prompt previously failed because the custom-provider form always selected the Chat Completions adapter. The gateway accepts Chat requests when neither token-cap field is present. With either `max_tokens` or `max_completion_tokens`, it returned HTTP 500 with an upstream `unsupported_parameter` error for `max_tokens`. Its Responses endpoint accepted `max_output_tokens` and returned `response.completed`.
 
-Select **Responses API** in the custom-provider form for this gateway. The form saves `@ai-sdk/openai`, keeps the exact configured model ID, and uses `/responses` for the connectivity probe if model listing returns HTTP 404. The form defaults to Chat Completions. Both settings layouts recognize the Responses adapter as a custom provider so the existing disable and reconnect flow applies.
+The first fix added a **Responses API** selection that saves `@ai-sdk/openai`, keeps the configured model ID, and probes `/responses` if model listing returns HTTP 404. Both settings layouts recognize the Responses adapter as a custom provider so the disable and reconnect flow applies.
 
-The same configuration can be written in `apexo.json`. Reference the key through the environment or save it with the provider credential store.
+`bun run test:unit` passed from `packages/app`, including both form configurations. A production Desktop build imported the real provider, selected the model, and displayed and persisted two replies. The generated Client, legacy SDK, native mini TUI, and compatibility fullscreen TUI also returned real replies through Responses. The fullscreen run used an environment-based credential. A direct gateway function call and function-result round trip completed.
+
+### Automatic routing for mixed providers
+
+Import `gpt-5.6-terra`, `gpt-5.6-sol`, and `gpt-5.6-luna` together with the Chat adapter and send capped requests. On December 3, the same Legend gateway returned the following results for a cap of 64 tokens.
+
+| Upstream model ID | Chat `max_tokens` | Chat `max_completion_tokens` | Responses `max_output_tokens` |
+| --- | --- | --- | --- |
+| `gpt-5.6-terra` | HTTP 500, `unsupported_parameter` | HTTP 500, `unsupported_parameter` | HTTP 200 |
+| `gpt-5.6-sol` | HTTP 200 | HTTP 200 | HTTP 200 |
+| `gpt-5.6-luna` | HTTP 200 | HTTP 200 | HTTP 200 |
+
+The same key returned HTTP 403 for `gpt-5.4-responses`, `gpt-5.5-responses`, and `gpt-oss-20b`. Their parameter support on this gateway remains unverified.
+
+The [compatibility list](../../../packages/core/src/provider/openai-responses-models.ts) matches the configured endpoint and exact upstream ID. It sends Terra through Responses on Legend and leaves Sol and Luna on Chat. The official OpenAI entry covers documented Pro models and the o3 models that reject legacy `max_tokens`. The output limit uses `max_output_tokens` on Responses. [OpenAI Chat Completions](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create) · [OpenAI Responses](https://developers.openai.com/api/reference/resources/responses/methods/create) · [OpenAI model documentation](https://developers.openai.com/api/docs/models/all)
+
+**Automatic** is the default in the custom-provider form. An explicit per-model adapter takes precedence. Use **Chat Completions** or set `options.autoResponses` to `false` to turn off automatic routing for the provider. Use **Responses API** to route every model in that provider through Responses.
+
+This `apexo.json` example enables automatic selection for a mixed gateway. Reference the key through the environment or save it with the provider credential store.
 
 ```json
 {
   "provider": {
     "legend-gateway": {
       "name": "Legend Gateway",
-      "npm": "@ai-sdk/openai",
+      "npm": "@ai-sdk/openai-compatible",
       "env": ["LEGEND_GATEWAY_API_KEY"],
       "options": { "baseURL": "https://gateway.example.invalid/v1" },
-      "models": { "gpt-5.6-terra": { "name": "gpt-5.6-terra" } }
+      "models": {
+        "gpt-5.6-terra": { "name": "gpt-5.6-terra" },
+        "gpt-5.6-sol": { "name": "gpt-5.6-sol" },
+        "gpt-5.6-luna": { "name": "gpt-5.6-luna" }
+      }
     }
   },
   "model": "legend-gateway/gpt-5.6-terra"
 }
 ```
 
-`bun run test:unit` passed from `packages/app`, including both form configurations. A production Desktop build imported the real provider, selected the model, and displayed and persisted two replies. The generated Client, legacy SDK, native mini TUI, and compatibility fullscreen TUI also returned real replies through Responses. The fullscreen run used the environment-based credential shown above. A direct gateway function call and function-result round trip completed.
+`bun test --only-failures --timeout 30000 test/provider/provider.test.ts test/session/llm-responses-tool-choice.test.ts test/session/retry.test.ts` passed 154 tests from `packages/apexo`. The test inspected the actual native request body for all three models at a cap of 64, the compatibility SDK selected for each model, and both explicit override cases. `bun run test:unit` passed 122 tests from `packages/app`, including all three form choices.
+
+An isolated run loaded the mixed `apexo.json` configuration and sent real capped requests through both runtimes with a budget of 128 tokens. Terra returned a reply through Responses and Sol returned a reply through Chat Completions in both runtimes.
 
 ## BUG-20261203-006 Built-in OpenAI routing overrode custom gateway settings
 

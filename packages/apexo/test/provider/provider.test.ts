@@ -23,6 +23,13 @@ import { InstanceStore } from "@/project/instance-store"
 import { testEffect } from "../lib/effect"
 import { ProviderV2 } from "@apexo/core/provider"
 import { ModelV2 } from "@apexo/core/model"
+import { Catalog } from "@apexo/core/catalog"
+import { Location } from "@apexo/core/location"
+import { LocationServiceMap, locationServiceMapLayer } from "@apexo/core/location-services"
+import { openAIResponsesOverride } from "@apexo/core/provider/openai-responses-models"
+import { AbsolutePath } from "@apexo/core/schema"
+import { SessionRunnerModel } from "@apexo/core/session/runner/model"
+import { LLM, LLMClient } from "@apexo/llm"
 
 const originalEnv = new Map<string, string | undefined>()
 
@@ -329,6 +336,82 @@ it.instance(
         openai: {
           npm: "@ai-sdk/openai-compatible",
           options: { apiKey: "fixture", baseURL: "https://gateway.example/v1" },
+          models: { "gpt-5.6-terra": {} },
+        },
+      },
+    },
+  },
+)
+
+test("official Responses overrides match exact upstream IDs and endpoints", () => {
+  const sdk = "@ai-sdk/openai-compatible"
+  expect(openAIResponsesOverride("o3-2025-04-16", "https://api.openai.com/v1", sdk)).toBe("@ai-sdk/openai")
+  expect(openAIResponsesOverride("gpt-5.5-pro", "https://api.openai.com/v1/", sdk)).toBe("@ai-sdk/openai")
+  expect(openAIResponsesOverride("gpt-5.5-pro", "https://api.openai.com.example/v1", sdk)).toBeUndefined()
+  expect(openAIResponsesOverride("gpt-5.5-pro-custom", "https://api.openai.com/v1", sdk)).toBeUndefined()
+  expect(openAIResponsesOverride("o4-mini", "https://api.openai.com/v1", sdk)).toBeUndefined()
+})
+
+it.instance(
+  "mixed gateway models share the same output cap routing in the compatibility and native catalogs",
+  Effect.gen(function* () {
+    const instance = yield* TestInstance
+    const provider = yield* Provider.Service
+    const cases = [
+      { id: "terra", upstream: "gpt-5.6-terra", responses: true },
+      { id: "terra-chat", upstream: "gpt-5.6-terra", responses: false },
+      { id: "gpt-5.6-sol", upstream: "gpt-5.6-sol", responses: false },
+      { id: "gpt-5.6-luna", upstream: "gpt-5.6-luna", responses: false },
+      { provider: "legend-chat", id: "gpt-5.6-terra", upstream: "gpt-5.6-terra", responses: false },
+    ]
+    for (const item of cases) {
+      const providerID = ProviderV2.ID.make(item.provider ?? "legend-fixture")
+      const model = yield* provider.getModel(providerID, ModelV2.ID.make(item.id))
+      const language = yield* provider.getLanguage(model)
+      expect(language.modelId).toBe(item.upstream)
+      expect(language.provider).toBe(`${providerID}.${item.responses ? "responses" : "chat"}`)
+    }
+
+    yield* Effect.gen(function* () {
+      const catalog = yield* Catalog.Service
+      for (const item of cases) {
+        const providerID = ProviderV2.ID.make(item.provider ?? "legend-fixture")
+        const entry = yield* catalog.model.get(providerID, ModelV2.ID.make(item.id))
+        if (!entry) throw new Error(`Missing model ${item.id}`)
+        if (item.responses) expect(entry.request.body.reasoning).toEqual({ effort: "low" })
+        const model = yield* SessionRunnerModel.fromCatalogModel(entry)
+        const prepared = yield* LLMClient.prepare(
+          LLM.request({ model, prompt: "Hello", generation: { maxTokens: 64 } }),
+        )
+        expect(prepared.body).toMatchObject({
+          model: item.upstream,
+          [item.responses ? "max_output_tokens" : "max_tokens"]: 64,
+        })
+        expect(JSON.stringify(prepared.body)).not.toContain(item.responses ? '"max_tokens"' : '"max_output_tokens"')
+      }
+    }).pipe(
+      Effect.provide(
+        LocationServiceMap.Service.get(Location.Ref.make({ directory: AbsolutePath.make(instance.directory) })),
+      ),
+      Effect.provide(locationServiceMapLayer),
+    )
+  }),
+  {
+    config: {
+      provider: {
+        "legend-fixture": {
+          npm: "@ai-sdk/openai-compatible",
+          options: { apiKey: "fixture", baseURL: "https://gateway.example.invalid/v1/" },
+          models: {
+            terra: { id: "gpt-5.6-terra", options: { reasoningEffort: "low" } },
+            "terra-chat": { id: "gpt-5.6-terra", provider: { npm: "@ai-sdk/openai-compatible" } },
+            "gpt-5.6-sol": {},
+            "gpt-5.6-luna": {},
+          },
+        },
+        "legend-chat": {
+          npm: "@ai-sdk/openai-compatible",
+          options: { apiKey: "fixture", baseURL: "https://gateway.example.invalid/v1", autoResponses: false },
           models: { "gpt-5.6-terra": {} },
         },
       },

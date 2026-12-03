@@ -5,6 +5,7 @@ import { Array, Context, Effect, Layer, Option, Order, pipe, Schema } from "effe
 import { Catalog } from "@apexo/schema/catalog"
 import { ModelV2 } from "./model"
 import { ProviderV2 } from "./provider"
+import { openAIResponsesOverride } from "./provider/openai-responses-models"
 import { EventV2 } from "./event"
 import { Policy } from "./policy"
 import { State } from "./state"
@@ -78,7 +79,19 @@ const layer = Layer.effect(
     const projectModel = (model: ModelV2.Info, provider: ProviderV2.Info) => {
       const api =
         model.api.type === "native" && !model.api.url && Object.keys(model.api.settings).length === 0
-          ? { ...provider.api, id: model.api.id }
+          ? provider.api.type === "aisdk"
+            ? {
+                ...provider.api,
+                id: model.api.id,
+                package:
+                  openAIResponsesOverride(
+                    model.api.id,
+                    provider.api.url,
+                    provider.api.package,
+                    provider.api.settings?.autoResponses,
+                  ) ?? provider.api.package,
+              }
+            : { ...provider.api, id: model.api.id }
           : model.api.type === "aisdk" && provider.api.type === "aisdk" && !model.api.url
             ? { ...model.api, url: provider.api.url, settings: { ...provider.api.settings, ...model.api.settings } }
             : model.api.type === "aisdk" && provider.api.type === "aisdk"

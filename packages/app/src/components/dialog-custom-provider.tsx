@@ -1,3 +1,4 @@
+import { openAIResponsesOverride } from "@apexo/core/provider/openai-responses-models"
 import { Button } from "@apexo/ui/button"
 import { useDialog } from "@apexo/ui/context/dialog"
 import { Dialog } from "@apexo/ui/dialog"
@@ -22,7 +23,7 @@ import {
   validateCustomProvider,
 } from "./dialog-custom-provider-form"
 
-const apiOptions: CustomProviderApi[] = ["chat", "responses"]
+const apiOptions: CustomProviderApi[] = ["auto", "chat", "responses"]
 
 type Props = {
   onBack: () => void
@@ -61,7 +62,7 @@ export function CustomProviderForm(props: { autofocus?: boolean; onComplete?: ()
     providerID: "",
     name: "",
     baseURL: "",
-    api: "chat",
+    api: "auto",
     apiKey: "",
     models: [modelRow()],
     headers: [headerRow()],
@@ -167,7 +168,10 @@ export function CustomProviderForm(props: { autofocus?: boolean; onComplete?: ()
     }
     if (res.status === 404) {
       const modelID = Object.keys(result.config.models ?? {})[0] ?? "default"
-      const responses = result.config.npm === "@ai-sdk/openai"
+      const npm =
+        openAIResponsesOverride(modelID, base, result.config.npm, result.config.options.autoResponses) ??
+        result.config.npm
+      const responses = npm === "@ai-sdk/openai"
       const probe = await fetch(`${base}${responses ? "/responses" : "/chat/completions"}`, {
         method: "POST",
         headers: { ...headers, "Content-Type": "application/json" },

@@ -1,5 +1,6 @@
 export * as ConfigMigrateV1 from "./migrate"
 
+import { openAIResponsesOverride } from "../../provider/openai-responses-models"
 import { ConfigV1 } from "./config"
 import { ConfigAgentV1 } from "./agent"
 import { ConfigMCPV1 } from "./mcp"
@@ -206,13 +207,22 @@ function migrateProvider(info: ConfigProviderV1.Info) {
     request: info.options && { headers: options.headers, body: options.body },
     models:
       info.models &&
-      Object.fromEntries(Object.entries(info.models).map(([name, model]) => [name, migrateModel(model, info.npm)])),
+      Object.fromEntries(
+        Object.entries(info.models).map(([name, model]) => [
+          name,
+          migrateModel(
+            model,
+            model.provider?.npm ??
+              openAIResponsesOverride(model.id ?? name, url, info.npm, options.settings?.autoResponses) ??
+              info.npm,
+          ),
+        ]),
+      ),
   }
 }
 
 function migrateModel(info: typeof ConfigProviderV1.Model.Type, packageName?: string) {
-  const packageID = info.provider?.npm ?? packageName
-  const lowerer = ConfigProviderOptionsV1.get(packageID)
+  const lowerer = ConfigProviderOptionsV1.get(packageName)
   const request = info.options && lowerer.request(info.options)
   const costs = info.cost && [
     {

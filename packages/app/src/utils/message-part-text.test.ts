@@ -150,7 +150,8 @@ describe("stripInlineThink and readPartText", () => {
   })
 
   test.each([
-    [undefined, "@ai-sdk/openai-compatible"],
+    ["auto", "@ai-sdk/openai-compatible"],
+    ["chat", "@ai-sdk/openai-compatible"],
     ["responses", "@ai-sdk/openai"],
   ] as const)("saves the selected custom provider API (%s)", (api, npm) => {
     const res = validateCustomProvider({
@@ -169,6 +170,7 @@ describe("stripInlineThink and readPartText", () => {
       t: (key) => key,
     })
     expect(res.result?.config.npm).toBe(npm)
+    expect(res.result?.config.options.autoResponses).toBe(api !== "chat")
     expect(res.result?.config.models).toEqual({ "gpt-5.6-terra": { name: "gpt-5.6-terra" } })
     expect(isCustomProviderConfig("test-gateway", res.result?.config)).toBe(true)
   })
