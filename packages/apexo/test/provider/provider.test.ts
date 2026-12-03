@@ -347,13 +347,14 @@ test("official Responses overrides match exact upstream IDs and endpoints", () =
   const sdk = "@ai-sdk/openai-compatible"
   expect(openAIResponsesOverride("o3-2025-04-16", "https://api.openai.com/v1", sdk)).toBe("@ai-sdk/openai")
   expect(openAIResponsesOverride("gpt-5.5-pro", "https://api.openai.com/v1/", sdk)).toBe("@ai-sdk/openai")
+  expect(openAIResponsesOverride("o3-2025-04-16", "https://gateway.example/v1", sdk)).toBeUndefined()
   expect(openAIResponsesOverride("gpt-5.5-pro", "https://api.openai.com.example/v1", sdk)).toBeUndefined()
   expect(openAIResponsesOverride("gpt-5.5-pro-custom", "https://api.openai.com/v1", sdk)).toBeUndefined()
   expect(openAIResponsesOverride("o4-mini", "https://api.openai.com/v1", sdk)).toBeUndefined()
 })
 
 it.instance(
-  "mixed gateway models share the same output cap routing in the compatibility and native catalogs",
+  "official defaults and explicit gateway adapters select token fields in both catalogs",
   Effect.gen(function* () {
     const instance = yield* TestInstance
     const provider = yield* Provider.Service
@@ -362,10 +363,12 @@ it.instance(
       { id: "terra-chat", upstream: "gpt-5.6-terra", responses: false },
       { id: "gpt-5.6-sol", upstream: "gpt-5.6-sol", responses: false },
       { id: "gpt-5.6-luna", upstream: "gpt-5.6-luna", responses: false },
-      { provider: "legend-chat", id: "gpt-5.6-terra", upstream: "gpt-5.6-terra", responses: false },
+      { provider: "official-fixture", id: "o3-auto", upstream: "o3-2025-04-16", responses: true },
+      { provider: "official-fixture", id: "o3-chat", upstream: "o3-2025-04-16", responses: false },
+      { provider: "official-chat", id: "o3", upstream: "o3", responses: false },
     ]
     for (const item of cases) {
-      const providerID = ProviderV2.ID.make(item.provider ?? "legend-fixture")
+      const providerID = ProviderV2.ID.make(item.provider ?? "gateway-fixture")
       const model = yield* provider.getModel(providerID, ModelV2.ID.make(item.id))
       const language = yield* provider.getLanguage(model)
       expect(language.modelId).toBe(item.upstream)
@@ -375,7 +378,7 @@ it.instance(
     yield* Effect.gen(function* () {
       const catalog = yield* Catalog.Service
       for (const item of cases) {
-        const providerID = ProviderV2.ID.make(item.provider ?? "legend-fixture")
+        const providerID = ProviderV2.ID.make(item.provider ?? "gateway-fixture")
         const entry = yield* catalog.model.get(providerID, ModelV2.ID.make(item.id))
         if (!entry) throw new Error(`Missing model ${item.id}`)
         if (item.responses) expect(entry.request.body.reasoning).toEqual({ effort: "low" })
@@ -399,20 +402,32 @@ it.instance(
   {
     config: {
       provider: {
-        "legend-fixture": {
+        "gateway-fixture": {
           npm: "@ai-sdk/openai-compatible",
-          options: { apiKey: "fixture", baseURL: "https://gateway.example.invalid/v1/" },
+          options: { apiKey: "fixture", baseURL: "https://gateway.example/v1" },
           models: {
-            terra: { id: "gpt-5.6-terra", options: { reasoningEffort: "low" } },
-            "terra-chat": { id: "gpt-5.6-terra", provider: { npm: "@ai-sdk/openai-compatible" } },
+            terra: {
+              id: "gpt-5.6-terra",
+              provider: { npm: "@ai-sdk/openai" },
+              options: { reasoningEffort: "low" },
+            },
+            "terra-chat": { id: "gpt-5.6-terra" },
             "gpt-5.6-sol": {},
             "gpt-5.6-luna": {},
           },
         },
-        "legend-chat": {
+        "official-fixture": {
           npm: "@ai-sdk/openai-compatible",
-          options: { apiKey: "fixture", baseURL: "https://gateway.example.invalid/v1", autoResponses: false },
-          models: { "gpt-5.6-terra": {} },
+          options: { apiKey: "fixture", baseURL: "https://api.openai.com/v1/" },
+          models: {
+            "o3-auto": { id: "o3-2025-04-16", options: { reasoningEffort: "low" } },
+            "o3-chat": { id: "o3-2025-04-16", provider: { npm: "@ai-sdk/openai-compatible" } },
+          },
+        },
+        "official-chat": {
+          npm: "@ai-sdk/openai-compatible",
+          options: { apiKey: "fixture", baseURL: "https://api.openai.com/v1", autoResponses: false },
+          models: { o3: {} },
         },
       },
     },
