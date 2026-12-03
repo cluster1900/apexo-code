@@ -115,7 +115,7 @@ type RunFooterViewProps = {
   backgroundSubagents: boolean
   history?: RunPrompt[]
   agent: string
-  onSubmit: (input: RunPrompt) => boolean
+  onSubmit: (input: RunPrompt) => boolean | Promise<boolean>
   onPermissionReply: (input: PermissionReply) => void | Promise<void>
   onQuestionReply: (input: QuestionReply) => void | Promise<void>
   onQuestionReject: (input: QuestionReject) => void | Promise<void>

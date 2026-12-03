@@ -1,6 +1,7 @@
 /** @jsxImportSource @opentui/solid */
 import { expect, test } from "bun:test"
 import { BoxRenderable, RGBA, type RootRenderable } from "@opentui/core"
+import { createTestRenderer } from "@opentui/core/testing"
 import { testRender, useRenderer } from "@opentui/solid"
 import { createSignal } from "solid-js"
 import { createDefaultOpenTuiKeymap } from "@opentui/keymap/opentui"
@@ -18,6 +19,7 @@ import {
 } from "@/cli/cmd/run/footer.command"
 import { RunTasksBody } from "@/cli/cmd/run/footer.tasks"
 import type { TaskItem, TaskOutput } from "@apexo/tui/util/session-tasks"
+import { RunFooter } from "@/cli/cmd/run/footer"
 import { RunFooterView } from "@/cli/cmd/run/footer.view"
 import { RunEntryContent } from "@/cli/cmd/run/scrollback.writer"
 import { RUN_THEME_FALLBACK, type RunTheme } from "@/cli/cmd/run/theme"
@@ -38,6 +40,63 @@ import { RejectField } from "@/cli/cmd/run/footer.permission"
 import { createTuiResolvedConfig } from "../../fixture/tui-runtime"
 
 const tuiConfig = createTuiResolvedConfig()
+
+test("submits input entered before the prompt queue subscribes", async () => {
+  const app = await createTestRenderer({
+    width: 90,
+    height: 20,
+    screenMode: "split-footer",
+    footerHeight: 4,
+    externalOutputMode: "capture-stdout",
+    consoleMode: "disabled",
+  })
+  const keymap = createDefaultOpenTuiKeymap(app.renderer)
+  const unregister = registerApexoKeymap(keymap, app.renderer, tuiConfig)
+  const footer = new RunFooter(app.renderer, {
+    directory: process.cwd(),
+    findFiles: async () => [],
+    agents: [],
+    resources: [],
+    sessionID: () => undefined,
+    agentLabel: "Build",
+    modelLabel: "Model default",
+    model: undefined,
+    variant: undefined,
+    first: true,
+    theme: RUN_THEME_FALLBACK,
+    keymap,
+    tuiConfig,
+    backgroundSubagents: false,
+    diffStyle: "auto",
+    onPermissionReply: () => {},
+    onQuestionReply: () => {},
+    onQuestionReject: () => {},
+    onEditorOpen: async () => undefined,
+  })
+
+  try {
+    await app.renderOnce()
+    const text = "first prompt"
+    for (const key of text) app.mockInput.pressKey(key)
+    await app.renderOnce()
+    expect(app.captureCharFrame()).toContain(text)
+    app.mockInput.pressEnter()
+    await app.renderOnce()
+    expect(app.captureCharFrame()).toContain("starting session")
+
+    const delivered = Promise.withResolvers<RunPrompt>()
+    const unsubscribe = footer.onPrompt(delivered.resolve)
+    try {
+      await expect(delivered.promise).resolves.toMatchObject({ text, parts: [] })
+    } finally {
+      unsubscribe()
+    }
+  } finally {
+    footer.destroy()
+    unregister()
+    app.renderer.destroy()
+  }
+})
 
 function command(input: { name: string; description: string; source?: "command" | "mcp" | "skill" }) {
   return {
