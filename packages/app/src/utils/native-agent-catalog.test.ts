@@ -43,6 +43,7 @@ test("current native model API and request fields retain settings and variants",
   )
   const provider = result.all.get("fixture")!
   expect(provider.options).toEqual({ providerOption: true })
+  expect(provider.models.selected.release_date).toBe("")
   expect(provider.models.selected.api).toEqual({ id: "wire-model", url: "http://localhost", npm: "fixture-sdk" })
   expect(provider.models.selected.options).toEqual({ temperature: 0.4 })
   expect(provider.models.selected.headers).toEqual({ "x-fixture": "yes" })

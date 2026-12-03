@@ -9,6 +9,7 @@ import { CursorRules } from "@apexo/core/cursor-rules"
 import { AppNodeBuilder } from "@apexo/core/effect/app-node-builder"
 import { FSUtil } from "@apexo/core/fs-util"
 import { PermissionCliRules } from "@apexo/core/permission/cli-rules"
+import { AppProcess } from "@apexo/core/process"
 import { SessionExecutionPolicy } from "@apexo/core/session/execution-policy"
 import { ImageBudget } from "@apexo/core/session/image-budget"
 import { toLLMMessages } from "@apexo/core/session/runner/to-llm-message"
@@ -457,17 +458,28 @@ describe("F5: Customizable status line, user-only command policy, and SGR saniti
     expect(loaded.config.type).toBe("command")
     expect(loaded.config.refreshInterval).toBe(15)
 
-    const rendered = await StatusLineService.render(configDir, {
-      context: {
-        schema_version: 1,
-        cwd: configDir,
-        model: { display_name: "Grok" },
-        workspace: { current_dir: configDir, branch: "main" },
-        version: "1.3.0",
-        cost: {},
-        context_window: {},
-      },
-    })
+    const rendered = await Effect.runPromise(
+      Effect.gen(function* () {
+        const processes = yield* AppProcess.Service
+        return yield* Effect.promise(() =>
+          StatusLineService.render(
+            configDir,
+            {
+              context: {
+                schema_version: 1,
+                cwd: configDir,
+                model: { display_name: "Grok" },
+                workspace: { current_dir: configDir, branch: "main" },
+                version: "1.3.0",
+                cost: {},
+                context_window: {},
+              },
+            },
+            processes,
+          ),
+        )
+      }).pipe(Effect.provide(AppNodeBuilder.build(AppProcess.node))),
+    )
     expect(rendered.mode).toBe("command")
     expect(rendered.text).toBe("v1:main")
 

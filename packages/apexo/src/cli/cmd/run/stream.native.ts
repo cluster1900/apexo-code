@@ -30,6 +30,16 @@ export async function createNativeSessionTransport(
     running: false,
     activityRevision: 0,
   }
+  // Providers can reuse part IDs in each assistant message, while the footer deduplicates by part ID.
+  const snapshot = () =>
+    state.view.snapshot().map((message) =>
+      message.info.role === "assistant"
+        ? {
+            ...message,
+            parts: message.parts.map((part) => ({ ...part, id: `${message.info.id}:${part.type}:${part.id}` })),
+          }
+        : message,
+    )
   const emit = (event: Event) =>
     writeSessionOutput(
       input,
@@ -42,7 +52,7 @@ export async function createNativeSessionTransport(
       }),
     )
   const render = () => {
-    for (const message of state.view.snapshot()) {
+    for (const message of snapshot()) {
       const encoded = JSON.stringify(message.info)
       if (state.sent.get(message.info.id) !== encoded) {
         state.sent.set(message.info.id, encoded)
@@ -79,8 +89,9 @@ export async function createNativeSessionTransport(
   const replay = async () => {
     input.onPermissionReview?.((await native.permissionReview(input.sessionID, abort.signal)).mode)
     await blockers()
+    const messages = snapshot()
     const replayed = replaySession({
-      messages: state.view.snapshot(),
+      messages,
       permissions: state.data.permissions,
       questions: state.data.questions,
       thinking: input.thinking,
@@ -89,11 +100,11 @@ export async function createNativeSessionTransport(
     })
     state.data = replayed.data
     state.sent.clear()
-    for (const message of state.view.snapshot()) {
+    for (const message of messages) {
       state.sent.set(message.info.id, JSON.stringify(message.info))
       for (const part of message.parts) state.sent.set(part.id, JSON.stringify(part))
     }
-    return replayed
+    return { ...replayed, messages }
   }
   const connected = await native.subscribe(abort.signal)
   // Subscribe before the authoritative replay, so events committed during hydration
@@ -258,7 +269,7 @@ export async function createNativeSessionTransport(
       const replayed = await replay()
       await next.reset()
       writeSessionOutput(input, {
-        commits: replayLocalRows(state.view.snapshot(), replayed.commits, next.localRows()),
+        commits: replayLocalRows(replayed.messages, replayed.commits, next.localRows()),
         footer: { patch: replayed.patch },
       })
       return true

@@ -12,6 +12,7 @@ export type Request = {
 }
 
 declare const APEXO_WORKFLOW_JS_WORKER_PATH: string
+declare const APEXO_WORKFLOW_JS_WORKER_FILENAME: string
 
 export const open = Effect.fnUntraced(function* (request: Request) {
   const messages = yield* Queue.make<string, Cause.Done | WorkflowStore.Failure>()
@@ -20,7 +21,12 @@ export const open = Effect.fnUntraced(function* (request: Request) {
       try: () =>
         new Worker(
           typeof APEXO_WORKFLOW_JS_WORKER_PATH === "undefined"
-            ? new URL("./js-worker.ts", import.meta.url)
+            ? new URL(
+                typeof APEXO_WORKFLOW_JS_WORKER_FILENAME === "undefined"
+                  ? "./js-worker.ts"
+                  : APEXO_WORKFLOW_JS_WORKER_FILENAME,
+                import.meta.url,
+              )
             : APEXO_WORKFLOW_JS_WORKER_PATH,
           { workerData: request, env: {}, execArgv: [] },
         ),

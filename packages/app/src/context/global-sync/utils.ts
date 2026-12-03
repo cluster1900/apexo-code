@@ -156,7 +156,7 @@ export function normalizeProviderList(
       status: model.status,
       options: "request" in model ? model.request.body : (model.settings ?? {}),
       headers: "request" in model ? model.request.headers : (model.headers ?? {}),
-      release_date: new Date(model.time.released).toISOString().slice(0, 10),
+      release_date: model.time.released === 0 ? "" : new Date(model.time.released).toISOString().slice(0, 10),
       variants: Object.fromEntries(
         model.variants.map((variant) => [
           variant.id,

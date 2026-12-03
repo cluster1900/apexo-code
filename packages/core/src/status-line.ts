@@ -1,11 +1,13 @@
 export * as StatusLineService from "./status-line"
 
-import { mkdir, rename, writeFile } from "node:fs/promises"
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { parse } from "jsonc-parser"
-import { Schema } from "effect"
+import { Effect, Schema } from "effect"
+import { ChildProcess } from "effect/unstable/process"
 import { StatusLine } from "@apexo/schema/status-line"
 import { StatusLineRender } from "@apexo/schema/status-line-render"
+import type { AppProcess } from "./process"
 
 const COMMAND_TIMEOUT_MS = 3_000
 const COMMAND_MAX_STDOUT_BYTES = 16 * 1024
@@ -61,12 +63,8 @@ function userTuiConfigPaths(globalConfigDir: string): readonly [string, string] 
 
 export async function loadUserConfig(globalConfigDir: string): Promise<StatusLine.ConfigResponse> {
   for (const filepath of userTuiConfigPaths(globalConfigDir)) {
-    const file = Bun.file(filepath)
-    if (!(await file.exists())) continue
-    const text = await file.text().catch(() => "")
-    if (!text.trim()) continue
-    const parsed = parse(text)
-    if (!isRecord(parsed)) continue
+    const parsed = await readConfigFile(filepath)
+    if (!parsed) continue
     const container = isRecord(parsed.tui) ? parsed.tui : parsed
     const raw = container.status_line ?? parsed.status_line
     if (raw === undefined) continue
@@ -80,15 +78,10 @@ export async function loadUserConfig(globalConfigDir: string): Promise<StatusLin
   return { config: {}, source: "default" }
 }
 
-async function fileHasStatusLine(filepath: string) {
-  const file = Bun.file(filepath)
-  if (!(await file.exists())) return false
-  const text = await file.text().catch(() => "")
-  if (!text.trim()) return false
-  const parsed = parse(text)
-  if (!isRecord(parsed)) return false
-  const container = isRecord(parsed.tui) ? parsed.tui : parsed
-  return container.status_line !== undefined || parsed.status_line !== undefined
+async function readConfigFile(filepath: string) {
+  const text = await readFile(filepath, "utf8").catch(() => "")
+  const parsed: unknown = parse(text)
+  return isRecord(parsed) ? parsed : undefined
 }
 
 export async function saveUserConfig(
@@ -98,15 +91,7 @@ export async function saveUserConfig(
   const paths = userTuiConfigPaths(globalConfigDir)
   const target = paths[0]
   const jsoncPath = paths[1]
-  const existing = await (async () => {
-    const file = Bun.file(target)
-    if (await file.exists()) {
-      const text = await file.text().catch(() => "")
-      const parsed = parse(text)
-      if (isRecord(parsed)) return { ...parsed }
-    }
-    return {} as Record<string, unknown>
-  })()
+  const existing = (await readConfigFile(target)) ?? {}
 
   const cleaned: Record<string, unknown> = {}
   if (nextConfig.type !== undefined) cleaned.type = nextConfig.type
@@ -121,7 +106,8 @@ export async function saveUserConfig(
     existing.tui = tuiCopy
   }
   const resetting = Object.keys(cleaned).length === 0 || nextConfig.type === undefined
-  const shadowsJsonc = resetting && (await fileHasStatusLine(jsoncPath))
+  const jsonc = resetting ? await readConfigFile(jsoncPath) : undefined
+  const shadowsJsonc = jsonc && (jsonc.status_line !== undefined || (isRecord(jsonc.tui) && jsonc.tui.status_line !== undefined))
   if (!resetting) existing.status_line = cleaned
   if (shadowsJsonc) existing.status_line = {}
   if (resetting && !shadowsJsonc) delete existing.status_line
@@ -139,73 +125,41 @@ export async function saveUserConfig(
   }
 }
 
-async function readBoundedStream(stream: ReadableStream<Uint8Array>, maxBytes: number): Promise<string> {
-  const reader = stream.getReader()
-  const chunks: Uint8Array[] = []
-  let total = 0
-  try {
-    while (total < maxBytes) {
-      const { value, done } = await reader.read()
-      if (done) break
-      if (!value) continue
-      const remaining = maxBytes - total
-      chunks.push(value.byteLength > remaining ? value.subarray(0, remaining) : value)
-      total += Math.min(value.byteLength, remaining)
-    }
-  } finally {
-    await reader.cancel().catch(() => undefined)
-  }
-  return new TextDecoder("utf-8", { fatal: false }).decode(Buffer.concat(chunks))
-}
-
-export async function runCommand(
+function runCommand(
   command: string,
   context: StatusLine.Context,
+  processes: AppProcess.Interface,
 ): Promise<{ readonly text: string; readonly warning?: string }> {
   const key = `${context.session_id ?? "global"}:${command}`
   const existing = inflight.get(key)
   if (existing) return existing
 
-  const work = (async () => {
-    const shell =
-      process.platform === "win32"
-        ? [process.env.COMSPEC || "cmd.exe", "/c", command]
-        : [process.env.SHELL || "/bin/sh", "-c", command]
-    const payload = JSON.stringify({
-      ...context,
-      schema_version: StatusLine.SCHEMA_VERSION,
-    })
-    let timedOut = false
-    let timer: ReturnType<typeof setTimeout> | undefined
-    try {
-      const proc = Bun.spawn(shell, {
-        cwd: context.cwd || process.cwd(),
-        stdin: new Response(payload),
-        stdout: "pipe",
-        stderr: "ignore",
-        env: process.env,
+  const shell = process.platform === "win32" ? process.env.COMSPEC || "cmd.exe" : process.env.SHELL || "/bin/sh"
+  const child = ChildProcess.make(shell, [process.platform === "win32" ? "/c" : "-c", command], {
+    cwd: context.cwd || process.cwd(),
+    extendEnv: true,
+    stderr: "ignore",
+    forceKillAfter: "250 millis",
+  })
+  const work = Effect.runPromise(
+    processes
+      .run(child, {
+        stdin: JSON.stringify({ ...context, schema_version: StatusLine.SCHEMA_VERSION }),
+        maxOutputBytes: COMMAND_MAX_STDOUT_BYTES,
       })
-      timer = setTimeout(() => {
-        timedOut = true
-        proc.kill()
-      }, COMMAND_TIMEOUT_MS)
-      const [stdout, exitCode] = await Promise.all([
-        readBoundedStream(proc.stdout, COMMAND_MAX_STDOUT_BYTES),
-        proc.exited,
-      ])
-      if (timedOut) {
-        return { text: "", warning: `status_line command timed out after ${COMMAND_TIMEOUT_MS}ms` }
-      }
-      if (exitCode !== 0) {
-        return { text: "", warning: `status_line command exited with code ${exitCode}` }
-      }
-      return { text: StatusLineRender.sanitizeCommandOutput(stdout) }
-    } catch (error) {
-      return { text: "", warning: error instanceof Error ? error.message : String(error) }
-    } finally {
-      if (timer) clearTimeout(timer)
-    }
-  })().finally(() => {
+      .pipe(
+        Effect.map((result) =>
+          result.exitCode === 0
+            ? { text: StatusLineRender.sanitizeCommandOutput(result.stdout.toString("utf8")) }
+            : { text: "", warning: `status_line command exited with code ${result.exitCode}` },
+        ),
+        Effect.catch((error) => Effect.succeed({ text: "", warning: error.message })),
+        Effect.timeoutOrElse({
+          duration: COMMAND_TIMEOUT_MS,
+          orElse: () => Effect.succeed({ text: "", warning: `status_line command timed out after ${COMMAND_TIMEOUT_MS}ms` }),
+        }),
+      ),
+  ).finally(() => {
     inflight.delete(key)
   })
 
@@ -216,6 +170,7 @@ export async function runCommand(
 export async function render(
   globalConfigDir: string,
   request: StatusLine.RenderRequest,
+  processes: AppProcess.Interface,
 ): Promise<StatusLine.Rendered> {
   const loaded = await loadUserConfig(globalConfigDir)
   const config = loaded.config
@@ -232,7 +187,7 @@ export async function render(
   }
 
   if (config.type === "command" && config.command) {
-    const result = await runCommand(config.command, request.context)
+    const result = await runCommand(config.command, request.context, processes)
     return {
       mode: "command",
       segments: [],

@@ -1,5 +1,6 @@
 import { Database } from "@apexo/core/database/database"
 import { Global } from "@apexo/core/global"
+import { AppProcess } from "@apexo/core/process"
 import { LayerNode } from "@apexo/core/effect/layer-node"
 import { httpClient } from "@apexo/core/effect/app-node-platform"
 import { AppNodeBuilder } from "@apexo/core/effect/app-node-builder"
@@ -41,6 +42,7 @@ import { sessionLocationLayer } from "./middleware/session-location"
 
 const applicationServices = LayerNode.group([
   Global.node,
+  AppProcess.node,
   Database.node,
   ProjectCatalog.node,
   EventV2.node,
