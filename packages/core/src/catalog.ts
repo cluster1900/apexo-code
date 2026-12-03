@@ -73,7 +73,7 @@ const layer = Layer.effect(
       if (provider.disabled) return false
       if (typeof provider.request.body.apiKey === "string") return true
       if (integration?.connections.length) return true
-      return provider.integrationID === undefined && !integration
+      return !integration && (provider.imported === true || provider.integrationID === undefined)
     }
 
     const projectModel = (model: ModelV2.Info, provider: ProviderV2.Info) => {

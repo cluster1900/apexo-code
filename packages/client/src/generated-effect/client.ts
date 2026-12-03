@@ -1397,22 +1397,52 @@ const Endpoint23_0 = (raw: RawClient["server.model"]) => (input?: Endpoint23_0In
 
 const adaptGroup23 = (raw: RawClient["server.model"]) => ({ list: Endpoint23_0(raw) })
 
-type Endpoint24_0Request = Parameters<RawClient["server.provider"]["provider.list"]>[0]
-type Endpoint24_0Input = { readonly location?: Endpoint24_0Request["query"]["location"] }
-const Endpoint24_0 = (raw: RawClient["server.provider"]) => (input?: Endpoint24_0Input) =>
-  raw["provider.list"]({ query: { location: input?.["location"] } }).pipe(Effect.mapError(mapClientError))
+type Endpoint24_0Request = Parameters<RawClient["server.provider"]["provider.importCustom"]>[0]
+type Endpoint24_0Input = {
+  readonly providerID: Endpoint24_0Request["params"]["providerID"]
+  readonly location?: Endpoint24_0Request["query"]["location"]
+  readonly definition: Endpoint24_0Request["payload"]["definition"]
+  readonly apiKey?: Endpoint24_0Request["payload"]["apiKey"]
+}
+const Endpoint24_0 = (raw: RawClient["server.provider"]) => (input: Endpoint24_0Input) =>
+  raw["provider.importCustom"]({
+    params: { providerID: input["providerID"] },
+    query: { location: input["location"] },
+    payload: { definition: input["definition"], apiKey: input["apiKey"] },
+  }).pipe(Effect.mapError(mapClientError))
 
-type Endpoint24_1Request = Parameters<RawClient["server.provider"]["provider.get"]>[0]
+type Endpoint24_1Request = Parameters<RawClient["server.provider"]["provider.removeCustom"]>[0]
 type Endpoint24_1Input = {
   readonly providerID: Endpoint24_1Request["params"]["providerID"]
   readonly location?: Endpoint24_1Request["query"]["location"]
 }
 const Endpoint24_1 = (raw: RawClient["server.provider"]) => (input: Endpoint24_1Input) =>
+  raw["provider.removeCustom"]({
+    params: { providerID: input["providerID"] },
+    query: { location: input["location"] },
+  }).pipe(Effect.mapError(mapClientError))
+
+type Endpoint24_2Request = Parameters<RawClient["server.provider"]["provider.list"]>[0]
+type Endpoint24_2Input = { readonly location?: Endpoint24_2Request["query"]["location"] }
+const Endpoint24_2 = (raw: RawClient["server.provider"]) => (input?: Endpoint24_2Input) =>
+  raw["provider.list"]({ query: { location: input?.["location"] } }).pipe(Effect.mapError(mapClientError))
+
+type Endpoint24_3Request = Parameters<RawClient["server.provider"]["provider.get"]>[0]
+type Endpoint24_3Input = {
+  readonly providerID: Endpoint24_3Request["params"]["providerID"]
+  readonly location?: Endpoint24_3Request["query"]["location"]
+}
+const Endpoint24_3 = (raw: RawClient["server.provider"]) => (input: Endpoint24_3Input) =>
   raw["provider.get"]({ params: { providerID: input["providerID"] }, query: { location: input["location"] } }).pipe(
     Effect.mapError(mapClientError),
   )
 
-const adaptGroup24 = (raw: RawClient["server.provider"]) => ({ list: Endpoint24_0(raw), get: Endpoint24_1(raw) })
+const adaptGroup24 = (raw: RawClient["server.provider"]) => ({
+  importCustom: Endpoint24_0(raw),
+  removeCustom: Endpoint24_1(raw),
+  list: Endpoint24_2(raw),
+  get: Endpoint24_3(raw),
+})
 
 type Endpoint25_0Request = Parameters<RawClient["server.integration"]["integration.connect.external"]>[0]
 type Endpoint25_0Input = {

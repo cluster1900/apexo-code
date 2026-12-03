@@ -4,7 +4,7 @@ import { createSimpleContext } from "@apexo/ui/context"
 import { PreloadMultiFileDiffResult } from "@pierre/diffs/ssr"
 
 export type NormalizedProviderListResponse = {
-  all: Map<string, Provider>
+  all: Map<string, Provider & { imported?: boolean }>
   defaultModel?: {
     providerID: string
     modelID: string

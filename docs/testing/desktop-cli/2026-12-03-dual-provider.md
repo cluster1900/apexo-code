@@ -44,6 +44,13 @@ Every row passed for **both** models. The Electron and Chrome rows were exercise
 | M34 | ACP over stdio | Completed the editor protocol handshake, created a session, selected the model, observed a real tool call and reconstructed the assistant reply from streamed content. The turn returned the normal end reason. |
 | M35 | Native CLI output | Read a prompt file, applied a turn limit, streamed JSON, joined the text chunks, checked the final-message file and verified that the ephemeral session was removed. |
 | M36 | Native conversation export | Exported all user/assistant messages to a portable archive, imported it into a clean database, repeated the import, exported Markdown and continued the fork with the earlier answer. |
+| M37 | Standalone native server, Electron and Chrome | Opened an empty provider catalog. Imported Terra from onboarding and MiniMax from Settings. Each native import returned HTTP 204 and appeared in the open project. |
+| M38 | Standalone native server, Electron and Chrome | Selected each imported model in the same session, read separate files and matched the persisted assistant provider and model to the picker selection. Both answers remained visible after reload. |
+| M39 | Standalone native server, Electron and Chrome | Disconnected each import from Settings. The native delete returned HTTP 204 and the model disappeared from the open project. Reimported a removed ID successfully. |
+| M40 | Generated Promise and Effect clients | Imported the two providers through the public clients, restarted the standalone native server against its existing database, obtained a fresh hidden-file answer from each model, and removed both providers. |
+| M41 | Compiled CLI attached to the standalone native server | Used each model saved in the GUI. The final-message file and the persisted assistant record both matched a new, independently generated file. |
+| M42 | Attached mini TUI | Sent a file-read prompt through a real PTY to each GUI-imported model. Verified the reply on the terminal screen and its model in the stored message. |
+| M43 | Attached fullscreen TUI | Repeated the file-read check for each GUI-imported model in the fullscreen interface. |
 
 ## Renderer and terminal checks
 
@@ -54,6 +61,7 @@ Every row passed for **both** models. The Electron and Chrome rows were exercise
 | File tree | Enabled the File tree setting, opened All files, selected a real file and observed its contents in both UIs. |
 | Embedded terminal | Electron and Chrome each connected to authenticated V1 and V2 servers. Ticket issuance succeeded and the shells wrote the expected bytes to their respective projects. Electron recorded HTTP 200 for issuance and 101 for both upgrades. |
 | Terminal reconnection | After a forced WebSocket disconnect in Chrome, both protocols issued a distinct ticket for the same PTY. The next command in the reopened terminal wrote a second independently verified file. |
+| Provider changes during terminal use | An already connected terminal on the standalone server wrote three files through the same WebSocket, before importing a provider, after import and after removal. |
 | Archive and export | Archived a disposable session from the command palette on both UIs and checked the persisted timestamp and unchanged message IDs. In Chrome, exported the session and verified the downloaded JSON identity and message count. |
 | Window size | A narrow viewport and the return to the transcript worked in both UIs. The tested actions raised no uncaught renderer exceptions. |
 | Long transcripts | A 200-message fixture was independently verified in storage. On four successive loads in each UI, the last message and composer became visible, the palette opened and typed text appeared. No blank screen or uncaught renderer exception occurred. |
@@ -223,7 +231,7 @@ The compiled CLI sweep passed **119/119** checks. Of those, **89** checked the r
 | --- | --- |
 | Repository typecheck | The root `bun turbo typecheck --concurrency=2` gate completed all 21 tasks. |
 | Repository tests | `GITHUB_ACTIONS=false bun turbo test --concurrency=2` completed six tasks. All 18 Apexo batches ran successfully, covering the 536 test files inventoried below. Individual framework skips retain their original status. |
-| Public HTTP API | `bun run test:httpapi` exercised 364 scenarios in each of coverage, authentication and Effect modes. Each mode reported zero failed, skipped, missing or extra cases. |
+| Public HTTP API | `bun run test:httpapi` exercised 366 scenarios in each of coverage, authentication and Effect modes. Each mode reported zero failed, skipped, missing or extra cases. |
 | Generated clients | `bun run check:generated` passed in both `packages/client` and `packages/sdk/js`. |
 | Web app | `bun run test:unit` passed 126 tests across 28 files, including both terminal ticket protocols. The repository Playwright root-shell smoke test also passed in Chrome. |
 | Compatibility SDK | All 63 Bun tests across six SDK files passed. |
@@ -255,6 +263,6 @@ The backend unit gate includes the following groups. Each count is a file count,
 
 ## Findings and scope
 
-- The live runs and local fixtures identified nine product defects. The records cover [three provider connection defects](../ui/connected-provider-catalog.md), [five session and routing defects](../runtime/provider-session-roundtrip.md) and [the authenticated native terminal](../ui/native-terminal-connection-ticket.md).
+- The live runs and local fixtures identified eleven product defects. The records cover [five provider import and model selection defects](../ui/connected-provider-catalog.md), [five session and routing defects](../runtime/provider-session-roundtrip.md) and [the authenticated native terminal](../ui/native-terminal-connection-ticket.md).
 - During two earlier compatibility-TUI follow-ups MiniMax returned unexpected arithmetic answers. The backend stored the same text shown in the terminal. Independent hidden-file follow-ups passed in both modes. Model answer quality is a separate observation from delivery and rendering.
 - The Linux unit and typecheck status for the submitted change is tracked on [PR #211](https://github.com/cluster1900/apexo-code/pull/211). The desktop acceptance environment was macOS arm64. Windows and Linux desktop interaction, operating-system-native file dialogs, a live VS Code extension host, external OAuth, third-party publishing, installer updates and long-running production usage were outside this live run. Tests that require those separate environments have no live acceptance result here.

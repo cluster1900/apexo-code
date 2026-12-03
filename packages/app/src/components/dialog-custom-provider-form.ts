@@ -176,6 +176,7 @@ export function validateCustomProvider(input: ValidateArgs) {
       providerID,
       name,
       key,
+      api: input.form.api ?? "auto",
       config: {
         npm: packages[input.form.api === "responses" ? "responses" : "chat"],
         name,

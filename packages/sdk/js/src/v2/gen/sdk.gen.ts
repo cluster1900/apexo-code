@@ -246,6 +246,7 @@ import type {
   PromptInput,
   ProviderAuthErrors,
   ProviderAuthResponses,
+  ProviderCustomDefinition,
   ProviderExternalErrors,
   ProviderExternalResponses,
   ProviderListErrors,
@@ -555,8 +556,12 @@ import type {
   V2ProjectListResponses,
   V2ProviderGetErrors,
   V2ProviderGetResponses,
+  V2ProviderImportCustomErrors,
+  V2ProviderImportCustomResponses,
   V2ProviderListErrors,
   V2ProviderListResponses,
+  V2ProviderRemoveCustomErrors,
+  V2ProviderRemoveCustomResponses,
   V2PtyConnectErrors,
   V2PtyConnectResponses,
   V2PtyConnectTokenErrors,
@@ -10407,6 +10412,87 @@ export class Model extends HeyApiClient {
 }
 
 export class Provider2 extends HeyApiClient {
+  /**
+   * Remove an imported provider
+   */
+  public removeCustom<ThrowOnError extends boolean = false>(
+    parameters: {
+      providerID: string
+      location?: {
+        directory?: string
+        workspace?: string
+      }
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "path", key: "providerID" },
+            { in: "query", key: "location" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).delete<
+      V2ProviderRemoveCustomResponses,
+      V2ProviderRemoveCustomErrors,
+      ThrowOnError
+    >({
+      url: "/api/provider/{providerID}/custom",
+      ...options,
+      ...params,
+    })
+  }
+
+  /**
+   * Import a custom provider
+   *
+   * Save a server-wide OpenAI-compatible provider and its models. A supplied API key is stored as a credential.
+   */
+  public importCustom<ThrowOnError extends boolean = false>(
+    parameters: {
+      providerID: string
+      location?: {
+        directory?: string
+        workspace?: string
+      }
+      definition?: ProviderCustomDefinition
+      apiKey?: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "path", key: "providerID" },
+            { in: "query", key: "location" },
+            { in: "body", key: "definition" },
+            { in: "body", key: "apiKey" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).put<
+      V2ProviderImportCustomResponses,
+      V2ProviderImportCustomErrors,
+      ThrowOnError
+    >({
+      url: "/api/provider/{providerID}/custom",
+      ...options,
+      ...params,
+      headers: {
+        "Content-Type": "application/json",
+        ...options?.headers,
+        ...params.headers,
+      },
+    })
+  }
+
   /**
    * List providers
    *

@@ -82,13 +82,14 @@ export function normalizeProviderList(
       ),
     }
   }
-  const all = new Map<string, Provider>()
+  const all: NormalizedProviderListResponse["all"] = new Map()
 
   for (const provider of providers) {
     all.set(provider.id, {
       id: provider.id,
       name: provider.name,
       source: "custom",
+      ...("imported" in provider && provider.imported === true && { imported: true }),
       env: [],
       options:
         "request" in provider

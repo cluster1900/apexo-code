@@ -7696,6 +7696,52 @@ export type ModelsListOutput = {
   }>
 }
 
+export type ProvidersImportCustomInput = {
+  readonly providerID: { readonly providerID: string }["providerID"]
+  readonly location?: {
+    readonly location?: { readonly directory?: string | undefined; readonly workspace?: string | undefined } | undefined
+  }["location"]
+  readonly definition: {
+    readonly definition: {
+      readonly name: string
+      readonly baseURL: string
+      readonly api: "auto" | "chat" | "responses"
+      readonly models: readonly [
+        { readonly id: string; readonly name: string },
+        ...Array<{ readonly id: string; readonly name: string }>,
+      ]
+      readonly headers?: { readonly [x: string]: string }
+      readonly env?: string
+    }
+    readonly apiKey?: string | null
+  }["definition"]
+  readonly apiKey?: {
+    readonly definition: {
+      readonly name: string
+      readonly baseURL: string
+      readonly api: "auto" | "chat" | "responses"
+      readonly models: readonly [
+        { readonly id: string; readonly name: string },
+        ...Array<{ readonly id: string; readonly name: string }>,
+      ]
+      readonly headers?: { readonly [x: string]: string }
+      readonly env?: string
+    }
+    readonly apiKey?: string | null
+  }["apiKey"]
+}
+
+export type ProvidersImportCustomOutput = void
+
+export type ProvidersRemoveCustomInput = {
+  readonly providerID: { readonly providerID: string }["providerID"]
+  readonly location?: {
+    readonly location?: { readonly directory?: string | undefined; readonly workspace?: string | undefined } | undefined
+  }["location"]
+}
+
+export type ProvidersRemoveCustomOutput = void
+
 export type ProvidersListInput = {
   readonly location?: {
     readonly location?: { readonly directory?: string | undefined; readonly workspace?: string | undefined } | undefined
@@ -7712,6 +7758,7 @@ export type ProvidersListOutput = {
     readonly id: string
     readonly integrationID?: string
     readonly name: string
+    readonly imported?: boolean
     readonly disabled?: boolean
     readonly api:
       | {
@@ -7745,6 +7792,7 @@ export type ProvidersGetOutput = {
     readonly id: string
     readonly integrationID?: string
     readonly name: string
+    readonly imported?: boolean
     readonly disabled?: boolean
     readonly api:
       | {

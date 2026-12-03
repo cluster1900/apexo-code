@@ -155,17 +155,32 @@ export function CustomProviderForm(props: { autofocus?: boolean; onComplete?: ()
         setForm("err", "apiKey", verifyError)
         throw new Error(verifyError)
       }
-      if (result.key) {
-        await serverSDK().client.auth.set({
-          providerID: result.providerID,
-          auth: {
-            type: "api",
-            key: result.key,
+      const sdk = serverSDK()
+      if ((await sdk.protocol) === "v2") {
+        const options = result.config.options
+        await sdk.client.v2.provider.importCustom(
+          {
+            providerID: result.providerID,
+            definition: {
+              name: result.name,
+              baseURL: options.baseURL,
+              api: result.api,
+              models: Object.entries(result.config.models).map(([id, model]) => ({ id, name: model.name })),
+              ...(options.headers && { headers: options.headers }),
+              ...(result.config.env?.[0] && { env: result.config.env[0] }),
+            },
+            ...(result.key && { apiKey: result.key }),
           },
-        })
+          { throwOnError: true },
+        )
+      } else {
+        if (result.key)
+          await sdk.client.auth.set(
+            { providerID: result.providerID, auth: { type: "api", key: result.key } },
+            { throwOnError: true },
+          )
+        await serverSync().updateConfig(customProviderConfigPatch(result, serverSync().data.config))
       }
-
-      await serverSync().updateConfig(customProviderConfigPatch(result, serverSync().data.config))
       await serverSync()
         .refreshProviders()
         .catch(() => undefined)

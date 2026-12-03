@@ -6987,6 +6987,20 @@ export type ModelV2Info = {
   }
 }
 
+export type ProviderCustomDefinition = {
+  name: string
+  baseURL: string
+  api: "auto" | "chat" | "responses"
+  models: Array<{
+    id: string
+    name: string
+  }>
+  headers?: {
+    [key: string]: string
+  }
+  env?: string
+}
+
 export type ProviderAisdk = {
   type: "aisdk"
   package: string
@@ -7010,6 +7024,7 @@ export type ProviderV2Info = {
   id: string
   integrationID?: string
   name: string
+  imported?: boolean
   disabled?: boolean
   api: ProviderApi
   request: ProviderRequest
@@ -20738,6 +20753,93 @@ export type V2ModelListResponses = {
 }
 
 export type V2ModelListResponse = V2ModelListResponses[keyof V2ModelListResponses]
+
+export type V2ProviderRemoveCustomData = {
+  body?: never
+  path: {
+    providerID: string
+  }
+  query?: {
+    location?: {
+      directory?: string
+      workspace?: string
+    }
+  }
+  url: "/api/provider/{providerID}/custom"
+}
+
+export type V2ProviderRemoveCustomErrors = {
+  /**
+   * InvalidRequestError
+   */
+  400: InvalidRequestError
+  /**
+   * UnauthorizedError
+   */
+  401: UnauthorizedError
+  /**
+   * ProviderNotFoundError
+   */
+  404: ProviderNotFoundError
+}
+
+export type V2ProviderRemoveCustomError = V2ProviderRemoveCustomErrors[keyof V2ProviderRemoveCustomErrors]
+
+export type V2ProviderRemoveCustomResponses = {
+  /**
+   * <No Content>
+   */
+  204: void
+}
+
+export type V2ProviderRemoveCustomResponse = V2ProviderRemoveCustomResponses[keyof V2ProviderRemoveCustomResponses]
+
+export type V2ProviderImportCustomData = {
+  body: {
+    definition: ProviderCustomDefinition
+    apiKey?: string
+  }
+  path: {
+    providerID: string
+  }
+  query?: {
+    location?: {
+      directory?: string
+      workspace?: string
+    }
+  }
+  url: "/api/provider/{providerID}/custom"
+}
+
+export type V2ProviderImportCustomErrors = {
+  /**
+   * InvalidRequestError
+   */
+  400: InvalidRequestError
+  /**
+   * UnauthorizedError
+   */
+  401: UnauthorizedError
+  /**
+   * ConflictError
+   */
+  409: ConflictError
+  /**
+   * ServiceUnavailableError
+   */
+  503: ServiceUnavailableError
+}
+
+export type V2ProviderImportCustomError = V2ProviderImportCustomErrors[keyof V2ProviderImportCustomErrors]
+
+export type V2ProviderImportCustomResponses = {
+  /**
+   * <No Content>
+   */
+  204: void
+}
+
+export type V2ProviderImportCustomResponse = V2ProviderImportCustomResponses[keyof V2ProviderImportCustomResponses]
 
 export type V2ProviderListData = {
   body?: never

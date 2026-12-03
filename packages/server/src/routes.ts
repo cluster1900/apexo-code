@@ -8,6 +8,7 @@ import { EventV2 } from "@apexo/core/event"
 import { Credential } from "@apexo/core/credential"
 import { PermissionReviewState } from "@apexo/core/permission/review-state"
 import { PermissionSaved } from "@apexo/core/permission/saved"
+import { CustomProviders } from "@apexo/core/provider/custom"
 import { PtyTicket } from "@apexo/core/pty/ticket"
 import { ProjectCatalog } from "@apexo/core/project/catalog"
 import { SessionScheduleStore } from "@apexo/core/session/schedule-store"
@@ -64,6 +65,7 @@ const applicationServices = LayerNode.group([
   SessionCodeReview.node,
   PermissionSaved.node,
   PermissionReviewState.node,
+  CustomProviders.node,
   PtyTicket.node,
   Credential.node,
   PtyEnvironment.node,

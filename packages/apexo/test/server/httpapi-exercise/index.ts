@@ -1314,6 +1314,28 @@ const scenarios: Scenario[] = [
   http.protected.get("/api/agent", "v2.agent.list").json(200, locationData(array)),
   http.protected.get("/api/model", "v2.model.list").json(200, locationData(array)),
   http.protected.get("/api/provider", "v2.provider.list").json(200, locationData(array)),
+  http.protected
+    .put("/api/provider/{providerID}/custom", "v2.provider.importCustom")
+    .at((ctx) => ({
+      path: route("/api/provider/{providerID}/custom", { providerID: "httpapi-import" }),
+      headers: ctx.headers(),
+      body: {
+        definition: {
+          name: "Import",
+          baseURL: "https://provider.example.invalid/v1",
+          api: "auto",
+          models: [{ id: "fixture", name: "Fixture" }],
+        },
+      },
+    }))
+    .status(204, undefined, "status"),
+  http.protected
+    .delete("/api/provider/{providerID}/custom", "v2.provider.removeCustom")
+    .at((ctx) => ({
+      path: route("/api/provider/{providerID}/custom", { providerID: "missing-import" }),
+      headers: ctx.headers(),
+    }))
+    .status(404),
   http.protected.get("/api/integration", "v2.integration.list").json(200, locationData(array)),
   http.protected
     .get("/api/integration/{integrationID}", "v2.integration.get")

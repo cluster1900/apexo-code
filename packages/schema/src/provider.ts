@@ -22,6 +22,16 @@ export const ID = Schema.String.pipe(
 )
 export type ID = typeof ID.Type
 
+export const CustomDefinition = Schema.Struct({
+  name: Schema.NonEmptyString,
+  baseURL: Schema.NonEmptyString,
+  api: Schema.Literals(["auto", "chat", "responses"]),
+  models: Schema.NonEmptyArray(Schema.Struct({ id: Schema.NonEmptyString, name: Schema.NonEmptyString })),
+  headers: Schema.Record(Schema.String, Schema.String).pipe(optional),
+  env: Schema.String.check(Schema.isPattern(/^[A-Za-z_][A-Za-z0-9_]*$/)).pipe(optional),
+}).annotate({ identifier: "Provider.CustomDefinition" })
+export type CustomDefinition = typeof CustomDefinition.Type
+
 export interface AISDK extends Schema.Schema.Type<typeof AISDK> {}
 export const AISDK = Schema.Struct({
   type: Schema.Literal("aisdk"),
@@ -53,6 +63,7 @@ export const Info = Schema.Struct({
   id: ID,
   integrationID: Integration.ID.pipe(optional),
   name: Schema.String,
+  imported: Schema.Boolean.pipe(optional),
   disabled: Schema.Boolean.pipe(optional),
   api: Api,
   request: Request,

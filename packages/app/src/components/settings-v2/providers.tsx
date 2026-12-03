@@ -110,6 +110,7 @@ export const SettingsProvidersV2: Component<{
   }
 
   const performDisconnect = async (providerID: string, name: string) => {
+    const imported = serverSync().data.provider.all.get(providerID)?.imported
     if (isConfigCustom(providerID)) {
       await serverSdk()
         .client.auth.remove({ providerID })
@@ -117,10 +118,12 @@ export const SettingsProvidersV2: Component<{
       await disableProvider(providerID, name)
       return
     }
-    await serverSdk()
-      .client.auth.remove({ providerID })
+    const client = serverSdk().client
+    await (imported
+      ? client.v2.provider.removeCustom({ providerID }, { throwOnError: true })
+      : client.auth.remove({ providerID }))
       .then(async () => {
-        await serverSdk().client.global.dispose()
+        if (!imported) await client.global.dispose()
         await serverSync().refreshProviders().catch(() => undefined)
         showToast({
           variant: "success",

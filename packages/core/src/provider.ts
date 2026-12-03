@@ -21,5 +21,6 @@ export type Request = Provider.Request
 
 export const Info = Provider.Info
 export type Info = Provider.Info
+export type CustomDefinition = Provider.CustomDefinition
 
 export type MutableInfo = Omit<Types.DeepMutable<Info>, "api"> & { api: MutableApi }

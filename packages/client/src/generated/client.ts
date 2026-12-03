@@ -231,6 +231,10 @@ import type {
   MessagesListOutput,
   ModelsListInput,
   ModelsListOutput,
+  ProvidersImportCustomInput,
+  ProvidersImportCustomOutput,
+  ProvidersRemoveCustomInput,
+  ProvidersRemoveCustomOutput,
   ProvidersListInput,
   ProvidersListOutput,
   ProvidersGetInput,
@@ -1909,6 +1913,31 @@ export function make(options: ClientOptions) {
         ),
     },
     providers: {
+      importCustom: (input: ProvidersImportCustomInput, requestOptions?: RequestOptions) =>
+        request<ProvidersImportCustomOutput>(
+          {
+            method: "PUT",
+            path: `/api/provider/${encodeURIComponent(input.providerID)}/custom`,
+            query: { location: input["location"] },
+            body: { definition: input["definition"], apiKey: input["apiKey"] },
+            successStatus: 204,
+            declaredStatuses: [400, 409, 503, 401],
+            empty: true,
+          },
+          requestOptions,
+        ),
+      removeCustom: (input: ProvidersRemoveCustomInput, requestOptions?: RequestOptions) =>
+        request<ProvidersRemoveCustomOutput>(
+          {
+            method: "DELETE",
+            path: `/api/provider/${encodeURIComponent(input.providerID)}/custom`,
+            query: { location: input["location"] },
+            successStatus: 204,
+            declaredStatuses: [404, 401, 400],
+            empty: true,
+          },
+          requestOptions,
+        ),
       list: (input?: ProvidersListInput, requestOptions?: RequestOptions) =>
         request<ProvidersListOutput>(
           {

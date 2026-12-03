@@ -182,12 +182,20 @@ export function createCompatibleApi(input: CompatibleInput): CompatibleApi {
           })
       },
       async command(value: SessionCommandInput): Promise<SessionCommandOutput> {
+        const draft = {
+          sessionID: value.sessionID,
+          id: value.id,
+          files: value.files,
+          agent: value.agent ?? undefined,
+          model: value.model ? { modelID: value.model.id, providerID: value.model.providerID } : undefined,
+          variant: value.model?.variant ?? undefined,
+        }
         if (value.command === "loop") {
           const text = await loopPrompt(input.legacy(input.directory), {
             arguments: value.arguments ?? "",
             directory: input.directory,
           })
-          return current.session.prompt({ sessionID: value.sessionID, id: value.id, text, files: value.files })
+          return current.session.prompt({ ...draft, text })
         }
         const commands = await input
           .legacy(input.directory)
@@ -205,12 +213,7 @@ export function createCompatibleApi(input: CompatibleInput): CompatibleApi {
           : args
             ? `/${value.command} ${args}`
             : `/${value.command}`
-        return current.session.prompt({
-          sessionID: value.sessionID,
-          id: value.id,
-          text,
-          files: value.files,
-        })
+        return current.session.prompt({ ...draft, text })
       },
       async prompt(value: SessionPromptInput & LegacyPrompt): Promise<SessionPromptOutput> {
         markNativeSession(value.sessionID)
@@ -218,7 +221,28 @@ export function createCompatibleApi(input: CompatibleInput): CompatibleApi {
         const text = match
           ? await loopPrompt(input.legacy(input.directory), { arguments: match[1], directory: input.directory })
           : value.text
-        const result = await input.legacy(input.directory).v2.session.prompt(
+        const sessions = input.legacy(input.directory).v2.session
+        if (value.model || value.agent) {
+          const { data } = await sessions.get({ sessionID: value.sessionID }, { throwOnError: true })
+          if (value.agent && value.agent !== data.data.agent)
+            await sessions.switchAgent({ sessionID: value.sessionID, agent: value.agent }, { throwOnError: true })
+          const current = data.data.model
+          if (
+            value.model &&
+            (value.model.modelID !== current?.id ||
+              value.model.providerID !== current.providerID ||
+              value.variant !== (current.variant ?? undefined))
+          ) {
+            await sessions.switchModel(
+              {
+                sessionID: value.sessionID,
+                model: { id: value.model.modelID, providerID: value.model.providerID, variant: value.variant },
+              },
+              { throwOnError: true },
+            )
+          }
+        }
+        const result = await sessions.prompt(
           {
             sessionID: value.sessionID,
             id: value.id ?? undefined,
