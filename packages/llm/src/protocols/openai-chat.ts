@@ -244,6 +244,7 @@ const lowerUserMessage = Effect.fn("OpenAIChat.lowerUserMessage")(function* (mes
 
 const lowerAssistantMessage = Effect.fn("OpenAIChat.lowerAssistantMessage")(function* (
   message: OpenAIChatRequestMessage,
+  requiresReasoningContent: boolean,
 ) {
   const content: TextPart[] = []
   const reasoning: ReasoningPart[] = []
@@ -271,7 +272,9 @@ const lowerAssistantMessage = Effect.fn("OpenAIChat.lowerAssistantMessage")(func
     reasoning_content:
       reasoning.length > 0
         ? reasoning.map((part) => part.text).join("")
-        : openAICompatibleReasoningContent(message.native?.openaiCompatible),
+        : (openAICompatibleReasoningContent(message.native?.openaiCompatible) ??
+          // DeepSeek thinking models reject replayed assistant turns that omit `reasoning_content`, even when empty.
+          (requiresReasoningContent ? "" : undefined)),
   }
 })
 
@@ -298,9 +301,12 @@ const lowerToolMessages = Effect.fn("OpenAIChat.lowerToolMessages")(function* (m
   return { messages, images }
 })
 
-const lowerMessage = Effect.fn("OpenAIChat.lowerMessage")(function* (message: OpenAIChatRequestMessage) {
+const lowerMessage = Effect.fn("OpenAIChat.lowerMessage")(function* (
+  message: OpenAIChatRequestMessage,
+  requiresReasoningContent: boolean,
+) {
   if (message.role === "user") return [yield* lowerUserMessage(message)]
-  if (message.role === "assistant") return [yield* lowerAssistantMessage(message)]
+  if (message.role === "assistant") return [yield* lowerAssistantMessage(message, requiresReasoningContent)]
   return (yield* lowerToolMessages(message)).messages
 })
 
@@ -308,6 +314,7 @@ const lowerMessages = Effect.fn("OpenAIChat.lowerMessages")(function* (request: 
   const system: OpenAIChatMessage[] =
     request.system.length === 0 ? [] : [{ role: "system", content: ProviderShared.joinText(request.system) }]
   const messages = [...system]
+  const requiresReasoningContent = `${request.model.id} ${request.model.provider}`.toLowerCase().includes("deepseek")
   const pendingImages: Array<Schema.Schema.Type<typeof OpenAIChatUserContent>> = []
   const flushImages = () => {
     if (pendingImages.length === 0) return
@@ -338,7 +345,7 @@ const lowerMessages = Effect.fn("OpenAIChat.lowerMessages")(function* (request: 
       continue
     }
     flushImages()
-    messages.push(...(yield* lowerMessage(message)))
+    messages.push(...(yield* lowerMessage(message, requiresReasoningContent)))
   }
   flushImages()
   return messages

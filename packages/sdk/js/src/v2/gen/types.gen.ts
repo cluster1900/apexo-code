@@ -6994,6 +6994,7 @@ export type ProviderCustomDefinition = {
   models: Array<{
     id: string
     name: string
+    reasoningEfforts?: Array<"none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max">
   }>
   headers?: {
     [key: string]: string

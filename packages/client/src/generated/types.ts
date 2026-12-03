@@ -7707,8 +7707,16 @@ export type ProvidersImportCustomInput = {
       readonly baseURL: string
       readonly api: "auto" | "chat" | "responses"
       readonly models: readonly [
-        { readonly id: string; readonly name: string },
-        ...Array<{ readonly id: string; readonly name: string }>,
+        {
+          readonly id: string
+          readonly name: string
+          readonly reasoningEfforts?: ReadonlyArray<"none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max">
+        },
+        ...Array<{
+          readonly id: string
+          readonly name: string
+          readonly reasoningEfforts?: ReadonlyArray<"none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max">
+        }>,
       ]
       readonly headers?: { readonly [x: string]: string }
       readonly env?: string
@@ -7721,8 +7729,16 @@ export type ProvidersImportCustomInput = {
       readonly baseURL: string
       readonly api: "auto" | "chat" | "responses"
       readonly models: readonly [
-        { readonly id: string; readonly name: string },
-        ...Array<{ readonly id: string; readonly name: string }>,
+        {
+          readonly id: string
+          readonly name: string
+          readonly reasoningEfforts?: ReadonlyArray<"none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max">
+        },
+        ...Array<{
+          readonly id: string
+          readonly name: string
+          readonly reasoningEfforts?: ReadonlyArray<"none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max">
+        }>,
       ]
       readonly headers?: { readonly [x: string]: string }
       readonly env?: string
