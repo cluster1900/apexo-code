@@ -62,10 +62,19 @@ function fragmentKey(event: SessionEvent.Event) {
 
 // Only presentation data is converted. Native message/tool identities and full values
 // remain authoritative, and no generated view event is sent back to the server.
-export function terminalMessages(sessionID: string, directory: string, source: readonly Source[]): TerminalMessage[] {
+export function terminalMessages(
+  sessionID: string,
+  directory: string,
+  source: readonly Source[],
+  initial?: { agent?: string; model?: { id: string; providerID: string; variant?: string } },
+): TerminalMessage[] {
   const current = {
-    agent: "",
-    model: { id: "", providerID: "", variant: undefined as string | undefined },
+    agent: initial?.agent ?? "",
+    model: {
+      id: initial?.model?.id ?? "",
+      providerID: initial?.model?.providerID ?? "",
+      variant: initial?.model?.variant,
+    },
     parentID: "",
   }
   return source.flatMap((message): TerminalMessage[] => {

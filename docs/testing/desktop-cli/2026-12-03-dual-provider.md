@@ -43,6 +43,7 @@ Every row passed for **both** models. The Electron and Chrome rows were exercise
 | M33 | Native compaction | Requested manual compaction and verified a persisted summary. |
 | M34 | ACP over stdio | Completed the editor protocol handshake, created a session, selected the model, observed a real tool call and reconstructed the assistant reply from streamed content. The turn returned the normal end reason. |
 | M35 | Native CLI output | Read a prompt file, applied a turn limit, streamed JSON, joined the text chunks, checked the final-message file and verified that the ephemeral session was removed. |
+| M36 | Native conversation export | Exported all user/assistant messages to a portable archive, imported it into a clean database, repeated the import, exported Markdown and continued the fork with the earlier answer. |
 
 ## Renderer and terminal checks
 
@@ -253,6 +254,6 @@ The backend unit gate includes the following groups. Each count is a file count,
 
 ## Findings and scope
 
-- The live runs and local fixtures identified seven product defects. The [provider connection record](../ui/connected-provider-catalog.md) describes three. The [session and routing record](../runtime/provider-session-roundtrip.md) describes four.
+- The live runs and local fixtures identified eight product defects. The [provider connection record](../ui/connected-provider-catalog.md) describes three. The [session and routing record](../runtime/provider-session-roundtrip.md) describes five.
 - During two earlier compatibility-TUI follow-ups MiniMax returned unexpected arithmetic answers. The backend stored the same text shown in the terminal. Independent hidden-file follow-ups passed in both modes. Model answer quality is a separate observation from delivery and rendering.
 - The Linux unit and typecheck status for the submitted change is tracked on [PR #211](https://github.com/cluster1900/apexo-code/pull/211). The desktop acceptance environment was macOS arm64. Windows and Linux desktop interaction, operating-system-native file dialogs, a live VS Code extension host, external OAuth, third-party publishing, installer updates and long-running production usage were outside this live run. Tests that require those separate environments have no live acceptance result here.

@@ -31,3 +31,11 @@ Configure a local xAI-compatible provider endpoint, select a built-in model and 
 The xAI plugin copied its default endpoint into each built-in model. An explicit model URL takes precedence over a provider URL, so this shadowed the user's provider setting. Built-in models now inherit the provider endpoint, whose default remains available on the provider itself. The real terminal fixture then observed two local child calls and delivered the correction. Verify with `bun script/grok-task-message-tui.mjs` in `packages/apexo`.
 
 The [acceptance matrix](../desktop-cli/2026-12-03-dual-provider.md) records the live and deterministic coverage for these fixes.
+
+## BUG-20261203-017 — CLI export returned an empty transcript for native conversations
+
+Run a file-reading conversation with the native protocol, then use `apexo export <id>`. Before the fix, the command exited successfully with an empty message list for both live models. The selected native sessions contained seven and eight persisted records respectively. A compatibility session exported normally.
+
+The exporter read only the compatibility message table. It now reads native messages in sequence order, uses the terminal's existing conversation projection and emits the same portable user/assistant archive accepted by the importer. It merges compatibility messages by ID when a session has used both protocols. Scoped provider fragment IDs become stable V1 part IDs, and completed tools and their attachments are normalized to the portable schema. The archive represents the conversation; native execution receipts, scheduler state and compaction control records are outside that format.
+
+The CLI subprocess test checks native JSON export, import into a fresh database and Markdown re-export. On both real models, the portable archive preserved all user/assistant IDs and the file answer. A second import, fork and real continuation recovered the earlier answer. Verify in `packages/apexo` with `bun test test/cli/export-process.test.ts`.

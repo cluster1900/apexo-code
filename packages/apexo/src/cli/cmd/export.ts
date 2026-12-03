@@ -1,8 +1,10 @@
+import { SessionV2 } from "@apexo/core/session"
+import { SessionMessage } from "@apexo/core/session/message"
 import { Session } from "@/session/session"
 import { SessionV1 } from "@apexo/core/v1/session"
 import { MessageV2 } from "../../session/message-v2"
 import { SessionID } from "../../session/schema"
-import { effectCmd, fail } from "../effect-cmd"
+import { CliError, effectCmd, fail } from "../effect-cmd"
 import { UI } from "../ui"
 import * as prompts from "@clack/prompts"
 import { EOL } from "os"
@@ -306,13 +308,16 @@ const run = Effect.fn("Cli.export.body")(function* (args: {
     }
   }
 
-  // Match legacy try/catch — catches both typed failures and defects
-  // (Session.Service.get throws NotFoundError as a defect, not a typed E).
-  const exportData = yield* Effect.gen(function* () {
-    const sessionInfo = yield* svc.get(sessionID!)
-    const messages = yield* svc.messages({ sessionID: sessionInfo.id })
-    return { info: sessionInfo, messages }
-  }).pipe(Effect.catchCause(() => fail(`Session '${sessionID!}' not found.`)))
+  const info = yield* svc.get(sessionID).pipe(Effect.catchCause(() => fail(`Session '${sessionID}' not found.`)))
+  const legacy = yield* svc
+    .messages({ sessionID: info.id })
+    .pipe(Effect.mapError((error) => new CliError({ message: error.message })))
+  const native = yield* SessionV2.Service
+  const records = yield* native
+    .messages({ sessionID: info.id, order: "asc" })
+    .pipe(Effect.mapError((error) => new CliError({ message: error.message })))
+  const messages = records.length ? yield* portableMessages(info, legacy, records) : legacy
+  const exportData = { info, messages }
   if (args.sessionID) process.stderr.write(`Exporting session: ${sessionID}\n`)
   const text =
     args.format === "markdown"
@@ -359,4 +364,46 @@ const run = Effect.fn("Cli.export.body")(function* (args: {
         process.stdout.write(text, (err) => (err ? reject(err) : resolve()))
       }),
   )
+})
+
+const portableMessages = Effect.fn("Cli.export.portableMessages")(function* (
+  info: Session.Info,
+  legacy: SessionV1.WithParts[],
+  records: SessionMessage.Message[],
+) {
+  const { terminalMessages } = yield* Effect.promise(() => import("@apexo/tui/transport/native-session-view"))
+  const existing = new Set(legacy.map((message) => String(message.info.id)))
+  const encode = Schema.encodeSync(SessionMessage.Message)
+  const projected = terminalMessages(
+    info.id,
+    info.directory,
+    records.map((message) => encode(message)),
+    info,
+  )
+    .filter((message) => !existing.has(message.info.id))
+    .map((message) => ({
+      info: message.info,
+      parts: message.parts.map((part, index) => {
+        // Provider fragment IDs are scoped to a message. Portable V1 part IDs are globally unique.
+        const id = `prt_${message.info.id}_${String(index).padStart(6, "0")}`
+        if (part.type !== "tool" || part.state.status !== "completed") return { ...part, id }
+        return {
+          ...part,
+          id,
+          state: {
+            ...part.state,
+            metadata: part.state.metadata ?? {},
+            attachments: part.state.attachments?.map((file, i) => ({ ...file, id: `${id}_file_${i}` })),
+          },
+        }
+      }),
+    }))
+  const messages = yield* Schema.decodeEffect(Schema.fromJsonString(Schema.Array(SessionV1.WithParts)))(
+    JSON.stringify(projected),
+  ).pipe(
+    Effect.mapError(
+      () => new CliError({ message: "The native transcript could not be represented in the session archive." }),
+    ),
+  )
+  return [...legacy, ...(messages as SessionV1.WithParts[])].sort((a, b) => a.info.time.created - b.info.time.created)
 })
