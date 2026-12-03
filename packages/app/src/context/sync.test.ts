@@ -85,25 +85,13 @@ test("active server session reconciles optimistic timestamp changes without dupl
   expect(session.data.part.msg_same).toEqual([part])
 })
 
-test("normalizeProviderList preserves explicitly configured custom models matching stealth names while hiding upstream ones", async () => {
+test("normalizeProviderList keeps active models regardless of name and hides deprecated models", async () => {
   const { normalizeProviderList } = await import("./global-sync/utils")
-  const model = (id: string) => ({ id, name: id, status: "active" })
+  const model = (id: string, status = "active") => ({ id, name: id, status })
   const normalized = normalizeProviderList({
-    connected: ["company", "upstream"],
+    connected: ["upstream"],
     default: {},
     all: [
-      {
-        id: "company",
-        name: "company",
-        source: "config",
-        env: [],
-        options: {},
-        models: {
-          "gpt-5.6-terra": model("gpt-5.6-terra"),
-          "luna-1": model("luna-1"),
-          "daybreak-pro": model("daybreak-pro"),
-        },
-      },
       {
         id: "upstream",
         name: "upstream",
@@ -112,15 +100,16 @@ test("normalizeProviderList preserves explicitly configured custom models matchi
         options: {},
         models: {
           "gpt-5.6-terra": model("gpt-5.6-terra"),
+          "daybreak-pro": model("daybreak-pro"),
+          "gpt-daybreak-red-latest": model("gpt-daybreak-red-latest", "deprecated"),
           "gpt-5": model("gpt-5"),
         },
       },
     ],
   } as never)
-  expect(Object.keys(normalized.all.get("company")?.models ?? {})).toEqual([
+  expect(Object.keys(normalized.all.get("upstream")?.models ?? {})).toEqual([
     "gpt-5.6-terra",
-    "luna-1",
     "daybreak-pro",
+    "gpt-5",
   ])
-  expect(Object.keys(normalized.all.get("upstream")?.models ?? {})).toEqual(["gpt-5"])
 })

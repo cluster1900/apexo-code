@@ -61,8 +61,6 @@ export function normalizePermissionRequest(input: PermissionV2Request | Permissi
   }
 }
 
-const STEALTH_MODEL_ID = /\b(daybreak|terra|sol|luna)\b/i
-
 export function normalizeProviderList(
   providers: ProviderListOutput["data"] | ProviderV2Info[] | ProviderListResponse,
   models?: ModelListOutput["data"] | ModelV2Info[],
@@ -77,11 +75,7 @@ export function normalizeProviderList(
           {
             ...provider,
             models: Object.fromEntries(
-              Object.entries(provider.models).filter(
-                ([, model]) =>
-                  model.status !== "deprecated" &&
-                  (provider.source === "config" || !STEALTH_MODEL_ID.test(`${model.id} ${model.name ?? ""}`)),
-              ),
+              Object.entries(provider.models).filter(([, model]) => model.status !== "deprecated"),
             ),
           },
         ]),

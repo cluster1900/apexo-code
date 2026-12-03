@@ -7,7 +7,7 @@ Each record must include: a stable ID, affected scope, observed vs. expected beh
 | Category       | Record                                                                                          | Status                        | Verified Occurrences |
 | -------------- | ----------------------------------------------------------------------------------------------- | ----------------------------- | -------------------- |
 | Test stability | [CLI release Web UI heap](test-stability/cli-release-web-ui-heap.md) | Embedded Web UI build passed with the release heap limit | 1 observed release job |
-| Test stability | [Inherited Git overrides in permission review tests](test-stability/permission-review-git-environment.md) | Verified with 43 focused tests in a clean test environment | 1 observed full gate |
+| Test stability | [Inherited Git overrides in permission review tests](test-stability/permission-review-git-environment.md) | Both affected batches passed with inherited Git overrides cleared | 3 independent full gates |
 | Runtime | [JavaScript workflow isolation and settlement](runtime/js-workflow-worker-isolation.md) | WebAssembly worker and bundled executable smoke verified | 1 review episode |
 | Permissions | [CLI permission rule overrides on existing Sessions](permissions/cli-session-rule-overrides.md) | Startup validation verified | 1 review episode |
 | Test stability | [Unconditional background `@apexo/plugin` Arborist installs froze the Bun event loop across CI shards and `httpapi` runs](test-stability/config-plugin-arborist-event-loop-stall.md) | Fixed; `typecheck` 21/21, `check:generated`, `config.test.ts` 113/113, zero-npm-hit batches + `httpapi effect 1/4`, and PR #211 CI 18/18 checks pass | 1 |

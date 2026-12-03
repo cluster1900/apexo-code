@@ -103,3 +103,13 @@ Each entry below represents a distinct defect uncovered by holistic code review 
 - Expected: upstream catalog stealth codenames remain hidden by default, while models explicitly configured by the user in `apexo.json` (`configProvider.models` / `source === "config"`) are preserved and selectable.
 - Fix: exempted `configProvider?.models?.[modelID]` in `Provider` and `provider.source === "config"` in `normalizeProviderList`, removed redundant frontend stealth re-filters in `models.tsx`, `local.tsx`, and `settings-v2/models.tsx`, and trusted V2 backend's pre-filtered model catalog.
 - Verification: `packages/apexo/test/provider/provider.test.ts` (90/90) and `packages/app` (`typecheck`, `test:unit` 119/119, `vite build`) pass.
+
+#### December 3 follow-up
+
+The remaining name filters also hid public OpenAI models imported from Models.dev. In an isolated profile, connect the OpenAI provider and compare its model list with the upstream catalog. Active Sol, Terra, and Luna entries should appear alongside other active models. Daybreak Blue and Red are now marked deprecated in the upstream catalog. [OpenAI model catalog](https://developers.openai.com/api/docs/models/all)
+
+The legacy importer, native importer, and Desktop normalizer matched these names before model availability was evaluated. Remove those checks and disable deprecated upstream entries in the native catalog. Removing the name rules also exposed experimental mode aliases to automatic legacy selection. The fallback now uses the selected alias's base model when that model is eligible. Configured defaults, recent selections, and direct selection of a mode still take precedence.
+
+`bun test --only-failures --timeout 30000 test/provider/provider.test.ts test/provider/model-status.test.ts test/acp` passed 232 tests from `packages/apexo`. `bun run test:unit` passed 121 tests from `packages/app`. An isolated check with the live Models.dev catalog and a fixture credential found Sol, Terra, and Luna selectable in both catalogs. Both lists omitted retired Daybreak entries. The native default stayed `gpt-6-astra-healthcare`. After the change, the legacy fallback selected `gpt-5.6-terra`, and `gpt-5.6-terra-pro` was still available for explicit selection.
+
+`bun turbo typecheck --concurrency=2`, both `bun run check:generated` commands, and `bun run test:httpapi` passed. The full unit gate passed 16 of 18 Apexo batches on its first run. Both remaining batches passed with the permission review test environment described in [BUG-20261202-013](../test-stability/permission-review-git-environment.md).

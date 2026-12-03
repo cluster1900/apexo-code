@@ -109,7 +109,7 @@ function applyModel(
   draft.time.released = released(model.release_date)
   draft.cost = input.cost ?? cost(model.cost)
   draft.status = model.status ?? "active"
-  draft.enabled = true
+  draft.enabled = draft.status !== "deprecated"
   draft.limit = {
     context: model.limit.context,
     input: model.limit.input,
@@ -163,7 +163,6 @@ export const ModelsDevPlugin = define({
           })
 
           for (const model of Object.values(item.models)) {
-            if (/\b(daybreak|terra|sol|luna)\b/i.test(`${model.id} ${model.name}`)) continue
             const baseCost = cost(model.cost)
             catalog.model.update(providerID, model.id, (draft) => applyModel(draft, model, { cost: baseCost }))
             for (const [mode, options] of Object.entries(model.experimental?.modes ?? {})) {

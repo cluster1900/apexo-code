@@ -321,10 +321,10 @@ export function toPublicInfo(provider: Info): Info {
   )
 }
 
-export function defaultModelIDs<T extends { models: Record<string, { id: string }> }>(providers: Record<string, T>) {
+export function defaultModelIDs(providers: Record<string, Info>) {
   return Object.fromEntries(
     Object.entries(providers).flatMap(([id, item]) => {
-      const model = sort(Object.values(item.models))[0]
+      const model = selectDefaultModel(Object.values(item.models))
       return model ? [[id, model.id]] : []
     }),
   )
@@ -496,12 +496,9 @@ function fromModelsDevModel(provider: ModelsDev.Provider, model: ModelsDev.Model
   }
 }
 
-const STEALTH_MODEL_ID = /(?:(?:^|\/)daybreak-|-(?:terra|luna)(?:-|$))/i
-
 export function fromModelsDevProvider(provider: ModelsDev.Provider): Info {
   const models: Record<string, Model> = {}
   for (const [key, model] of Object.entries(provider.models)) {
-    if (STEALTH_MODEL_ID.test(key) || STEALTH_MODEL_ID.test(model.id)) continue
     models[key] = fromModelsDevModel(provider, model)
     for (const [mode, opts] of Object.entries(model.experimental?.modes ?? {})) {
       const id = `${model.id}-${mode}`
@@ -854,12 +851,6 @@ const layer = Layer.effect(
             )
               delete provider.models[modelID]
             if (model.status === "alpha" && !runtimeFlags.enableExperimentalModels) delete provider.models[modelID]
-            if (
-              !runtimeFlags.enableExperimentalModels &&
-              !configProvider?.models?.[modelID] &&
-              /(?:^|[-_\s/])(sol|terra|daybreak|luna)(?:$|[-_\s])/i.test(`${modelID} ${model.name ?? ""}`)
-            )
-              delete provider.models[modelID]
             // Native tier aliases remain callable by saved sessions, but are hidden in model pickers.
             if (model.status === "deprecated" && providerID !== "antigravity") delete provider.models[modelID]
             if (
@@ -1129,7 +1120,7 @@ const layer = Layer.effect(
       const configured = Object.keys(cfg.provider ?? {})
       const provider = Object.values(s.providers).find((p) => configured.length === 0 || configured.includes(p.id))
       if (!provider) return yield* new NoProvidersError()
-      const [model] = sort(Object.values(provider.models))
+      const model = selectDefaultModel(Object.values(provider.models))
       if (!model) return yield* new NoModelsError({ providerID: provider.id })
       return {
         providerID: provider.id,
@@ -1152,6 +1143,18 @@ export function sort<T extends { id: string; status?: string; capabilities?: { o
     [(model) => (model.id === "grok-4.7" ? 0 : 1), "asc"],
     [(model) => (model.id.includes("latest") ? 0 : 1), "asc"],
     [(model) => model.id, "desc"],
+  )
+}
+
+export function selectDefaultModel(models: Model[]) {
+  const candidates = sort(models)
+  const first = candidates[0]
+  if (!first || first.id === first.api.id) return first
+  // Catalog modes can trigger different pricing or reasoning options.
+  return (
+    candidates.find(
+      (model) => model.providerID === first.providerID && model.id === first.api.id && model.api.id === first.api.id,
+    ) ?? first
   )
 }
 

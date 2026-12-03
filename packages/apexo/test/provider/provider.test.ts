@@ -1921,30 +1921,18 @@ it.instance(
 )
 
 it.instance(
-  "explicitly configured custom provider models are not hidden by stealth model name filters",
+  "upstream models remain selectable and automatic defaults use their base model",
   Effect.gen(function* () {
+    yield* set("OPENAI_API_KEY", "test-api-key")
     const providers = yield* list
-    const company = providers[ProviderV2.ID.make("company")]
-    expect(company).toBeDefined()
-    expect(company.source).toBe("config")
-    expect(company.models[ModelV2.ID.make("gpt-5.6-terra")]?.name).toBe("gpt-5.6-terra")
-    expect(company.models[ModelV2.ID.make("luna-1")]?.name).toBe("Luna 1")
-    expect(company.models[ModelV2.ID.make("daybreak-pro")]?.name).toBe("Daybreak Pro")
+    const openai = providers[ProviderV2.ID.openai]
+    expect(openai.models[ModelV2.ID.make("gpt-5.6-terra")]?.status).toBe("active")
+    expect(openai.models[ModelV2.ID.make("gpt-5.6-luna")]?.status).toBe("active")
+    expect(openai.models[ModelV2.ID.make("gpt-5.6-sol")]?.status).toBe("active")
+    expect(openai.models[ModelV2.ID.make("gpt-5.6-terra-pro")]?.api.id).toBe("gpt-5.6-terra")
+    const defaultModel = yield* Provider.use.defaultModel()
+    expect(openai.models[defaultModel.modelID]?.api.id).toBe(defaultModel.modelID)
+    expect(Provider.defaultModelIDs(providers).openai).toBe(defaultModel.modelID)
   }),
-  {
-    config: {
-      provider: {
-        company: {
-          name: "company",
-          npm: "@ai-sdk/openai-compatible",
-          options: { baseURL: "https://gateway.example.com/v1", apiKey: "test-key" },
-          models: {
-            "gpt-5.6-terra": { name: "gpt-5.6-terra" },
-            "luna-1": { name: "Luna 1" },
-            "daybreak-pro": { name: "Daybreak Pro" },
-          },
-        },
-      },
-    },
-  },
+  { config: { enabled_providers: ["openai"] } },
 )
