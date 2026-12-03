@@ -256,10 +256,13 @@ function migrateModel(info: typeof ConfigProviderV1.Model.Type, packageName?: st
     },
     variants:
       info.variants &&
-      Object.entries(info.variants).map(([id, options]) => ({
-        id,
-        body: lowerer.request(options),
-      })),
+      Object.entries(info.variants)
+        // V1 `disabled` removes a variant; V2 variants have no such flag, so drop them here.
+        .filter(([, options]) => !options.disabled)
+        .map(([id, options]) => ({
+          id,
+          body: lowerer.request(Object.fromEntries(Object.entries(options).filter(([key]) => key !== "disabled"))),
+        })),
     cost: costs,
     disabled: info.status === "deprecated" ? true : undefined,
     limit: info.limit && {

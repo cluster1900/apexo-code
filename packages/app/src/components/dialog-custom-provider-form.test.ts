@@ -42,25 +42,37 @@ test("custom provider saves multiple models with independent reasoning effort va
     t: (key) => key,
   })
 
+  const defaults = { tool_call: true, modalities: { input: ["text" as const], output: ["text" as const] } }
   expect(output.result?.config.models).toEqual({
     "deepseek-flash": {
       name: "DeepSeek Flash",
+      ...defaults,
       reasoning: true,
       variants: {
         low: { reasoningEffort: "low" },
         high: { reasoningEffort: "high" },
         max: { reasoningEffort: "max" },
+        none: { disabled: true },
+        minimal: { disabled: true },
+        medium: { disabled: true },
+        xhigh: { disabled: true },
       },
     },
     "deepseek-v4-pro": {
       name: "DeepSeek V4 Pro",
+      ...defaults,
       reasoning: true,
       variants: {
         high: { reasoningEffort: "high" },
         max: { reasoningEffort: "max" },
+        none: { disabled: true },
+        minimal: { disabled: true },
+        low: { disabled: true },
+        medium: { disabled: true },
+        xhigh: { disabled: true },
       },
     },
-    "deepseek-chat": { name: "DeepSeek Chat" },
+    "deepseek-chat": { name: "DeepSeek Chat", ...defaults },
   })
 
   const result = output.result
@@ -76,4 +88,28 @@ test("custom provider saves multiple models with independent reasoning effort va
     { id: "max", body: { reasoning_effort: "max" } },
   ])
   expect(migrated.providers?.deepseek.models?.["deepseek-chat"].variants).toBeUndefined()
+  // Unchecked efforts are disabled, so V2 only sees the selected variants.
+  expect(migrated.providers?.deepseek.models?.["deepseek-flash"].capabilities).toEqual({
+    tools: true,
+    input: ["text"],
+    output: ["text"],
+  })
+  expect(migrated.providers?.deepseek.models?.["deepseek-chat"].capabilities?.tools).toBe(true)
+})
+
+test("custom provider only marks models as reasoning when a non-none effort is selected", () => {
+  const output = validateCustomProvider({
+    form: {
+      ...form,
+      models: [{ row: "none", id: "no-think", name: "No Think", efforts: ["none"], err: {} }],
+    },
+    disabledProviders: [],
+    existingProviderIDs: new Set(),
+    t: (key) => key,
+  })
+
+  const model = output.result?.config.models["no-think"]
+  expect(model?.reasoning).toBeUndefined()
+  expect(model?.variants?.none).toEqual({ reasoningEffort: "none" })
+  expect(model?.variants?.high).toEqual({ disabled: true })
 })

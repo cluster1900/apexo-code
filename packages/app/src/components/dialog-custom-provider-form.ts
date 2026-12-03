@@ -123,10 +123,24 @@ export function validateCustomProvider(input: ValidateArgs) {
       m.id.trim(),
       {
         name: m.name.trim(),
+        // Custom models must be usable by tool-driven flows (goals, subagents) and accept text by default.
+        tool_call: true,
+        modalities: { input: ["text" as const], output: ["text" as const] },
+        // A model that only offers "none" cannot reason, so only mark it as reasoning when another effort is selected.
+        ...(m.efforts.some((effort) => effort !== "none") ? { reasoning: true } : {}),
         ...(m.efforts.length
           ? {
-              reasoning: true,
-              variants: Object.fromEntries(m.efforts.map((effort) => [effort, { reasoningEffort: effort }])),
+              // The provider derives default effort variants for the model. Disable every unchecked effort so
+              // those defaults do not leak back into the selector.
+              variants: {
+                ...Object.fromEntries(m.efforts.map((effort) => [effort, { reasoningEffort: effort }])),
+                ...Object.fromEntries(
+                  MODEL_EFFORTS.filter((effort) => !m.efforts.includes(effort)).map((effort) => [
+                    effort,
+                    { disabled: true },
+                  ]),
+                ),
+              },
             }
           : {}),
       },

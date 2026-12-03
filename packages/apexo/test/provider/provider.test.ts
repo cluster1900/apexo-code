@@ -1743,6 +1743,69 @@ it.instance(
 )
 
 it.instance(
+  "custom model disabled efforts keep generated defaults from leaking back",
+  Effect.gen(function* () {
+    const providers = yield* list
+    const models = providers[ProviderV2.ID.make("custom-deepseek")].models
+    // The custom provider form disables every unchecked effort, so only the selected ones remain.
+    expect(Object.keys(models["deepseek-v4-pro"].variants!).sort()).toEqual(["high", "max"])
+    expect(models["deepseek-v4-pro"].variants!.max).toEqual({ reasoningEffort: "max" })
+    expect(Object.keys(models["deepseek-flash"].variants!).sort()).toEqual(["high", "low", "max"])
+    expect(models["deepseek-chat"].variants).toEqual({})
+    expect(models["deepseek-chat"].capabilities.toolcall).toBe(true)
+  }),
+  {
+    config: {
+      provider: {
+        "custom-deepseek": {
+          name: "Custom DeepSeek",
+          npm: "@ai-sdk/openai-compatible",
+          env: [],
+          models: {
+            "deepseek-v4-pro": {
+              name: "DeepSeek V4 Pro",
+              tool_call: true,
+              reasoning: true,
+              limit: { context: 128000, output: 16000 },
+              variants: {
+                high: { reasoningEffort: "high" },
+                max: { reasoningEffort: "max" },
+                none: { disabled: true },
+                minimal: { disabled: true },
+                low: { disabled: true },
+                medium: { disabled: true },
+                xhigh: { disabled: true },
+              },
+            },
+            "deepseek-flash": {
+              name: "DeepSeek Flash",
+              tool_call: true,
+              reasoning: true,
+              limit: { context: 128000, output: 16000 },
+              variants: {
+                low: { reasoningEffort: "low" },
+                high: { reasoningEffort: "high" },
+                max: { reasoningEffort: "max" },
+                none: { disabled: true },
+                minimal: { disabled: true },
+                medium: { disabled: true },
+                xhigh: { disabled: true },
+              },
+            },
+            "deepseek-chat": {
+              name: "DeepSeek Chat",
+              tool_call: true,
+              limit: { context: 128000, output: 16000 },
+            },
+          },
+          options: { apiKey: "test-key" },
+        },
+      },
+    },
+  },
+)
+
+it.instance(
   "Google Vertex: retains baseURL for custom proxy",
   Effect.gen(function* () {
     yield* set("GOOGLE_APPLICATION_CREDENTIALS", "test-creds")

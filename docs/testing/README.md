@@ -6,6 +6,7 @@ Each record must include: a stable ID, affected scope, observed vs. expected beh
 
 | Category       | Record                                                                                          | Status                        | Verified Occurrences |
 | -------------- | ----------------------------------------------------------------------------------------------- | ----------------------------- | -------------------- |
+| Runtime | [DeepSeek custom model efforts leaked, lacked tool capability, V2 effort variants and `reasoning_content` fallback](runtime/deepseek-model-options.md) | Fixed; `packages/app` 120/120, `apexo` provider/session/config 770/770, and typecheck for app/apexo/core/llm pass | 1 |
 | Runtime | [F01 CLI configured defaults and nonexistent agent selection](runtime/structured-review-cli-selection.md) | Fixed; native defaults and invalid-agent rejection verified | 1 audit episode per defect |
 | Runtime | [F01 literal filename capture](runtime/structured-review-capture.md#bug-20261113-002-per-file-capture-interprets-literal-filenames-as-git-pathspecs) | Fixed; real Git patch isolation and outside-hunk snippet regression passes | 1 audit episode |
 | Runtime | [F01 peer-process cancellation](runtime/structured-review-ownership.md#bug-20261113-003-a-peer-process-acknowledges-cancellation-without-stopping-the-owner) | Fixed; peer cancellation returns 409 without mutating owner execution | 1 audit episode |
