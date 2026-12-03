@@ -422,13 +422,19 @@ const make = Effect.gen(function* () {
           () => import("@modelcontextprotocol/sdk/client/streamableHttp.js"),
         )
         const { SSEClientTransport } = yield* Effect.promise(() => import("@modelcontextprotocol/sdk/client/sse.js"))
+        const headerFetch =
+          server.headers && Object.keys(server.headers).length > 0
+            ? McpOAuth.sameOriginHeaderFetch(url.origin, server.headers)
+            : undefined
         const options = {
           requestInit: server.headers ? { headers: server.headers } : undefined,
           ...(McpOAuth.supported(server)
             ? {
                 fetch: oauth.fetchFor(name, server, () => ownership.open && !stopped.value),
               }
-            : {}),
+            : headerFetch
+              ? { fetch: headerFetch }
+              : {}),
         }
         const first = yield* create(new StreamableHTTPClientTransport(url, options)).pipe(Effect.exit)
         if (Exit.isSuccess(first)) return first.value

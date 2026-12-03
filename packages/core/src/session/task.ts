@@ -268,6 +268,16 @@ const make = Effect.gen(function* () {
         const agent = yield* agents.resolve(existing?.agent ?? resumed?.selection.agent ?? input.subagent_type)
         if (!agent || agent.hidden || (!inheritedAgent && agent.mode === "primary"))
           return yield* new SessionTaskStore.Failure({ code: "invalid", message: "Requested subagent is unavailable" })
+        const blockedAgents = executionPolicy?.disallowedAgents
+        if (
+          blockedAgents === "*" ||
+          (Array.isArray(blockedAgents) &&
+            blockedAgents.some((entry) => entry.toLowerCase() === agent.id.toLowerCase()))
+        )
+          return yield* new SessionTaskStore.Failure({
+            code: "denied",
+            message: `Subagent "${agent.id}" is disallowed by execution policy`,
+          })
         yield* permission.assert({
           sessionID: parent.id,
           agent: context.agent,
@@ -530,6 +540,9 @@ const make = Effect.gen(function* () {
                       yield* tasks.updatePlacement(parent.id, childID, placement.record)
                     const record = yield* tasks.owned(parent.id, childID)
                     const prior = yield* tasks.launch(id)
+                    const configEntries = yield* config.entries()
+                    const activeMessagesEnabled = !executionPolicy && ConfigTask.activeMessages(configEntries)
+                    const peerMessagesEnabled = activeMessagesEnabled && ConfigTask.peerMessages(configEntries)
                     const begin = tasks.begin({
                       id,
                       sessionID: childID,
@@ -544,7 +557,8 @@ const make = Effect.gen(function* () {
                         cwd: input.cwd,
                         isolation: input.isolation,
                         executionPolicy,
-                        activeMessages: !executionPolicy && ConfigTask.activeMessages(yield* config.entries()),
+                        activeMessages: activeMessagesEnabled,
+                        ...(peerMessagesEnabled ? { peerMessages: true } : {}),
                         ...(input.background ? { background: true } : {}),
                       },
                     })
@@ -623,6 +637,7 @@ const make = Effect.gen(function* () {
                 }
                 yield* roles.attach(childID, {
                   allowMcpInteraction,
+                  ...(setup.launch.request.peerMessages ? { peerMessages: true } : {}),
                   hooks: hook,
                   launchID: id,
                   inputID: message?.input.inputID ?? SessionMessage.ID.make(`msg_task${id}`),
@@ -790,7 +805,8 @@ const make = Effect.gen(function* () {
             code: "invalid",
             message: "Task message must contain 1 to 32768 UTF-8 bytes",
           })
-        if (!ConfigTask.activeMessages(yield* config.entries()))
+        const entries = yield* config.entries()
+        if (!ConfigTask.activeMessages(entries))
           return yield* new SessionTaskStore.Failure({ code: "denied", message: "Active Task delivery is disabled" })
         if (
           (yield* SessionExecutionPolicy.forSession(parentID)) ||
@@ -809,7 +825,37 @@ const make = Effect.gen(function* () {
         if (privateParent && !roles.get(parentID))
           return yield* new SessionTaskStore.Failure({ code: "stale", message: "Parent Task has no live owner" })
         if (privateParent) yield* tasks.owned(privateParent.parentID, parentID)
-        const record = yield* tasks.descendant(parentID, childID)
+        const descendant = yield* tasks.descendant(parentID, childID).pipe(Effect.result)
+        let record: SessionTaskStore.Record
+        let isPeer = false
+        let senderDescription: string | undefined
+        if (descendant._tag === "Success") {
+          record = descendant.success
+        } else if (
+          descendant.failure.code === "missing" &&
+          context &&
+          privateParent &&
+          parentID !== childID &&
+          ConfigTask.peerMessages(entries)
+        ) {
+          const senderLaunch = senderRole?.launchID ? yield* tasks.launch(senderRole.launchID) : undefined
+          if (
+            !senderLaunch ||
+            senderLaunch.status !== "running" ||
+            senderLaunch.owner !== tasks.owner ||
+            !senderLaunch.request.peerMessages
+          )
+            return yield* new SessionTaskStore.Failure({
+              code: "denied",
+              message: "Peer Task delivery is disabled for this Task launch",
+            })
+          const pair = yield* tasks.sibling(parentID, childID)
+          record = pair.target
+          isPeer = true
+          senderDescription = senderLaunch.request.description
+        } else {
+          return yield* Effect.fail(descendant.failure)
+        }
         const agent = context?.agent ?? (yield* agents.select(parent.agent)).id
         yield* permission.assert({
           sessionID: parentID,
@@ -821,7 +867,8 @@ const make = Effect.gen(function* () {
             ? { source: { type: "tool" as const, messageID: context.assistantMessageID, callID: context.toolCallID } }
             : {}),
         })
-        if (!ConfigTask.activeMessages(yield* config.entries()))
+        const refreshedEntries = yield* config.entries()
+        if (!ConfigTask.activeMessages(refreshedEntries) || (isPeer && !ConfigTask.peerMessages(refreshedEntries)))
           return yield* new SessionTaskStore.Failure({
             code: "denied",
             message: "Active Task delivery was disabled during permission evaluation",
@@ -838,6 +885,13 @@ const make = Effect.gen(function* () {
           })
         const previous = yield* messages.retry(parentID, childID, input)
         if (previous) return previous
+        if (isPeer) {
+          return yield* messages.send(parentID, childID, input, {
+            source: "tool",
+            peer: true,
+            ...(senderDescription ? { senderDescription } : {}),
+          })
+        }
         const latest = yield* tasks.latest(record.parentID, childID)
         if (latest?.status === "completed" && record.parentID === parentID && (context || operatorControl)) {
           // This is an explicit new owned run, never an advisory wake of an old launch.
@@ -914,10 +968,47 @@ const make = Effect.gen(function* () {
         ),
       )
     })
+  const peers = (sessionID: SessionSchema.ID) =>
+    lifecycle.read(
+      sessionID,
+      Effect.gen(function* () {
+        const entries = yield* config.entries()
+        if (!ConfigTask.activeMessages(entries) || !ConfigTask.peerMessages(entries))
+          return [] as Task.PeerSummary[]
+        const role = yield* roles.live(sessionID)
+        if (!role?.launchID) return [] as Task.PeerSummary[]
+        const ownLaunch = yield* tasks.launch(role.launchID)
+        if (!ownLaunch?.request.peerMessages) return [] as Task.PeerSummary[]
+        const siblings = yield* tasks.children(role.record.parentID)
+        const result: Task.PeerSummary[] = []
+        for (const sibling of siblings) {
+          if (sibling.sessionID === sessionID) continue
+          const launch = yield* tasks
+            .latest(role.record.parentID, sibling.sessionID)
+            .pipe(Effect.catchTag("SessionTaskFailure", () => Effect.succeed(undefined)))
+          if (
+            !launch ||
+            launch.status !== "running" ||
+            launch.owner !== tasks.owner ||
+            !launch.request.activeMessages ||
+            !launch.request.peerMessages
+          )
+            continue
+          result.push({
+            id: sibling.sessionID,
+            agent: sibling.agent,
+            description: launch.request.description,
+            status: launch.status,
+          })
+        }
+        return result
+      }),
+    )
   return {
     execute,
     scheduled,
     send,
+    peers,
     message: messages.receipt,
     output: control.output,
     wait: control.wait,

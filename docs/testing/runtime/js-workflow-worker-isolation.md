@@ -1,0 +1,8 @@
+# BUG-20261202-010 — JavaScript workflow isolation and settlement
+
+- Scope covers saved and inline JavaScript workflows in Core, including syntax validation, durable host calls and bundled CLI execution.
+- Observed behavior was a `node:vm` context inside a subprocess that retained ordinary OS access. A Promise with no pending work could hold the process open indefinitely, and terminal output was written to a pipe immediately before forced exit. Node documents the VM API's security limitations. [Node.js VM API](https://nodejs.org/api/vm.html)
+- Expected behavior is for a script to access only its workflow capabilities and for a run to settle when its result arrives or it cannot make progress.
+- To reproduce the stall on the original implementation, run a JavaScript workflow containing `await phase("started"); await new Promise(() => {});`. The durable phase is updated while the run remains active. The focused workflow suite also exercises validation, checkpoint replay and completion with a 300,000-byte result.
+- The worker now runs QuickJS in WebAssembly with a memory cap and a deadline for each period of guest execution. JSON messages carry calls and results across the boundary. With neither guest jobs nor host work left, an unsettled Promise fails the workflow. Worker messages carry terminal results without depending on a child stdout flush.
+- Verification from `packages/apexo` passed all 12 tests in `bun test test/workflow/js-workflow.test.ts test/workflow/script.test.ts`. A standalone Bun executable smoke test passed syntax validation and returned a 300,000-byte result from its embedded worker.

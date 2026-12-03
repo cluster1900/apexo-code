@@ -44,13 +44,17 @@ export const node = makeLocationNode({
         task_id: SessionSchema.ID,
         timeout_ms: optional(Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 120_000 }))),
       })
+      const configEntries = yield* config.entries()
+      const activeMessagesEnabled = ConfigTask.activeMessages(configEntries)
+      const peerMessagesEnabled = activeMessagesEnabled && ConfigTask.peerMessages(configEntries)
       yield* tools
         .register({
-          ...(ConfigTask.activeMessages(yield* config.entries())
+          ...(activeMessagesEnabled
             ? {
                 send_subagent_message: Tool.make({
-                  description:
-                    "Send a durable message to an owned child or descendant native Task. A completed direct child starts a new owned background run when the current parent can own background Tasks. Defaults to steer at the next safe turn; queue waits until idle; interject prioritizes delivery and interrupts only passive Task/process waits. Acceptance is not completion.",
+                  description: peerMessagesEnabled
+                    ? "Send a durable message to an owned child/descendant native Task, or to a live peer sibling Task under the same parent (use list_peer_subagents to discover active siblings). A completed direct child starts a new owned background run when the current parent can own background Tasks; peer messages only target currently running siblings. Defaults to steer at the next safe turn; queue waits until idle; interject prioritizes delivery and interrupts only passive Task/process waits. Acceptance is not completion."
+                    : "Send a durable message to an owned child or descendant native Task. A completed direct child starts a new owned background run when the current parent can own background Tasks. Defaults to steer at the next safe turn; queue waits until idle; interject prioritizes delivery and interrupts only passive Task/process waits. Acceptance is not completion.",
                   input: Schema.Struct({
                     subagent_id: SessionSchema.ID,
                     text: Task.MessageInput.fields.text,
@@ -77,6 +81,23 @@ export const node = makeLocationNode({
                       )
                       .pipe(Effect.mapError(failure)),
                 }),
+                ...(peerMessagesEnabled
+                  ? {
+                      list_peer_subagents: Tool.make({
+                        description:
+                          "List currently running peer sibling Tasks under the same parent Session that accept peer messages via send_subagent_message.",
+                        input: Schema.Struct({}),
+                        output: Schema.Struct({ peers: Schema.Array(Task.PeerSummary) }),
+                        execute: (_input, context) =>
+                          tasks
+                            .peers(context.sessionID)
+                            .pipe(
+                              Effect.map((peers) => ({ peers })),
+                              Effect.mapError(failure),
+                            ),
+                      }),
+                    }
+                  : {}),
               }
             : {}),
           task: Tool.make({

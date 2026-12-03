@@ -12,6 +12,7 @@ import type { SessionComposerRegionController } from "./session-composer-region-
 export function SessionComposerRegion(props: {
   controller: SessionComposerRegionController
   promptInput: JSX.Element
+  childMessage?: JSX.Element
 }) {
   const language = useLanguage()
   const controller = props.controller
@@ -160,18 +161,21 @@ export function SessionComposerRegion(props: {
               >
                 <div
                   ref={controller.setPromptRef}
-                  class="w-full rounded-[12px] border border-border-weak-base bg-background-base p-3 text-16-regular text-text-weak"
+                  class="w-full rounded-[12px] border border-border-weak-base bg-background-base p-3 text-14-regular text-text-weak flex flex-col gap-2"
                 >
-                  <span>{language.t("session.child.promptDisabled")} </span>
-                  <Show when={controller.parentID()}>
-                    <button
-                      type="button"
-                      class="text-text-base transition-colors hover:text-text-strong"
-                      onClick={controller.openParent}
-                    >
-                      {language.t("session.child.backToParent")}
-                    </button>
-                  </Show>
+                  <div class="flex items-center justify-between gap-2">
+                    <span>{language.t("session.child.promptDisabled")}</span>
+                    <Show when={controller.parentID()}>
+                      <button
+                        type="button"
+                        class="text-text-base transition-colors hover:text-text-strong"
+                        onClick={controller.openParent}
+                      >
+                        {language.t("session.child.backToParent")}
+                      </button>
+                    </Show>
+                  </div>
+                  <Show when={props.childMessage}>{props.childMessage}</Show>
                 </div>
               </Show>
             </div>

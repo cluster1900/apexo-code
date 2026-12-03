@@ -22,6 +22,7 @@ import {
 import { Agent } from "@apexo/schema/agent"
 import { Model } from "@apexo/schema/model"
 import { Location } from "@apexo/schema/location"
+import { Permission } from "@apexo/schema/permission"
 import { Revert } from "@apexo/schema/revert"
 import { SessionEvent } from "@apexo/schema/session-event"
 
@@ -136,6 +137,7 @@ export const makeSessionGroup = <I extends HttpApiMiddleware.AnyId, S>(sessionLo
           model: Model.Ref.pipe(Schema.optional),
           location: Location.Ref.pipe(Schema.optional),
           commandSandbox: optional(Sandbox.Profile),
+          permissions: Permission.Ruleset.pipe(Schema.optional),
         }),
         success: Schema.Struct({ data: Session.Info }),
         error: [ConflictError, InvalidRequestError, ServiceUnavailableError, SessionNotFoundError],

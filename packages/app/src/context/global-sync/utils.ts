@@ -61,8 +61,6 @@ export function normalizePermissionRequest(input: PermissionV2Request | Permissi
   }
 }
 
-const STEALTH_MODEL_ID = /\b(daybreak|terra|sol|luna)\b/i
-
 export function normalizeProviderList(
   providers: ProviderListOutput["data"] | ProviderV2Info[] | ProviderListResponse,
   models?: ModelListOutput["data"] | ModelV2Info[],
@@ -77,23 +75,21 @@ export function normalizeProviderList(
           {
             ...provider,
             models: Object.fromEntries(
-              Object.entries(provider.models).filter(
-                ([, model]) =>
-                  model.status !== "deprecated" && !STEALTH_MODEL_ID.test(`${model.id} ${model.name ?? ""}`),
-              ),
+              Object.entries(provider.models).filter(([, model]) => model.status !== "deprecated"),
             ),
           },
         ]),
       ),
     }
   }
-  const all = new Map<string, Provider>()
+  const all: NormalizedProviderListResponse["all"] = new Map()
 
   for (const provider of providers) {
     all.set(provider.id, {
       id: provider.id,
       name: provider.name,
       source: "custom",
+      ...("imported" in provider && provider.imported === true && { imported: true }),
       env: [],
       options:
         "request" in provider
@@ -109,7 +105,7 @@ export function normalizeProviderList(
 
   for (const model of models ?? []) {
     const provider = all.get(model.providerID)
-    if (!provider || model.status === "deprecated" || STEALTH_MODEL_ID.test(`${model.id} ${model.name ?? ""}`)) continue
+    if (!provider || model.status === "deprecated") continue
     const cost = model.cost.find((item) => item.tier === undefined) ?? model.cost[0]
     provider.models[model.id] = {
       id: model.id,
@@ -155,7 +151,7 @@ export function normalizeProviderList(
       status: model.status,
       options: "request" in model ? model.request.body : (model.settings ?? {}),
       headers: "request" in model ? model.request.headers : (model.headers ?? {}),
-      release_date: new Date(model.time.released).toISOString().slice(0, 10),
+      release_date: model.time.released === 0 ? "" : new Date(model.time.released).toISOString().slice(0, 10),
       variants: Object.fromEntries(
         model.variants.map((variant) => [
           variant.id,

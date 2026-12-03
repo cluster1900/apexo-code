@@ -26,6 +26,28 @@ export const Source = Schema.Struct({
 })
 export interface Source extends Schema.Schema.Type<typeof Source> {}
 
+export const PeerSender = Schema.Struct({
+  fromSessionID: SessionID,
+  fromDescription: optional(Schema.String),
+}).annotate({
+  identifier: "session.next.event.peerSender",
+})
+export interface PeerSender extends Schema.Schema.Type<typeof PeerSender> {}
+
+export function readPeerSender(
+  metadata: Record<string, unknown> | undefined,
+): { readonly fromSessionID: string; readonly fromDescription?: string } | undefined {
+  const raw = metadata?.peerMessage
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined
+  const record = raw as Record<string, unknown>
+  if (typeof record.fromSessionID !== "string" || !record.fromSessionID) return undefined
+  return {
+    fromSessionID: record.fromSessionID,
+    fromDescription:
+      typeof record.fromDescription === "string" && record.fromDescription ? record.fromDescription : undefined,
+  }
+}
+
 const Base = {
   timestamp: DateTimeUtcFromMillis,
   sessionID: SessionID,
@@ -37,6 +59,7 @@ const PromptFields = {
   delivery: Delivery,
   origin: SessionInput.Origin.pipe(Schema.withDecodingDefault(Effect.succeed("unknown" as const))),
   executionPolicy: SessionInput.ExecutionPolicy.pipe(optional),
+  peerSender: PeerSender.pipe(optional),
 }
 
 const options = {
@@ -474,6 +497,8 @@ export namespace Compaction {
       reason: Started.data.fields.reason,
       text: Schema.String,
       recent: Schema.String,
+      files: Schema.Array(FileAttachment).pipe(optional),
+      imageFiles: Schema.Array(Schema.String).pipe(optional),
     },
   })
   export type Ended = typeof Ended.Type

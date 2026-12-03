@@ -231,6 +231,10 @@ import type {
   MessagesListOutput,
   ModelsListInput,
   ModelsListOutput,
+  ProvidersImportCustomInput,
+  ProvidersImportCustomOutput,
+  ProvidersRemoveCustomInput,
+  ProvidersRemoveCustomOutput,
   ProvidersListInput,
   ProvidersListOutput,
   ProvidersGetInput,
@@ -311,6 +315,11 @@ import type {
   ProjectCopiesRefreshInput,
   ProjectCopiesRefreshOutput,
   ServerCodeReviewCapabilitiesCapabilitiesOutput,
+  ServerStatusLineGetConfigOutput,
+  ServerStatusLineUpdateConfigInput,
+  ServerStatusLineUpdateConfigOutput,
+  ServerStatusLineRenderInput,
+  ServerStatusLineRenderOutput,
 } from "./types"
 import { ClientError } from "./client-error"
 
@@ -533,6 +542,7 @@ export function make(options: ClientOptions) {
               model: input?.["model"],
               location: input?.["location"],
               commandSandbox: input?.["commandSandbox"],
+              permissions: input?.["permissions"],
             },
             successStatus: 200,
             declaredStatuses: [409, 400, 503, 404, 401],
@@ -1903,6 +1913,31 @@ export function make(options: ClientOptions) {
         ),
     },
     providers: {
+      importCustom: (input: ProvidersImportCustomInput, requestOptions?: RequestOptions) =>
+        request<ProvidersImportCustomOutput>(
+          {
+            method: "PUT",
+            path: `/api/provider/${encodeURIComponent(input.providerID)}/custom`,
+            query: { location: input["location"] },
+            body: { definition: input["definition"], apiKey: input["apiKey"] },
+            successStatus: 204,
+            declaredStatuses: [400, 409, 503, 401],
+            empty: true,
+          },
+          requestOptions,
+        ),
+      removeCustom: (input: ProvidersRemoveCustomInput, requestOptions?: RequestOptions) =>
+        request<ProvidersRemoveCustomOutput>(
+          {
+            method: "DELETE",
+            path: `/api/provider/${encodeURIComponent(input.providerID)}/custom`,
+            query: { location: input["location"] },
+            successStatus: 204,
+            declaredStatuses: [404, 401, 400],
+            empty: true,
+          },
+          requestOptions,
+        ),
       list: (input?: ProvidersListInput, requestOptions?: RequestOptions) =>
         request<ProvidersListOutput>(
           {
@@ -2424,6 +2459,49 @@ export function make(options: ClientOptions) {
             path: `/api/review/capabilities`,
             successStatus: 200,
             declaredStatuses: [401, 400],
+            empty: false,
+          },
+          requestOptions,
+        ),
+    },
+    "server.statusLine": {
+      getConfig: (requestOptions?: RequestOptions) =>
+        request<ServerStatusLineGetConfigOutput>(
+          {
+            method: "GET",
+            path: `/api/status-line/config`,
+            successStatus: 200,
+            declaredStatuses: [503, 401, 400],
+            empty: false,
+          },
+          requestOptions,
+        ),
+      updateConfig: (input?: ServerStatusLineUpdateConfigInput, requestOptions?: RequestOptions) =>
+        request<ServerStatusLineUpdateConfigOutput>(
+          {
+            method: "PATCH",
+            path: `/api/status-line/config`,
+            body: {
+              type: input?.["type"],
+              items: input?.["items"],
+              command: input?.["command"],
+              padding: input?.["padding"],
+              refreshInterval: input?.["refreshInterval"],
+            },
+            successStatus: 200,
+            declaredStatuses: [400, 503, 401],
+            empty: false,
+          },
+          requestOptions,
+        ),
+      render: (input: ServerStatusLineRenderInput, requestOptions?: RequestOptions) =>
+        request<ServerStatusLineRenderOutput>(
+          {
+            method: "POST",
+            path: `/api/status-line/render`,
+            body: { context: input["context"], items: input["items"] },
+            successStatus: 200,
+            declaredStatuses: [400, 503, 401],
             empty: false,
           },
           requestOptions,

@@ -286,6 +286,19 @@ describe("session.retry.retryable", () => {
     expect(SessionRetry.retryable(error, retryProvider)).toEqual({ message: "Internal server error" })
   })
 
+  test("does not retry a gateway's nested unsupported parameter error", () => {
+    const request = MessageV2.fromError(
+      new APICallError({
+        message: 'Upstream error: {"code":"unsupported_parameter","param":"max_tokens"}',
+        url: "https://gateway.example/v1/chat/completions",
+        requestBodyValues: { max_tokens: 16 },
+        statusCode: 500,
+      }),
+      { providerID },
+    )
+    expect(SessionRetry.retryable(request, retryProvider)).toBeUndefined()
+  })
+
   test("retries 502 bad gateway errors", () => {
     const error = Schema.decodeUnknownSync(SessionV1.APIError.Schema)(
       new SessionV1.APIError({

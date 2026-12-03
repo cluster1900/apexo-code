@@ -18,6 +18,7 @@ import { CurrentWorkingDirectory } from "./tui-cwd"
 import { ConfigPlugin } from "@/config/plugin"
 import { TuiKeybind } from "@apexo/tui/config/keybind"
 import { InstallationLocal, InstallationVersion } from "@apexo/core/installation/version"
+import { StatusLineService } from "@apexo/core/status-line"
 import { makeRuntime } from "@apexo/core/effect/runtime"
 import { Filesystem } from "@/util/filesystem"
 import { ConfigVariable } from "@/config/variable"
@@ -149,7 +150,30 @@ const loadState = Effect.fn("TuiConfig.loadState")(function* (ctx: { directory: 
 
   const mergeFile = (acc: Acc, file: string) =>
     Effect.gen(function* () {
-      const data = yield* loadFile(file)
+      const raw = yield* loadFile(file)
+      const scope = pluginScope(file, ctx)
+      const data = (() => {
+        if (!raw.status_line || scope !== "local") return raw
+        const enforced = StatusLineService.enforceConfigScope(
+          {
+            ...(raw.status_line.type !== undefined ? { type: raw.status_line.type } : {}),
+            ...(raw.status_line.items !== undefined ? { items: raw.status_line.items } : {}),
+            ...(raw.status_line.command !== undefined ? { command: raw.status_line.command } : {}),
+            ...(raw.status_line.padding !== undefined ? { padding: raw.status_line.padding } : {}),
+            ...((raw.status_line.refreshInterval ?? raw.status_line.refresh_interval) !== undefined
+              ? { refreshInterval: raw.status_line.refreshInterval ?? raw.status_line.refresh_interval }
+              : {}),
+          },
+          "project",
+        )
+        return {
+          ...raw,
+          status_line: Object.keys(enforced.config).length > 0 ? enforced.config : undefined,
+        }
+      })()
+      if (raw.status_line && scope === "local" && (raw.status_line.type === "command" || raw.status_line.command)) {
+        yield* Effect.logWarning(StatusLineService.PROJECT_COMMAND_WARNING, { path: file })
+      }
       if (Object.keys(data).length) {
         appliedOrder += 1
         yield* Effect.logInfo("applying tui config", { path: file, order: appliedOrder })
@@ -157,7 +181,6 @@ const loadState = Effect.fn("TuiConfig.loadState")(function* (ctx: { directory: 
       acc.result = mergeDeep(acc.result, data)
       if (!data.plugin?.length) return
 
-      const scope = pluginScope(file, ctx)
       const plugins = ConfigPlugin.deduplicatePluginOrigins([
         ...acc.plugin_origins,
         ...data.plugin.map((spec) => ({ spec: spec as ConfigPlugin.Origin["spec"], scope, source: file })),

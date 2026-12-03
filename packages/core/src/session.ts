@@ -31,6 +31,7 @@ import { SessionMessageTable, SessionTable } from "./session/sql"
 import { SessionSchema } from "./session/schema"
 import { AbsolutePath, PositiveInt, RelativePath } from "./schema"
 import { AgentV2 } from "./agent"
+import { Permission } from "@apexo/schema/permission"
 import { SessionV1 } from "./v1/session"
 import { InstallationVersion } from "./installation/version"
 import { Slug } from "./util/slug"
@@ -94,6 +95,7 @@ export type ListInput = typeof ListInput.Type
 
 type CreateInput = {
   commandSandbox?: Sandbox.Profile
+  permissions?: Permission.Ruleset
   parentID?: SessionSchema.ID
   metadata?: Record<string, string>
   id?: SessionSchema.ID
@@ -372,6 +374,13 @@ const layer = Layer.effect(
                     : undefined,
                   cost: 0,
                   tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
+                  permission: input.permissions?.length
+                    ? input.permissions.map((rule) => ({
+                        permission: rule.action,
+                        pattern: rule.resource,
+                        action: rule.effect,
+                      }))
+                    : undefined,
                   time: { created: now, updated: now },
                 })
                 const projected = yield* events

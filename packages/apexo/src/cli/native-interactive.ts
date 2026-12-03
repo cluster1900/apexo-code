@@ -1,6 +1,8 @@
+import type { Permission } from "@apexo/schema/permission"
 import type { ApexoClient } from "@apexo/sdk/v2"
 import { nativeSessionTransport, restorationNotice } from "@apexo/tui/transport/native-session"
 import type { RunInput } from "./cmd/run/types"
+import { validateSessionPermissionOptions } from "./run-output-options"
 
 export async function runNativeInteractive(input: {
   sdk: ApexoClient
@@ -8,6 +10,7 @@ export async function runNativeInteractive(input: {
   directory?: string
   session?: string
   continue?: boolean
+  fork?: boolean
   agent?: string
   model?: RunInput["model"]
   variant?: string
@@ -18,7 +21,10 @@ export async function runNativeInteractive(input: {
   replay?: boolean
   replayLimit?: number
   sandbox?: string
+  permissions?: Permission.Ruleset
 }) {
+  if (input.fork && !input.session && !input.continue) throw new Error("--fork requires --continue or --session")
+  validateSessionPermissionOptions(input, Boolean(input.permissions?.length))
   let preferredSandbox = input.sandbox?.trim() || "off"
   const owner = new AbortController()
   const abort = () => owner.abort()
@@ -31,6 +37,7 @@ export async function runNativeInteractive(input: {
       : input.continue
         ? (await scoped.list()).data.find((item) => !item.parentID)
         : undefined
+    if (input.fork && !existing) throw new Error("No native Session is available to continue")
     const catalog = await scoped.catalog()
     const agent =
       input.agent ?? existing?.agent ?? catalog.agents.find((item) => item.mode !== "subagent" && !item.hidden)?.id
@@ -41,24 +48,27 @@ export async function runNativeInteractive(input: {
     )
     const stored = existing?.model ?? configured ?? fallback
     const selected = input.model ?? (stored ? { providerID: stored.providerID, modelID: stored.id } : undefined)
-    const next =
-      existing ??
-      (await scoped.create({
-        agent,
-        model: selected
-          ? {
-              providerID: selected.providerID,
-              id: selected.modelID,
-              variant: input.variant ?? configured?.variant ?? undefined,
-            }
-          : undefined,
-        ...(preferredSandbox !== "off" ? { commandSandbox: preferredSandbox } : {}),
-      }))
+    const next = existing
+      ? input.fork
+        ? await scoped.fork({ sessionID: existing.id })
+        : existing
+      : await scoped.create({
+          agent,
+          model: selected
+            ? {
+                providerID: selected.providerID,
+                id: selected.modelID,
+                variant: input.variant ?? configured?.variant ?? undefined,
+              }
+            : undefined,
+          ...(preferredSandbox !== "off" ? { commandSandbox: preferredSandbox } : {}),
+          ...(input.permissions?.length ? { permissions: [...input.permissions] } : {}),
+        })
     const { runInteractiveMode } = await import("./cmd/run/runtime")
     const located = nativeSessionTransport(input.sdk, next.location.directory, owner.signal)
-    const active = existing ? await located.active() : undefined
+    const active = existing && !input.fork ? await located.active() : undefined
     const restoreNotice =
-      existing && !active?.[next.id]
+      existing && !input.fork && !active?.[next.id]
         ? await located
             .restore(next.id)
             .then(restorationNotice)
@@ -81,7 +91,7 @@ export async function runNativeInteractive(input: {
       sessionID: next.id,
       sessionTitle: next.title,
       startupNotice,
-      resume: Boolean(existing),
+      resume: Boolean(existing) && !input.fork,
       replay: input.replay,
       replayLimit: input.replayLimit,
       agent: agent ?? next.agent ?? undefined,
@@ -103,6 +113,7 @@ export async function runNativeInteractive(input: {
             ? { providerID: selection.model.providerID, id: selection.model.modelID, variant: selection.variant }
             : undefined,
           ...(preferredSandbox !== "off" ? { commandSandbox: preferredSandbox } : {}),
+          ...(input.permissions?.length ? { permissions: [...input.permissions] } : {}),
         }),
     })
   } finally {

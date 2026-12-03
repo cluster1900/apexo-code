@@ -1,9 +1,9 @@
 {
   "version": "7",
   "dialect": "sqlite",
-  "id": "3dfd59a4-0e91-49c9-b658-cf31fb1cfecd",
+  "id": "f61e2a2f-15cb-4f4d-bc8d-f7195317d9f4",
   "prevIds": [
-    "3ba7fc1e-c6e8-414e-be0f-15413ac8dc8a"
+    "3dfd59a4-0e91-49c9-b658-cf31fb1cfecd"
   ],
   "ddl": [
     {
@@ -16,6 +16,10 @@
     },
     {
       "name": "data_migration",
+      "entityType": "tables"
+    },
+    {
+      "name": "custom_provider",
       "entityType": "tables"
     },
     {
@@ -401,6 +405,26 @@
       "name": "time_completed",
       "entityType": "columns",
       "table": "data_migration"
+    },
+    {
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "id",
+      "entityType": "columns",
+      "table": "custom_provider"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "definition",
+      "entityType": "columns",
+      "table": "custom_provider"
     },
     {
       "type": "text",
@@ -3692,6 +3716,15 @@
       "nameExplicit": false,
       "name": "data_migration_pk",
       "table": "data_migration",
+      "entityType": "pks"
+    },
+    {
+      "columns": [
+        "id"
+      ],
+      "nameExplicit": false,
+      "name": "custom_provider_pk",
+      "table": "custom_provider",
       "entityType": "pks"
     },
     {

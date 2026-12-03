@@ -808,7 +808,7 @@ function defaultModelFromConfig(
   // a default. Configured model, then sorted best model keep the protocol
   // response deterministic without extra session/message reads.
 
-  const best = Provider.sort(Object.values(providers).flatMap((provider) => Object.values(provider.models)))[0]
+  const best = Provider.selectDefaultModel(Object.values(providers).flatMap((provider) => Object.values(provider.models)))
   if (best) return { providerID: best.providerID, modelID: best.id }
   if (configured) return configured
 }

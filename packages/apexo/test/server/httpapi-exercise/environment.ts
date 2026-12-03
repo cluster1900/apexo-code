@@ -15,6 +15,12 @@ process.env.XDG_CACHE_HOME = path.join(exerciseGlobalRoot, "cache")
 export const exerciseConfigDirectory = path.join(exerciseGlobalRoot, "config", "apexo")
 export const exerciseDataDirectory = path.join(exerciseGlobalRoot, "data", "apexo")
 
+const exerciseModelsPath = path.join(import.meta.dir, "..", "..", "tool", "fixtures", "models-api.json")
+process.env.APEXO_MODELS_PATH = exerciseModelsPath
+Flag.APEXO_MODELS_PATH = exerciseModelsPath
+process.env.APEXO_DISABLE_MODELS_FETCH = "true"
+Flag.APEXO_DISABLE_MODELS_FETCH = true
+
 const preserveExerciseDatabase = !!process.env.APEXO_HTTPAPI_EXERCISE_DB
 export const exerciseDatabasePath =
   process.env.APEXO_HTTPAPI_EXERCISE_DB ??

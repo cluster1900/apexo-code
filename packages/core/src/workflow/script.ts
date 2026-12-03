@@ -13,6 +13,7 @@ import { WorkflowStore } from "./store"
 import { WorkflowEffort } from "./effort"
 import { WorkflowLimits } from "./limits"
 import { WorkflowInterpreter } from "./interpreter"
+import { WorkflowJsRunner } from "./js-runner"
 
 const Options = Schema.Struct({
   prompt: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(64_000)),
@@ -46,15 +47,40 @@ export function make(
   return (initial, driver) =>
     Effect.scoped(
       Effect.gen(function* () {
-        const executable = yield* WorkflowInterpreter.executable(filesystem)
-        const replies = yield* Queue.unbounded<Uint8Array>()
-        const child = yield* processes.spawn(
-          ChildProcess.make(executable, [], { stdin: "pipe", stdout: "pipe", stderr: "pipe" }),
-        )
-        yield* Stream.fromQueue(replies).pipe(Stream.run(child.stdin), Effect.forkChild)
-        yield* child.stderr.pipe(Stream.runDrain, Effect.forkChild)
-        const send = (value: unknown) => Queue.offer(replies, new TextEncoder().encode(`${JSON.stringify(value)}\n`))
-        yield* send({ version: 1, script: initial.script, args: initial.args })
+        const worker =
+          initial.scriptLanguage === "javascript"
+            ? yield* WorkflowJsRunner.open({ script: initial.script, args: initial.args })
+            : yield* Effect.gen(function* () {
+                const executable = yield* WorkflowInterpreter.executable(filesystem)
+                const child = yield* processes.spawn(
+                  ChildProcess.make(executable, [], { stdin: "pipe", stdout: "pipe", stderr: "pipe" }),
+                )
+                const replies = yield* Queue.unbounded<Uint8Array>()
+                yield* Stream.fromQueue(replies).pipe(Stream.run(child.stdin), Effect.forkChild)
+                yield* child.stderr.pipe(Stream.runDrain, Effect.forkChild)
+                const send = (value: unknown) =>
+                  Queue.offer(replies, new TextEncoder().encode(`${JSON.stringify(value)}\n`)).pipe(Effect.asVoid)
+                yield* send({ version: 1, script: initial.script, args: initial.args })
+                let lineBytes = 0
+                const messages = child.stdout.pipe(
+                  Stream.mapEffect((chunk) =>
+                    Effect.try({
+                      try: () => {
+                        for (const byte of chunk) {
+                          lineBytes = byte === 10 ? 0 : lineBytes + 1
+                          if (lineBytes > WorkflowLimits.valueBytes + 1024)
+                            throw new Error("Workflow interpreter message capacity exceeded")
+                        }
+                        return chunk
+                      },
+                      catch: (error) => new WorkflowStore.Failure({ code: "invalid", message: String(error) }),
+                    }),
+                  ),
+                  Stream.decodeText(),
+                  Stream.splitLines,
+                )
+                return { messages, send, stop: child.kill() }
+              })
         let outcome:
           | {
               status: "completed" | "paused" | "budget_limited"
@@ -63,23 +89,7 @@ export function make(
               pauseKind?: Workflow.PauseKind
             }
           | undefined
-        let lineBytes = 0
-        yield* child.stdout.pipe(
-          Stream.mapEffect((chunk) =>
-            Effect.try({
-              try: () => {
-                for (const byte of chunk) {
-                  lineBytes = byte === 10 ? 0 : lineBytes + 1
-                  if (lineBytes > WorkflowLimits.valueBytes + 1024)
-                    throw new Error("Workflow interpreter message capacity exceeded")
-                }
-                return chunk
-              },
-              catch: (error) => new WorkflowStore.Failure({ code: "invalid", message: String(error) }),
-            }),
-          ),
-          Stream.decodeText(),
-          Stream.splitLines,
+        yield* worker.messages.pipe(
           Stream.runForEach((line) =>
             Effect.gen(function* () {
               const message = yield* Schema.decodeUnknownEffect(Schema.UnknownFromJsonString)(line).pipe(
@@ -127,7 +137,7 @@ export function make(
               if (prior) {
                 if (prior.hash !== hash)
                   return yield* new WorkflowStore.Failure({ code: "stale", message: "Saved workflow replay diverged" })
-                yield* send({ id, value: prior.result })
+                yield* worker.send({ id, value: prior.result })
                 return
               }
               if (id !== state.calls.length)
@@ -156,7 +166,7 @@ export function make(
                   }
                 })
                 outcome = { status: "paused", pauseKind: input.kind, message: input.message }
-                yield* child.kill()
+                yield* worker.stop
                 return
               }
               let result: Workflow.ChildResult["output"] = null
@@ -198,7 +208,7 @@ export function make(
                 )
                 if (!panel) {
                   outcome = { status: "budget_limited", message: "Increase the agent budget before resuming" }
-                  yield* child.kill()
+                  yield* worker.stop
                   return
                 }
                 const results = panel.map((value) => ({
@@ -235,7 +245,7 @@ export function make(
                 ...current,
                 calls: [...current.calls, { id, hash, result }],
               }))
-              yield* send({ id, value: result })
+              yield* worker.send({ id, value: result })
             }),
           ),
         )

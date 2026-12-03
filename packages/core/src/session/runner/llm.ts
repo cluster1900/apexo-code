@@ -761,11 +761,12 @@ const layer = Layer.effect(
                   taskRole.scheduledLaunchID !== undefined,
                   taskRole.record.delegation,
                   taskRole.record.sourcePolicy,
+                  taskRole.peerMessages === true,
                 )
               : managedTools
           const plannedTools = plan && roleTools ? SessionPlan.materialize(roleTools) : roleTools
           const toolMaterialization =
-            execution && plannedTools ? SessionExecutionPolicy.materialize(plannedTools) : plannedTools
+            execution && plannedTools ? SessionExecutionPolicy.materialize(plannedTools, execution.policy) : plannedTools
           const interactionPolicies = yield* SessionExecutionPolicy.Current
           const scheduledOrigin = yield* SessionTaskOrigin.Current
           const allowMcpInteraction =
@@ -780,7 +781,9 @@ const layer = Layer.effect(
             ![...interactionPolicies.values()].some((policy) => policy.mode === "headless")
           const promptCacheKey = /^ses_[0-9a-f]{64}$/.test(session.id) ? session.id.slice(4) : session.id
           const systemParts = [
-            agent.info?.system,
+            !taskRole && !reviewRole && !summaryRole && !role && execution?.policy.systemPrompt !== undefined
+              ? execution.policy.systemPrompt
+              : agent.info?.system,
             system.baseline,
             plan?.system,
             reviewRole?.system ??
@@ -1316,6 +1319,15 @@ const layer = Layer.effect(
               return
           }
         }
+        if (input.force && !ownedRole) {
+          const workflow = yield* workflows.pending(input.sessionID)
+          if (workflow) {
+            yield* SessionExecutionStore.Current
+            yield* workflows.execute(input.sessionID, workflow.id)
+            const pending = yield* SessionInput.hasPending(db, input.sessionID, "steer")
+            if (!pending && !(yield* SessionInput.hasPending(db, input.sessionID, "queue"))) return
+          }
+        }
         const ownedInput = ownedRole ? yield* SessionInput.find(db, ownedRole.inputID) : undefined
         const hasSteer = ownedRole
           ? ownedInput !== undefined && ownedInput.promotedSeq === undefined
@@ -1327,15 +1339,6 @@ const layer = Layer.effect(
             code: "conflict",
             message: "Headless continuation requires a newly admitted input",
           })
-        }
-        if (input.force && !ownedRole) {
-          const workflow = yield* workflows.pending(input.sessionID)
-          if (workflow) {
-            yield* SessionExecutionStore.Current
-            yield* workflows.execute(input.sessionID, workflow.id)
-            const pending = yield* SessionInput.hasPending(db, input.sessionID, "steer")
-            if (!pending && !(yield* SessionInput.hasPending(db, input.sessionID, "queue"))) return
-          }
         }
         const hasCompletion =
           !ownedRole &&

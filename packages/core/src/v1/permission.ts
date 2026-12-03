@@ -14,6 +14,7 @@ const GrokBuildPermissionAliases = {
   search_replace: "edit",
   spawn_subagent: "task",
   send_subagent_message: "task",
+  list_peer_subagents: "task",
   enter_plan_mode: "plan_enter",
   exit_plan_mode: "plan_exit",
   todo_write: "todowrite",

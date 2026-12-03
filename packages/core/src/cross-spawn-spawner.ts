@@ -227,13 +227,22 @@ export const make = Effect.gen(function* () {
   ) =>
     Effect.suspend(() => {
       let sink: Sink.Sink<void, unknown, never, PlatformError.PlatformError> = Sink.drain
-      if (Predicate.isNotNull(proc.stdin)) {
-        sink = NodeSink.fromWritable({
-          evaluate: () => proc.stdin!,
-          onError: (err) => toPlatformError("fromWritable(stdin)", toError(err), command),
+      const writable = proc.stdin
+      if (writable) {
+        const onError = (err: unknown) => toPlatformError("fromWritable(stdin)", toError(err), command)
+        const failure = Deferred.makeUnsafe<never, PlatformError.PlatformError>()
+        // A child can close its input after the last write but before Node emits finish.
+        // Keep observing errors across that gap and report them to the writer.
+        writable.once("error", (err) => Deferred.doneUnsafe(failure, Exit.fail(onError(err))))
+        const writer = NodeSink.fromWritable<PlatformError.PlatformError, unknown>({
+          evaluate: () => writable,
+          onError,
           endOnDone: cfg.endOnDone,
           encoding: cfg.encoding,
         })
+        sink = Sink.fromTransform((upstream, scope) =>
+          Effect.raceFirst(writer.transform(upstream, scope), Deferred.await(failure)),
+        )
       }
       if (Stream.isStream(cfg.stream)) return Effect.as(Effect.forkScoped(Stream.run(cfg.stream, sink)), sink)
       return Effect.succeed(sink)

@@ -7,6 +7,7 @@ export const TITLE_HEADER = "x-apexo-title"
 
 export interface CreateWebSocketFetchOptions {
   httpFetch?: typeof globalThis.fetch
+  origin?: string
   url?: string
   connectTimeout?: number
   idleTimeout?: number
@@ -45,7 +46,9 @@ export function createWebSocketFetch(options?: CreateWebSocketFetchOptions) {
     const internalHeaders = OpenAIWebSocket.normalizeHeaders(init?.headers)
     const httpInit = withoutInternalHeaders(init)
 
-    if (init?.method !== "POST" || !new URL(url).pathname.endsWith("/responses")) {
+    if (init?.method !== "POST") return httpFetch(input, httpInit)
+    const endpoint = new URL(url)
+    if ((options?.origin && options.origin !== endpoint.origin) || !endpoint.pathname.endsWith("/responses")) {
       return httpFetch(input, httpInit)
     }
 

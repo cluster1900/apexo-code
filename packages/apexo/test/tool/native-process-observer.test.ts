@@ -2,13 +2,31 @@ import { expect, test } from "bun:test"
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises"
 import { homedir, tmpdir } from "node:os"
 import path from "node:path"
-import { Deferred, Effect, Fiber } from "effect"
-import { ChildProcess } from "effect/unstable/process"
+import { Deferred, Effect, Fiber, Stream } from "effect"
+import { ChildProcess, ChildProcessSpawner } from "effect/unstable/process"
 import { AppProcess } from "@apexo/core/process"
 import { Seatbelt } from "@apexo/core/command-sandbox/seatbelt"
 import { LayerNode } from "@apexo/core/effect/layer-node"
 
 const layer = LayerNode.compile(AppProcess.node)
+
+test("writing after a child closes stdin reports a stream failure and preserves its exit", async () => {
+  await Effect.runPromise(
+    Effect.gen(function* () {
+      const processes = yield* AppProcess.Service
+      const child = yield* processes.spawn(
+        ChildProcess.make(process.execPath, [
+          "-e",
+          "require('node:fs').closeSync(0); process.stdout.write('ready'); setTimeout(() => process.exit(7), 100)",
+        ]),
+      )
+      yield* child.stdout.pipe(Stream.take(1), Stream.runDrain)
+      const write = yield* Stream.run(Stream.make(new TextEncoder().encode("context")), child.stdin).pipe(Effect.result)
+      expect(write._tag).toBe("Failure")
+      expect(yield* child.exitCode).toBe(ChildProcessSpawner.ExitCode(7))
+    }).pipe(Effect.scoped, Effect.provide(layer)),
+  )
+})
 
 test("AppProcess observes live bytes once before bounded final capture without changing process identity", async () => {
   const root = await mkdtemp(path.join(tmpdir(), "apexo-process-observer-"))

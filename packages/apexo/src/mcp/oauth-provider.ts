@@ -1,4 +1,4 @@
-import type { OAuthClientProvider } from "@modelcontextprotocol/sdk/client/auth.js"
+import type { OAuthClientProvider, OAuthDiscoveryState } from "@modelcontextprotocol/sdk/client/auth.js"
 import type {
   OAuthClientMetadata,
   OAuthTokens,
@@ -6,6 +6,7 @@ import type {
   OAuthClientInformationFull,
 } from "@modelcontextprotocol/sdk/shared/auth.js"
 import { Effect } from "effect"
+import { McpOAuth } from "@apexo/core/mcp-oauth"
 import { McpAuth } from "./auth"
 
 const OAUTH_CALLBACK_PORT = 19876
@@ -24,6 +25,8 @@ export interface McpOAuthCallbacks {
 }
 
 export class McpOAuthProvider implements OAuthClientProvider {
+  protected discovery?: OAuthDiscoveryState
+
   constructor(
     protected mcpName: string,
     protected serverUrl: string,
@@ -124,12 +127,20 @@ export class McpOAuthProvider implements OAuthClientProvider {
     )
   }
 
+  discoveryState(): OAuthDiscoveryState | undefined {
+    return this.discovery
+  }
+
+  saveDiscoveryState(state: OAuthDiscoveryState): void {
+    this.discovery = state
+  }
+
   async redirectToAuthorization(authorizationUrl: URL): Promise<void> {
     if (authorizationUrl.protocol !== "http:" && authorizationUrl.protocol !== "https:")
       throw new Error(
         `MCP server "${this.serverUrl}" returned a ${authorizationUrl.protocol} authorization URL; only http and https are supported`,
       )
-    await this.callbacks.onRedirect(authorizationUrl)
+    await this.callbacks.onRedirect(McpOAuth.withOfflineAccessScope(authorizationUrl, this.discovery))
   }
 
   async saveCodeVerifier(codeVerifier: string): Promise<void> {
@@ -165,7 +176,9 @@ export class McpOAuthProvider implements OAuthClientProvider {
     return newState
   }
 
-  async invalidateCredentials(type: "all" | "client" | "tokens"): Promise<void> {
+  async invalidateCredentials(type: "all" | "client" | "tokens" | "verifier" | "discovery"): Promise<void> {
+    if (type === "all" || type === "discovery") this.discovery = undefined
+    if (type === "discovery") return
     const entry = await Effect.runPromise(this.auth.get(this.mcpName))
     if (!entry) return
     switch (type) {
@@ -178,6 +191,10 @@ export class McpOAuthProvider implements OAuthClientProvider {
         break
       case "tokens":
         delete entry.tokens
+        await Effect.runPromise(this.auth.set(this.mcpName, entry))
+        break
+      case "verifier":
+        delete entry.codeVerifier
         await Effect.runPromise(this.auth.set(this.mcpName, entry))
         break
     }
@@ -208,7 +225,8 @@ export class McpOAuthPendingProvider extends McpOAuthProvider {
     this.pendingTokens = tokens
   }
 
-  override async invalidateCredentials(type: "all" | "client" | "tokens"): Promise<void> {
+  override async invalidateCredentials(type: "all" | "client" | "tokens" | "verifier" | "discovery"): Promise<void> {
+    if (type === "all" || type === "discovery") this.discovery = undefined
     if (type === "all" || type === "client") this.pendingClientInfo = undefined
     if (type === "all" || type === "tokens") this.pendingTokens = undefined
   }

@@ -40,6 +40,8 @@ export const Confined = Schema.Struct({
   ancestors: Schema.Array(Path).check(Schema.isMaxLength(256)),
   readOnly: Schema.optional(Schema.Array(Path).check(Schema.isMaxLength(128))),
   readWrite: Schema.optional(Schema.Array(Path).check(Schema.isMaxLength(128))),
+  defaultDenyLiterals: Schema.optional(Schema.Array(Path).check(Schema.isMaxLength(32))),
+  defaultReadAllow: Schema.optional(Schema.Array(Path).check(Schema.isMaxLength(32))),
   denyLiterals: Schema.optional(Schema.Array(Path).check(Schema.isMaxLength(128))),
   denyGlobs: Schema.optional(Schema.Array(DenyGlob).check(Schema.isMaxLength(128))),
 })
@@ -85,6 +87,8 @@ export const freeze = (policy: Policy): Policy =>
         ...(policy.allowDomains ? { allowDomains: Object.freeze([...policy.allowDomains]) } : {}),
         ...(policy.readOnly ? { readOnly: Object.freeze([...policy.readOnly]) } : {}),
         ...(policy.readWrite ? { readWrite: Object.freeze([...policy.readWrite]) } : {}),
+        ...(policy.defaultDenyLiterals ? { defaultDenyLiterals: Object.freeze([...policy.defaultDenyLiterals]) } : {}),
+        ...(policy.defaultReadAllow ? { defaultReadAllow: Object.freeze([...policy.defaultReadAllow]) } : {}),
         ...(policy.denyLiterals ? { denyLiterals: Object.freeze([...policy.denyLiterals]) } : {}),
         ...(policy.denyGlobs
           ? { denyGlobs: Object.freeze(policy.denyGlobs.map((glob) => Object.freeze({ ...glob }))) }

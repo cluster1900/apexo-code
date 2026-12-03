@@ -13,6 +13,8 @@ import {
 import { TaskMessage } from "./task-message"
 import { Button } from "@apexo/ui/button"
 import { Dialog } from "@apexo/ui/dialog"
+import { Icon } from "@apexo/ui/icon"
+import { Tooltip } from "@apexo/ui/tooltip"
 import { useDialog } from "@apexo/ui/context/dialog"
 import { useLanguage } from "@/context/language"
 import { useSDK } from "@/context/sdk"
@@ -62,6 +64,13 @@ export function createSessionTasks(sessionID: () => string | undefined) {
     const actions = taskActions(scope.client, id, scope.protocol)
     let timer: ReturnType<typeof setTimeout> | undefined
     let revision = 0
+    let failures = 0
+    const scheduleRefresh = () => {
+      if (abort.signal.aborted) return
+      if (typeof document !== "undefined" && document.hidden) return
+      const delay = failures === 0 ? 2_000 : Math.min(15_000, 2_000 * 2 ** Math.min(failures, 3))
+      timer = setTimeout(refresh, delay)
+    }
     const errorText = (error: unknown) =>
       error instanceof SessionRestorationError
         ? language.t("session.restore.failed")
@@ -82,6 +91,7 @@ export function createSessionTasks(sessionID: () => string | undefined) {
         .list(signal)
         .then(async (list) => {
           if (abort.signal.aborted || current !== revision) return
+          failures = list.issues.some((issue) => issue !== "schedules") ? failures + 1 : 0
           setState("items", reconcile(list.items, { key: "key" }))
           setState({ native: list.native, issues: list.issues, error: "", loaded: true })
           const selected = state.selected
@@ -100,10 +110,11 @@ export function createSessionTasks(sessionID: () => string | undefined) {
         })
         .catch((error: unknown) => {
           if (abort.signal.aborted || current !== revision) return
+          failures += 1
           setState("error", errorText(error))
         })
         .finally(() => {
-          if (!abort.signal.aborted && current === revision) timer = setTimeout(refresh, 2_000)
+          if (!abort.signal.aborted && current === revision) scheduleRefresh()
         })
     }
     cancel = async (target) => {
@@ -179,8 +190,19 @@ export function createSessionTasks(sessionID: () => string | undefined) {
           if (!abort.signal.aborted) setState("pending", undefined)
         })
     }
+    const onVisibility = () => {
+      if (typeof document === "undefined") return
+      if (document.hidden) {
+        clearTimeout(timer)
+        return
+      }
+      failures = 0
+      void refresh()
+    }
+    if (typeof document !== "undefined") document.addEventListener("visibilitychange", onVisibility)
     void untrack(refresh)
     onCleanup(() => {
+      if (typeof document !== "undefined") document.removeEventListener("visibilitychange", onVisibility)
       abort.abort()
       clearTimeout(timer)
       refresh = async () => {}
@@ -222,26 +244,46 @@ export function BackgroundTasksButton(props: { tasks: ReturnType<typeof createSe
       onSelect: open,
     },
   ])
+  const unavailable = () =>
+    Boolean(
+      props.tasks.state.error ||
+        (props.tasks.state.native && props.tasks.state.issues.some((issue) => issue !== "schedules")),
+    )
   return (
     <Show when={props.tasks.available()}>
-      <Button data-action="session-tasks" variant="ghost" size="small" onClick={open}>
-        <Show
-          when={props.tasks.state.native}
-          fallback={
-            <>
-              {language.t("tasks.title")} ·{" "}
-              {props.tasks.state.error ? "?" : props.tasks.state.loaded ? props.tasks.running() : "…"}
-            </>
-          }
+      <Tooltip value={language.t("tasks.unavailableHint")} placement="top" inactive={!unavailable()}>
+        <Button
+          data-action="session-tasks"
+          data-status={unavailable() ? "unavailable" : undefined}
+          variant="ghost"
+          size="small"
+          onClick={() => {
+            if (unavailable()) void props.tasks.refresh()
+            open()
+          }}
         >
-          {language.t("tasks.nativeButton", {
-            count:
-              props.tasks.state.error || props.tasks.state.issues.some((issue) => issue !== "schedules")
-                ? "?"
-                : props.tasks.running(),
-          })}
-        </Show>
-      </Button>
+          <Show
+            when={!unavailable()}
+            fallback={
+              <span class="inline-flex items-center gap-1.5 text-text-warning-base">
+                <span>{language.t("tasks.title")}</span>
+                <Icon name="warning" size="small" />
+              </span>
+            }
+          >
+            <Show
+              when={props.tasks.state.native}
+              fallback={
+                <>
+                  {language.t("tasks.title")} · {props.tasks.state.loaded ? props.tasks.running() : "…"}
+                </>
+              }
+            >
+              {language.t("tasks.nativeButton", { count: props.tasks.running() })}
+            </Show>
+          </Show>
+        </Button>
+      </Tooltip>
     </Show>
   )
 }

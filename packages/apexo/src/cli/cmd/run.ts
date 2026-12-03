@@ -21,17 +21,25 @@ import { memoryCaptureText } from "@apexo/tui/util/memory-capture"
 import { effectCmd } from "../effect-cmd"
 import { EOL } from "os"
 import { Filesystem } from "@/util/filesystem"
+import { isRecord } from "@/util/record"
 import { createApexoClient, type ApexoClient, type ToolPart } from "@apexo/sdk/v2/client"
 import { FormatError, FormatUnknownError } from "../error"
 import {
+  DEFAULT_HEADLESS_INACTIVITY_TIMEOUT_SECONDS,
+  formatInactivityTimeoutMessage,
   hasRunGuardrailFlags,
   loadOutputSchema,
+  loadPromptFile,
+  loadSystemPromptFile,
   parseRunGuardrails,
   parseStructuredText,
+  resolveInactivityTimeoutMs,
   validateRunOutputOptions,
+  validateSessionPermissionOptions,
   writeLastMessage,
   type LoadedOutputSchema,
 } from "../run-output-options"
+import { attachmentMetadata, streamingToolContent } from "../native-headless-output"
 import { INTERACTIVE_INPUT_ERROR, readPipedStdin, resolveInteractiveStdin } from "./run/runtime.stdin"
 import { GrokBuildTools } from "@/tool/grok-build"
 import { Permission } from "@/permission"
@@ -288,6 +296,48 @@ const CompatibilityRunCommand = effectCmd({
         type: "string",
         describe: "write the final assistant message to a file",
       })
+      .option("system-prompt-file", {
+        type: "string",
+        describe: "override the agent system prompt with the contents of a file (headless only)",
+      })
+      .option("prompt-file", {
+        type: "string",
+        describe: "read the prompt text from a file",
+      })
+      .option("tools", {
+        type: "string",
+        array: true,
+        nargs: 1,
+        describe: "comma-separated allowlist of built-in tools (headless only)",
+      })
+      .option("disallowed-tools", {
+        type: "string",
+        array: true,
+        nargs: 1,
+        describe: "comma-separated denylist of built-in tools or Agent(...) entries (headless only)",
+      })
+      .option("allow", {
+        type: "string",
+        array: true,
+        nargs: 1,
+        describe: "permission allow rule, e.g. Bash(git *) or Edit(src/**) (repeatable)",
+      })
+      .option("deny", {
+        type: "string",
+        array: true,
+        nargs: 1,
+        describe: "permission deny rule, e.g. Bash(rm *) or Read(.env*) (repeatable)",
+      })
+      .option("image", {
+        type: "string",
+        array: true,
+        nargs: 1,
+        describe: "image file(s) to attach to message",
+      })
+      .option("inactivity-timeout", {
+        type: "number",
+        describe: `seconds of inactivity before aborting a headless run (default: ${DEFAULT_HEADLESS_INACTIVITY_TIMEOUT_SECONDS}, 0 disables)`,
+      })
       .option("ephemeral", {
         type: "boolean",
         default: false,
@@ -490,11 +540,18 @@ const CompatibilityRunCommand = effectCmd({
             inputID: args["input-id"],
             outputSchema: args["output-schema"],
             outputLastMessage: args["output-last-message"],
+            systemPromptFile: args["system-prompt-file"],
+            promptFile: args["prompt-file"],
+            inactivityTimeout: args["inactivity-timeout"],
             model: args.model,
             maxTurns: args["max-turns"],
             maxTokens: args["max-tokens"],
             maxBudgetUsd: args["max-budget-usd"],
             fallbackModel: args["fallback-model"],
+            tools: args.tools,
+            disallowedTools: args["disallowed-tools"],
+            allow: args.allow,
+            deny: args.deny,
           })
           return parseRunGuardrails({
             interactive,
@@ -504,6 +561,10 @@ const CompatibilityRunCommand = effectCmd({
             maxTokens: args["max-tokens"],
             maxBudgetUsd: args["max-budget-usd"],
             fallbackModel: args["fallback-model"],
+            tools: args.tools,
+            disallowedTools: args["disallowed-tools"],
+            allow: args.allow,
+            deny: args.deny,
           })
         } catch (error) {
           return die(error instanceof Error ? error.message : String(error))
@@ -520,12 +581,23 @@ const CompatibilityRunCommand = effectCmd({
 
       const replay = args.replay === false ? false : args.replay || args["replay-limit"] !== undefined
 
-      const root = Filesystem.resolve(process.env.PWD ?? process.cwd())
+      const root = Filesystem.resolve(args.dir ? (process.env.PWD ?? process.cwd()) : process.cwd())
       const outputSchemaSpec: LoadedOutputSchema | undefined = args["output-schema"]
         ? await loadOutputSchema(args["output-schema"], root).catch((error) =>
             die(error instanceof Error ? error.message : String(error)),
           )
         : undefined
+      const systemPrompt: string | undefined = args["system-prompt-file"]
+        ? await loadSystemPromptFile(args["system-prompt-file"], root).catch((error) =>
+            die(error instanceof Error ? error.message : String(error)),
+          )
+        : undefined
+      const promptFileText: string | undefined = args["prompt-file"]
+        ? await loadPromptFile(args["prompt-file"], root).catch((error) =>
+            die(error instanceof Error ? error.message : String(error)),
+          )
+        : undefined
+      const inactivityTimeoutMs = resolveInactivityTimeoutMs(args["inactivity-timeout"])
       const outputLastMessagePath = args["output-last-message"]
         ? path.resolve(root, args["output-last-message"])
         : undefined
@@ -575,22 +647,49 @@ const CompatibilityRunCommand = effectCmd({
             files.push(await readRunAttachment(resolvedPath))
             continue
           }
-          files.push({
-            type: "file",
-            url: pathToFileURL(resolvedPath).href,
-            filename: path.basename(resolvedPath),
-            mime: isDirectory ? "application/x-directory" : "text/plain",
-          })
+          if (isDirectory) {
+            files.push({
+              type: "file",
+              url: pathToFileURL(resolvedPath).href,
+              filename: path.basename(resolvedPath),
+              mime: "application/x-directory",
+            })
+            continue
+          }
+          const { readRunAttachment } = await import("../file-attachment")
+          files.push(await readRunAttachment(resolvedPath))
+        }
+      }
+      if (args.image) {
+        const list = Array.isArray(args.image) ? args.image : [args.image]
+        const { readRunImageAttachment } = await import("../file-attachment")
+        for (const imagePath of list) {
+          const resolvedPath = path.resolve(root, imagePath)
+          if (!(await Filesystem.exists(resolvedPath))) {
+            UI.error(`Image file not found: ${imagePath}`)
+            process.exit(1)
+          }
+          files.push(
+            await readRunImageAttachment(resolvedPath).catch((error) =>
+              die(error instanceof Error ? error.message : String(error)),
+            ),
+          )
         }
       }
 
       const piped = await readPipedStdin(
-        message.trim().length > 0 || Boolean(args.command) || Boolean(args.file?.length) || interactive,
+        message.trim().length > 0 ||
+          Boolean(promptFileText?.trim()) ||
+          Boolean(args.command) ||
+          Boolean(files.length) ||
+          interactive,
       )
-      message = resolveRunInput(message, piped) ?? ""
-      const initialInput = resolveRunInput(rawMessage, piped)
+      const combinedMessage = [promptFileText, message].filter(Boolean).join("\n")
+      const combinedRawMessage = [promptFileText, rawMessage].filter(Boolean).join("\n")
+      message = resolveRunInput(combinedMessage, piped) ?? ""
+      const initialInput = resolveRunInput(combinedRawMessage, piped)
 
-      if (message.trim().length === 0 && !args.command && !interactive) {
+      if (message.trim().length === 0 && files.length === 0 && !args.command && !interactive) {
         UI.error("You must provide a message or a command")
         process.exit(1)
       }
@@ -600,8 +699,20 @@ const CompatibilityRunCommand = effectCmd({
         process.exit(1)
       }
 
+      const cliPermissionRules: PermissionV1.Ruleset = [
+        ...(guardrails.permissionRules ?? []).map((rule) => ({
+          permission: rule.action,
+          action: rule.effect,
+          pattern: rule.resource,
+        })),
+        ...(guardrails.disallowedTools ?? []).map((toolName) => ({
+          permission: toolName,
+          action: "deny" as const,
+          pattern: "*",
+        })),
+      ]
       const rules: PermissionV1.Ruleset = interactive
-        ? []
+        ? cliPermissionRules
         : [
             {
               permission: "question",
@@ -618,6 +729,7 @@ const CompatibilityRunCommand = effectCmd({
               action: "deny",
               pattern: "*",
             },
+            ...cliPermissionRules,
           ]
 
       function title() {
@@ -871,12 +983,13 @@ const CompatibilityRunCommand = effectCmd({
                 format: args.format,
                 outputSchema: outputSchemaSpec,
                 outputLastMessage: outputLastMessagePath,
+                systemPrompt,
+                inactivityTimeoutMs,
                 ephemeral: args.ephemeral,
                 guardrails,
                 sandbox: args.sandbox,
               })
             }
-            if (args.fork) throw new Error("Fork is not available on the native terminal transport")
             if (args.command) throw new Error("Native terminal command execution is not available")
             const { runNativeInteractive } = await import("../native-interactive")
             return runNativeInteractive({
@@ -884,6 +997,7 @@ const CompatibilityRunCommand = effectCmd({
               directory,
               session: sessionID,
               continue: args.continue,
+              fork: args.fork,
               agent: args.agent,
               model: pick(args.model),
               variant: args.variant,
@@ -894,6 +1008,7 @@ const CompatibilityRunCommand = effectCmd({
               replay,
               replayLimit: args["replay-limit"],
               sandbox: args.sandbox,
+              permissions: guardrails.permissionRules?.length ? guardrails.permissionRules : undefined,
             })
           }
           if (args.sandbox) {
@@ -905,6 +1020,7 @@ const CompatibilityRunCommand = effectCmd({
             )
           }
         }
+        validateSessionPermissionOptions(args, Boolean(guardrails.permissionRules?.length))
         const sess = await session(sdk)
         if (!sess?.id) {
           UI.error("Session not found")
@@ -986,13 +1102,15 @@ const CompatibilityRunCommand = effectCmd({
             return
           }
           if (part.state.status === "completed") {
+            const filesSummary = attachmentMetadata(part.state.attachments)
             emit("tool_call_update", {
               toolCallId: part.callID,
               status: "completed",
-              content: toolContent(part.state.output),
+              content: streamingToolContent(part.state.output, part.state.attachments),
               rawOutput: {
                 output: part.state.output,
                 ...(part.state.metadata ? { metadata: part.state.metadata } : {}),
+                ...(filesSummary ? { attachments: filesSummary } : {}),
               },
             })
             return
@@ -1023,8 +1141,23 @@ const CompatibilityRunCommand = effectCmd({
           client: ApexoClient,
           events: Awaited<ReturnType<typeof sdk.event.subscribe>>,
           stream: AbortController,
+          promptController: AbortController,
+          inactivityState: { timedOut: boolean; signalled: () => boolean },
         ) {
           const sessions = new Set([sessionID])
+          const isTrackedEvent = (event: { type: string; properties?: unknown }) => {
+            if (event.type === "server.connected" || event.type === "server.heartbeat") return false
+            if (!isRecord(event.properties)) return false
+            const props = event.properties
+            if (typeof props.sessionID === "string" && sessions.has(props.sessionID)) return true
+            if (isRecord(props.part) && typeof props.part.sessionID === "string" && sessions.has(props.part.sessionID))
+              return true
+            return (
+              isRecord(props.info) &&
+              ((typeof props.info.id === "string" && sessions.has(props.info.id)) ||
+                (typeof props.info.parentID === "string" && sessions.has(props.info.parentID)))
+            )
+          }
           let error: string | undefined
           // Grok Build headless contract: after a turn ends, keep running while background work the session started
           // is still going, so the turn its completion wakes is printed too. The limit counts from the latest turn end
@@ -1035,15 +1168,32 @@ const CompatibilityRunCommand = effectCmd({
             quietAt: undefined as number | undefined,
             timer: undefined as ReturnType<typeof setInterval> | undefined,
             stopped: undefined as string | undefined,
+            stopping: undefined as Promise<void> | undefined,
           }
-          const running = async () =>
-            ((await client.experimental.task.list({ sessionID }).catch(() => undefined))?.data ?? []).filter(
-              (task) => task.status === "running" && task.background && task.type !== "scheduler",
-            )
+          const running = async (signal: AbortSignal) =>
+            ((await client.experimental.task.list({ sessionID }, { signal }).catch(() => undefined))?.data ?? [])
+              .filter((task) => task.status === "running" && task.background && task.type !== "scheduler")
+          const stop = (message: string, tasks?: Awaited<ReturnType<typeof running>>) => {
+            if (wait.stopped) return
+            wait.stopped = message
+            wait.stopping = (async () => {
+              // Aborting first suppresses completion wakes from the tasks being cancelled.
+              await client.session.abort({ sessionID }, { signal: AbortSignal.timeout(1000) }).catch(() => undefined)
+              const active = tasks ?? (wait.timer ? await running(AbortSignal.timeout(1000)) : [])
+              const signal = AbortSignal.timeout(1000)
+              await Promise.all(
+                active.map((task) =>
+                  client.experimental.task.cancel({ sessionID, taskID: task.id }, { signal }).catch(() => undefined),
+                ),
+              )
+              promptController.abort()
+              stream.abort()
+            })()
+          }
           const settle = async () => {
-            if (wait.busy || stream.signal.aborted) return
-            const tasks = await running()
-            if (wait.busy) return
+            if (wait.busy || wait.stopped || stream.signal.aborted) return
+            const tasks = await running(stream.signal)
+            if (wait.busy || wait.stopped || stream.signal.aborted) return
             if (!tasks.length) {
               wait.quietAt ??= Date.now()
               if (Date.now() - wait.quietAt >= 2000) stream.abort()
@@ -1052,180 +1202,195 @@ const CompatibilityRunCommand = effectCmd({
             wait.quietAt = undefined
             const seconds = args["background-wait-timeout"]
             if (Date.now() - wait.idleAt < seconds * 1000) return
-            // Aborting first suppresses completion wakes, so stopped work never starts another model turn.
-            await client.session.abort({ sessionID }).catch(() => undefined)
-            await Promise.all(
-              tasks.map((task) =>
-                client.experimental.task.cancel({ sessionID, taskID: task.id }).catch(() => undefined),
-              ),
-            )
             const noun = tasks.length === 1 ? "background task" : "background tasks"
-            wait.stopped = `the wait for background work ran out after ${seconds} s and exit stopped ${tasks.length} ${noun} (${tasks.map((task) => task.title ?? task.id).join(", ")})`
-            stream.abort()
+            stop(
+              `the wait for background work ran out after ${seconds} s and exit stopped ${tasks.length} ${noun} (${tasks.map((task) => task.title ?? task.id).join(", ")})`,
+              tasks,
+            )
           }
           const keepWaiting = async () => {
             if (args.attach || !args["wait-for-background"]) return false
             wait.idleAt = Date.now()
             wait.quietAt = undefined
-            if (!wait.timer && !(await running()).length) return false
+            if (!wait.timer && !(await running(stream.signal)).length) return false
             wait.timer ??= setInterval(() => void settle(), 250)
             return true
           }
 
-          for await (const event of events.stream) {
-            if (event.type === "memory.capture.activity") {
-              if (event.properties.sessionID !== sessionID) continue
-              if (!emit("memory_capture_activity", { ...event.properties }))
-                UI.println(memoryCaptureText(event.properties))
-              continue
-            }
-            if (event.type === "session.created" && event.properties.info.parentID) {
-              if (sessions.has(event.properties.info.parentID)) sessions.add(event.properties.info.id)
-            }
+          const activity = { at: Date.now() }
+          const inactivityTimer =
+            inactivityTimeoutMs > 0
+              ? setInterval(() => {
+                  if (stream.signal.aborted || wait.stopped || inactivityState.signalled()) return
+                  if (Date.now() - activity.at < inactivityTimeoutMs) return
+                  inactivityState.timedOut = true
+                  stop(formatInactivityTimeoutMessage(inactivityTimeoutMs))
+                }, 250)
+              : undefined
+          inactivityTimer?.unref()
 
-            if (
-              event.type === "message.part.delta" &&
-              args.format === "streaming-json" &&
-              event.properties.sessionID === sessionID &&
-              (event.properties.field === "text" || event.properties.field === "reasoning")
-            ) {
-              if (emit(event.properties.field === "reasoning" ? "thought" : "text", { data: event.properties.delta })) {
-                continue
+          try {
+            for await (const event of events.stream) {
+              if (event.type === "session.created" && event.properties.info.parentID) {
+                if (sessions.has(event.properties.info.parentID)) sessions.add(event.properties.info.id)
               }
-            }
-
-            if (
-              event.type === "message.updated" &&
-              event.properties.sessionID === sessionID &&
-              event.properties.info.role === "assistant" &&
-              args.format === "default" &&
-              toggles.get("start") !== true
-            ) {
-              UI.empty()
-              UI.println(`> ${event.properties.info.agent} · ${event.properties.info.modelID}`)
-              UI.empty()
-              toggles.set("start", true)
-            }
-
-            if (event.type === "message.part.updated") {
-              const part = event.properties.part
-              if (part.sessionID !== sessionID) continue
-
-              if (args.format === "streaming-json" && part.type === "tool") {
-                emitStreamingTool(part)
+              if (isTrackedEvent(event)) activity.at = Date.now()
+              if (event.type === "memory.capture.activity") {
+                if (event.properties.sessionID !== sessionID) continue
+                if (!emit("memory_capture_activity", { ...event.properties }))
+                  UI.println(memoryCaptureText(event.properties))
                 continue
-              }
-
-              if (part.type === "tool" && (part.state.status === "completed" || part.state.status === "error")) {
-                if (emit("tool_use", { part })) continue
-                if (part.state.status === "completed") {
-                  await tool(part)
-                  continue
-                }
-                await toolError(part)
-                UI.error(part.state.error)
               }
 
               if (
-                part.type === "tool" &&
-                part.tool === "task" &&
-                part.state.status === "running" &&
-                args.format === "default"
+                event.type === "message.part.delta" &&
+                args.format === "streaming-json" &&
+                event.properties.sessionID === sessionID &&
+                (event.properties.field === "text" || event.properties.field === "reasoning")
               ) {
-                if (toggles.get(part.id) === true) continue
-                await tool(part)
-                toggles.set(part.id, true)
-              }
-
-              if (part.type === "step-start") {
-                if (emit("step_start", { part })) continue
-              }
-
-              if (part.type === "step-finish") {
-                if (emit("step_finish", { part })) continue
-              }
-
-              if (part.type === "text" && part.time?.end && args.format !== "streaming-json") {
-                printedTextParts.add(part.id)
-                if (emit("text", { part })) continue
-                const text = part.text.trim()
-                if (!text) continue
-                if (!process.stdout.isTTY) {
-                  process.stdout.write(text + EOL)
+                if (
+                  emit(event.properties.field === "reasoning" ? "thought" : "text", { data: event.properties.delta })
+                ) {
                   continue
                 }
-                UI.empty()
-                UI.println(text)
-                UI.empty()
               }
 
-              if (part.type === "reasoning" && part.time?.end && args.format !== "streaming-json") {
-                if (emit("reasoning", { part })) continue
-                if (!thinking) continue
-                const text = part.text.trim()
-                if (!text) continue
-                const line = `Thinking: ${text}`
-                if (process.stdout.isTTY) {
-                  UI.empty()
-                  UI.println(`${UI.Style.TEXT_DIM}\u001b[3m${line}\u001b[0m${UI.Style.TEXT_NORMAL}`)
-                  UI.empty()
+              if (
+                event.type === "message.updated" &&
+                event.properties.sessionID === sessionID &&
+                event.properties.info.role === "assistant" &&
+                args.format === "default" &&
+                toggles.get("start") !== true
+              ) {
+                UI.empty()
+                UI.println(`> ${event.properties.info.agent} · ${event.properties.info.modelID}`)
+                UI.empty()
+                toggles.set("start", true)
+              }
+
+              if (event.type === "message.part.updated") {
+                const part = event.properties.part
+                if (part.sessionID !== sessionID) continue
+
+                if (args.format === "streaming-json" && part.type === "tool") {
+                  emitStreamingTool(part)
                   continue
                 }
-                process.stdout.write(line + EOL)
-              }
-            }
 
-            if (event.type === "session.error") {
-              const props = event.properties
-              if (props.sessionID !== sessionID || !props.error) continue
-              const formatted = FormatError(props.error)
-              let err = formatted ?? String(props.error.name)
-              if (!formatted && "data" in props.error && props.error.data && "message" in props.error.data) {
-                err = String(props.error.data.message)
-              }
-              error = error ? error + EOL + err : err
-              if (printedErrors.has(err)) continue
-              printedErrors.add(err)
-              if (args.format === "streaming-json") {
-                emit("error", { message: err })
-                continue
-              }
-              if (emit("error", { error: props.error })) continue
-              UI.error(err)
-            }
+                if (part.type === "tool" && (part.state.status === "completed" || part.state.status === "error")) {
+                  if (emit("tool_use", { part })) continue
+                  if (part.state.status === "completed") {
+                    await tool(part)
+                    continue
+                  }
+                  await toolError(part)
+                  UI.error(part.state.error)
+                }
 
-            if (event.type === "session.status" && event.properties.sessionID === sessionID) {
-              wait.busy = event.properties.status.type !== "idle"
-              if (wait.busy) {
-                wait.quietAt = undefined
-                continue
-              }
-              if (await keepWaiting()) continue
-              stream.abort()
-            }
+                if (
+                  part.type === "tool" &&
+                  part.tool === "task" &&
+                  part.state.status === "running" &&
+                  args.format === "default"
+                ) {
+                  if (toggles.get(part.id) === true) continue
+                  await tool(part)
+                  toggles.set(part.id, true)
+                }
 
-            if (event.type === "permission.asked") {
-              const permission = event.properties
-              if (!sessions.has(permission.sessionID)) continue
+                if (part.type === "step-start") {
+                  if (emit("step_start", { part })) continue
+                }
 
-              if (auto) {
-                await client.permission.reply({
-                  requestID: permission.id,
-                  reply: "once",
-                })
-              } else {
-                const rejectedMessage = `permission requested: ${permission.permission} (${permission.patterns.join(", ")}); auto-rejecting`
-                error = error ? error + EOL + rejectedMessage : rejectedMessage
-                UI.println(UI.Style.TEXT_WARNING_BOLD + "!", UI.Style.TEXT_NORMAL + rejectedMessage)
-                await client.permission.reply({
-                  requestID: permission.id,
-                  reply: "reject",
-                })
+                if (part.type === "step-finish") {
+                  if (emit("step_finish", { part })) continue
+                }
+
+                if (part.type === "text" && part.time?.end && args.format !== "streaming-json") {
+                  printedTextParts.add(part.id)
+                  if (emit("text", { part })) continue
+                  const text = part.text.trim()
+                  if (!text) continue
+                  if (!process.stdout.isTTY) {
+                    process.stdout.write(text + EOL)
+                    continue
+                  }
+                  UI.empty()
+                  UI.println(text)
+                  UI.empty()
+                }
+
+                if (part.type === "reasoning" && part.time?.end && args.format !== "streaming-json") {
+                  if (emit("reasoning", { part })) continue
+                  if (!thinking) continue
+                  const text = part.text.trim()
+                  if (!text) continue
+                  const line = `Thinking: ${text}`
+                  if (process.stdout.isTTY) {
+                    UI.empty()
+                    UI.println(`${UI.Style.TEXT_DIM}\u001b[3m${line}\u001b[0m${UI.Style.TEXT_NORMAL}`)
+                    UI.empty()
+                    continue
+                  }
+                  process.stdout.write(line + EOL)
+                }
               }
+
+              if (event.type === "session.error") {
+                const props = event.properties
+                if (props.sessionID !== sessionID || !props.error) continue
+                const formatted = FormatError(props.error)
+                let err = formatted ?? String(props.error.name)
+                if (!formatted && "data" in props.error && props.error.data && "message" in props.error.data) {
+                  err = String(props.error.data.message)
+                }
+                error = error ? error + EOL + err : err
+                if (printedErrors.has(err)) continue
+                printedErrors.add(err)
+                if (args.format === "streaming-json") {
+                  emit("error", { message: err })
+                  continue
+                }
+                if (emit("error", { error: props.error })) continue
+                UI.error(err)
+              }
+
+              if (event.type === "session.status" && event.properties.sessionID === sessionID) {
+                wait.busy = event.properties.status.type !== "idle"
+                if (wait.busy) {
+                  wait.quietAt = undefined
+                  continue
+                }
+                if (await keepWaiting()) continue
+                stream.abort()
+              }
+
+              if (event.type === "permission.asked") {
+                const permission = event.properties
+                if (!sessions.has(permission.sessionID)) continue
+
+                if (auto) {
+                  await client.permission.reply({
+                    requestID: permission.id,
+                    reply: "once",
+                  })
+                } else {
+                  const rejectedMessage = `permission requested: ${permission.permission} (${permission.patterns.join(", ")}); auto-rejecting`
+                  error = error ? error + EOL + rejectedMessage : rejectedMessage
+                  UI.println(UI.Style.TEXT_WARNING_BOLD + "!", UI.Style.TEXT_NORMAL + rejectedMessage)
+                  await client.permission.reply({
+                    requestID: permission.id,
+                    reply: "reject",
+                  })
+                }
+              }
+              if (stream.signal.aborted) break
             }
-            if (stream.signal.aborted) break
+          } finally {
+            clearInterval(wait.timer)
+            clearInterval(inactivityTimer)
+            await wait.stopping
           }
-          clearInterval(wait.timer)
           if (wait.stopped) {
             error = error ? error + EOL + wait.stopped : wait.stopped
             if (!emit("error", { message: wait.stopped })) UI.error(wait.stopped)
@@ -1236,7 +1401,7 @@ const CompatibilityRunCommand = effectCmd({
           }
           return error
         }
-        const cwd = args.attach ? (directory ?? sess.directory ?? (await current(sdk))) : (directory ?? root)
+        const cwd = sess.directory ?? directory ?? (await current(sdk))
         const client = args.attach ? attachSDK(cwd) : sdk
 
         // Validate agent if specified
@@ -1266,12 +1431,14 @@ const CompatibilityRunCommand = effectCmd({
 
         if (!interactive) {
           const stream = new AbortController()
-          const events = await client.event.subscribe(undefined, { signal: stream.signal })
-          const completed = loop(client, events, stream).catch((e) => {
+          const promptController = new AbortController()
+          let signalCode: number | undefined
+          const inactivityState = { timedOut: false, signalled: () => signalCode !== undefined }
+          const events = await client.event.subscribe({ directory: cwd }, { signal: stream.signal })
+          const completed = loop(client, events, stream, promptController, inactivityState).catch((e) => {
             console.error(e)
             process.exitCode = 1
           })
-          let signalCode: number | undefined
           const handleSignal = (sig: "SIGINT" | "SIGTERM") => {
             if (signalCode !== undefined) return
             signalCode = sig === "SIGINT" ? 130 : 143
@@ -1302,7 +1469,8 @@ const CompatibilityRunCommand = effectCmd({
           }
           const lastAssistantText = async (responseData?: PromptResponseData) => {
             const messages = (await client.session.messages({ sessionID }).catch(() => undefined))?.data ?? []
-            const parts = messages.findLast((item) => item.info.role === "assistant")?.parts ?? responseData?.parts ?? []
+            const parts =
+              messages.findLast((item) => item.info.role === "assistant")?.parts ?? responseData?.parts ?? []
             return parts.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("\n\n")
           }
           async function finish(responseData?: PromptResponseData) {
@@ -1340,7 +1508,10 @@ const CompatibilityRunCommand = effectCmd({
             }
             if (responseData?.info?.error) {
               const rawError = responseData.info.error
-              const dataMsg = "data" in rawError && rawError.data && "message" in rawError.data ? String(rawError.data.message) : undefined
+              const dataMsg =
+                "data" in rawError && rawError.data && "message" in rawError.data
+                  ? String(rawError.data.message)
+                  : undefined
               emitFailure(FormatError(rawError) ?? dataMsg ?? formatRunError(rawError), rawError)
               process.exitCode = 1
             }
@@ -1364,19 +1535,30 @@ const CompatibilityRunCommand = effectCmd({
               if (outputLastMessagePath) await writeLastMessage(outputLastMessagePath, formattedJson + "\n")
               return
             }
-            if (outputLastMessagePath) await writeLastMessage(outputLastMessagePath, await lastAssistantText(responseData))
+            if (outputLastMessagePath)
+              await writeLastMessage(outputLastMessagePath, await lastAssistantText(responseData))
           }
 
           try {
             if (args.command) {
-              const result = await client.session.command({
-                sessionID,
-                agent,
-                model: args.model,
-                command: args.command,
-                arguments: message,
-                variant: args.variant,
-              })
+              const result = await client.session
+                .command(
+                  {
+                    sessionID,
+                    agent,
+                    model: args.model,
+                    command: args.command,
+                    arguments: message,
+                    variant: args.variant,
+                  },
+                  { signal: promptController.signal },
+                )
+                .catch((error) => ({ error, data: undefined }))
+              if (inactivityState.timedOut) {
+                await completed
+                process.exitCode = 1
+                return
+              }
               if (result.error) {
                 if (signalCode !== undefined) {
                   await Promise.race([completed, Bun.sleep(3500)])
@@ -1397,17 +1579,28 @@ const CompatibilityRunCommand = effectCmd({
             }
 
             const model = pick(args.model)
-            const result = await client.session.prompt({
-              sessionID,
-              agent,
-              model,
-              variant: args.variant,
-              ...(outputSchemaSpec
-                ? { format: { type: "json_schema" as const, schema: outputSchemaSpec.schema } }
-                : {}),
-              // The prompt is sent as typed; only --command arguments keep their shell-style quoting.
-              parts: [...files, { type: "text", text: initialInput ?? "" }],
-            })
+            const result = await client.session
+              .prompt(
+                {
+                  sessionID,
+                  agent,
+                  model,
+                  variant: args.variant,
+                  ...(systemPrompt !== undefined ? { system: systemPrompt } : {}),
+                  ...(outputSchemaSpec
+                    ? { format: { type: "json_schema" as const, schema: outputSchemaSpec.schema } }
+                    : {}),
+                  // The prompt is sent as typed; only --command arguments keep their shell-style quoting.
+                  parts: [...files, { type: "text", text: initialInput ?? "" }],
+                },
+                { signal: promptController.signal },
+              )
+              .catch((error) => ({ error, data: undefined }))
+            if (inactivityState.timedOut) {
+              await completed
+              process.exitCode = 1
+              return
+            }
             if (result.error) {
               if (signalCode !== undefined) {
                 await Promise.race([completed, Bun.sleep(3500)])
@@ -1547,7 +1740,7 @@ export const RunCommand: typeof CompatibilityRunCommand = {
     const guardrailsRequested = hasRunGuardrailFlags(args)
     if (guardrailsRequested && args["session-protocol"] === "compatibility") {
       throw new Error(
-        "Execution guardrails (--max-turns, --max-tokens, --max-budget-usd, --fallback-model) require --session-protocol native or auto",
+        "Execution guardrails (--max-turns, --max-tokens, --max-budget-usd, --fallback-model, --tools, --disallowed-tools) require --session-protocol native or auto",
       )
     }
     if (
@@ -1586,6 +1779,18 @@ function defaultRunArgs(subcommand: string): RunHandlerArgs {
     outputSchema: undefined,
     "output-last-message": undefined,
     outputLastMessage: undefined,
+    "system-prompt-file": undefined,
+    systemPromptFile: undefined,
+    "prompt-file": undefined,
+    promptFile: undefined,
+    tools: undefined,
+    "disallowed-tools": undefined,
+    disallowedTools: undefined,
+    allow: undefined,
+    deny: undefined,
+    image: undefined,
+    "inactivity-timeout": undefined,
+    inactivityTimeout: undefined,
     o: undefined,
     ephemeral: false,
     attempts: undefined,
@@ -1643,6 +1848,8 @@ type MiniCommandInput = {
   model?: string
   agent?: string
   prompt?: string
+  allow?: string[]
+  deny?: string[]
   replay?: boolean
   replayLimit?: number
   demo?: boolean
@@ -1658,6 +1865,8 @@ export async function runMini(input: MiniCommandInput) {
     fork: input.fork,
     model: input.model,
     agent: input.agent,
+    allow: input.allow,
+    deny: input.deny,
     attach: input.attach,
     "session-protocol": input.sessionProtocol ?? "auto",
     sessionProtocol: input.sessionProtocol ?? "auto",

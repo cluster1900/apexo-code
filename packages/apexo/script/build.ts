@@ -159,6 +159,7 @@ for (const item of targets) {
   await stageWorkflowInterpreter(`dist/${name}/bin`, item)
 
   const workerPath = "./src/cli/tui/worker.ts"
+  const workflowWorkerPath = "./src/cli/workflow-js-worker.ts"
   const treeSitterWorkerPath = "opentui-tree-sitter-worker.js"
   const bunfsRoot = item.os === "win32" ? "B:/~BUN/root/" : "/$bunfs/root/"
 
@@ -188,6 +189,7 @@ for (const item of targets) {
     entrypoints: [
       "./src/index.ts",
       workerPath,
+      workflowWorkerPath,
       treeSitterWorkerPath,
       ...(embeddedFileMap ? ["apexo-web-ui.gen.ts"] : []),
     ],
@@ -197,6 +199,7 @@ for (const item of targets) {
       APEXO_MODELS_DEV: generated.modelsData,
       OTUI_TREE_SITTER_WORKER_PATH: bunfsRoot + treeSitterWorkerPath,
       APEXO_WORKER_PATH: workerPath,
+      APEXO_WORKFLOW_JS_WORKER_PATH: JSON.stringify(workflowWorkerPath),
       APEXO_CHANNEL: `'${Script.channel}'`,
       APEXO_LIBC: item.os === "linux" ? `'${item.abi ?? "glibc"}'` : "",
       ...(item.os === "linux" ? { "process.env.OPENTUI_LIBC": JSON.stringify(item.abi ?? "glibc") } : {}),

@@ -25,18 +25,21 @@ import { ModelsDev } from "../models-dev"
 import { Npm } from "../npm"
 import { PluginV2 } from "../plugin"
 import { PluginBundleState } from "../plugin-bundle-state"
+import { CustomProviders } from "../provider/custom"
 import { Reference } from "../reference"
 import { SkillV2 } from "../skill"
 import { State } from "../state"
 import { FetchHttpClient, HttpClient } from "effect/unstable/http"
 import { AgentPlugin } from "./agent"
 import { CommandPlugin } from "./command"
+import { ImportedProviderPlugin } from "./custom-providers"
 import { ModelsDevPlugin } from "./models-dev"
 import { ProviderPlugins } from "./provider"
 import { SkillPlugin } from "./skill"
 import { VariantPlugin } from "./variant"
 
 export type Requirements =
+  | CustomProviders.Service
   | Antigravity.Service
   | AgentV2.Service
   | Catalog.Service
@@ -74,6 +77,7 @@ const layer = Layer.effect(
   Service,
   Effect.gen(function* () {
     const catalog = yield* Catalog.Service
+    const imported = yield* CustomProviders.Service
     const antigravity = yield* Antigravity.Service
     const commands = yield* CommandV2.Service
     const plugin = yield* PluginV2.Service
@@ -99,6 +103,7 @@ const layer = Layer.effect(
             .effect(context)
             .pipe(
               Effect.provideService(Catalog.Service, catalog),
+              Effect.provideService(CustomProviders.Service, imported),
               Effect.provideService(Antigravity.Service, antigravity),
               Effect.provideService(CommandV2.Service, commands),
               Effect.provideService(Integration.Service, integration),
@@ -134,6 +139,7 @@ const layer = Layer.effect(
         for (const item of ProviderPlugins) yield* add(item)
         yield* add(ConfigExternalPlugin.Plugin)
         yield* add(ConfigProviderPlugin.Plugin)
+        yield* add(ImportedProviderPlugin)
         yield* add(VariantPlugin.Plugin)
       }),
     ).pipe(
@@ -147,6 +153,7 @@ const layer = Layer.effect(
 )
 
 export const locationLayer = layer.pipe(
+  Layer.provideMerge(CustomProviders.layer),
   Layer.provideMerge(Config.locationLayer),
   Layer.provideMerge(FetchHttpClient.layer),
   Layer.provide(PluginBundleState.layer),
@@ -156,6 +163,7 @@ export const node = makeLocationNode({
   name: "plugin-internal",
   layer,
   deps: [
+    CustomProviders.node,
     Antigravity.node,
     Catalog.node,
     CommandV2.node,

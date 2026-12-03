@@ -344,7 +344,7 @@ export type QuestionReply = Parameters<ApexoClient["question"]["reply"]>[0] & { 
 
 export type QuestionReject = Parameters<ApexoClient["question"]["reject"]>[0] & { sessionID?: string }
 
-export type RunTuiConfig = Pick<TuiConfig.Resolved, "keybinds" | "leader_timeout" | "diff_style">
+export type RunTuiConfig = Pick<TuiConfig.Resolved, "keybinds" | "leader_timeout" | "diff_style" | "status_line">
 
 // Lifecycle phase of a scrollback entry. "start" opens the entry, "progress"
 // appends content (coalesced in the footer queue), "final" closes it.

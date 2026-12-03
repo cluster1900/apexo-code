@@ -49,6 +49,11 @@ const nativeModels = [
   { id: "gemini-flash-high", name: "Gemini Flash (High)", supportsThinking: true },
   { id: "gemini-flash-tiered", name: "Gemini Flash", supportsThinking: true },
   { id: "gemini-pro-tiered", name: "gemini-pro-tiered", supportsThinking: true },
+  ...["high", "xhigh", "medium", "low"].map((effort) => ({
+    id: `gemini-4-neon-${effort}`,
+    name: `Gemini 4 Neon (${effort === "xhigh" ? "XHigh" : effort})`,
+    supportsThinking: true,
+  })),
   { id: "gpt-oss-120b-medium", name: "GPT-OSS 120B (Medium)" },
 ]
 const nativeLayer = Layer.succeed(Antigravity.Service, {
@@ -94,7 +99,9 @@ describe("native agy credentials", () => {
     ).toEqual(["claude", "gemini"])
   })
 
-  test("groups native tiers, preserves their order for Default, and only advertises available levels", () => {
+  test("groups native tiers including xhigh, preserves their order for Default, and only advertises available levels", () => {
+    expect(Antigravity.userAgent).toBe("antigravity/cli/1.5.16")
+    expect(route.defaults.headers?.["user-agent"]).toBe("antigravity/cli/1.5.16")
     const models = Antigravity.modelGroups(nativeModels)
     expect(models.find((model) => model.id === "gemini-pro")?.name).toBe("gemini-pro")
     expect(models.filter((model) => model.status === "active").map((model) => model.id)).toEqual([
@@ -102,8 +109,24 @@ describe("native agy credentials", () => {
       "claude-sonnet-5-5",
       "gemini-flash",
       "gemini-pro",
+      "gemini-4-neon",
       "gpt-oss-120b",
     ])
+    expect(models.find((model) => model.id === "gemini-4-neon")).toMatchObject({
+      name: "Gemini 4 Neon",
+      nativeID: "gemini-4-neon-high",
+      variants: [
+        { id: "low", modelID: "gemini-4-neon-low", thinkingLevel: undefined },
+        { id: "medium", modelID: "gemini-4-neon-medium", thinkingLevel: undefined },
+        { id: "high", modelID: "gemini-4-neon-high", thinkingLevel: undefined },
+        { id: "xhigh", modelID: "gemini-4-neon-xhigh", thinkingLevel: undefined },
+      ],
+    })
+    expect(models.find((model) => model.id === "gemini-4-neon-xhigh")).toMatchObject({
+      status: "deprecated",
+      name: "Gemini 4 Neon",
+      nativeID: "gemini-4-neon-xhigh",
+    })
     expect(models.find((model) => model.id === "claude-sonnet-5-5")).toMatchObject({
       name: "Claude Sonnet 5.5",
       nativeID: "claude-sonnet-5-5-high",
@@ -415,6 +438,7 @@ provider.instance("V1 model and reasoning selection reach matching native IDs wi
       "claude-sonnet-5-5-low",
       "gemini-flash",
       "gemini-pro",
+      "gemini-4-neon",
       "gpt-oss-120b",
       "fixture-model",
     ]) {

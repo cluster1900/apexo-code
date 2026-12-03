@@ -111,6 +111,10 @@ type RunFooterOptions = {
   hooksActions?: import("@apexo/tui/component/hooks-browser").HooksActions
   feedbackActions?: import("@apexo/tui/component/feedback-browser").FeedbackActions
   memoryActions?: import("@apexo/tui/component/memory-browser").MemoryBrowserActions
+  renderStatusLine?: (
+    context: import("@apexo/schema/status-line").StatusLine.Context,
+    signal: AbortSignal,
+  ) => Promise<import("@apexo/schema/status-line").StatusLine.Rendered | undefined>
   onEditorOpen: (input: { value: string }) => Promise<string | undefined>
   onExit?: () => void
   onSubagentSelect?: (sessionID: string | undefined) => void
@@ -186,6 +190,7 @@ export class RunFooter implements FooterApi {
   private closed = false
   private destroyed = false
   private prompts = new Set<(input: RunPrompt) => void>()
+  private readonly promptReady = Promise.withResolvers<void>()
   private queuedRemoves = new Set<(messageID: string) => boolean | Promise<boolean>>()
   private closes = new Set<() => void>()
   // Microtask-coalesced commit queue. Flushed on next microtask or on close/destroy.
@@ -366,6 +371,7 @@ export class RunFooter implements FooterApi {
               feedbackActions: options.feedbackActions,
               hooksActions: options.hooksActions,
               commandSandboxActions: options.commandSandboxActions,
+              renderStatusLine: options.renderStatusLine,
               onEditorOpen: options.onEditorOpen,
               onInputClear: footer.handleInputClear,
               onExitRequest: footer.handleExit,
@@ -400,6 +406,7 @@ export class RunFooter implements FooterApi {
 
   public onPrompt(fn: (input: RunPrompt) => void): () => void {
     this.prompts.add(fn)
+    this.promptReady.resolve()
     return () => {
       this.prompts.delete(fn)
     }
@@ -703,6 +710,7 @@ export class RunFooter implements FooterApi {
     }
 
     this.closed = true
+    this.promptReady.resolve()
     for (const fn of [...this.closes]) {
       fn()
     }
@@ -864,18 +872,19 @@ export class RunFooter implements FooterApi {
     }
   }
 
-  private handlePrompt = (input: RunPrompt): boolean => {
-    if (this.isClosed) {
+  private handlePrompt = async (input: RunPrompt): Promise<boolean> => {
+    // The footer can receive input while the runtime is bootstrapping its transport.
+    if (!this.isClosed && this.prompts.size === 0) {
+      this.setNotice("starting session")
+      await this.promptReady.promise
+    }
+
+    if (this.isClosed || this.prompts.size === 0) {
       return false
     }
 
     if (this.state().first) {
       this.patch({ first: false })
-    }
-
-    if (this.prompts.size === 0) {
-      this.setNotice("input queue unavailable")
-      return false
     }
 
     for (const fn of [...this.prompts]) {

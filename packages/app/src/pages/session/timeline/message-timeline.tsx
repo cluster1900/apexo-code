@@ -39,6 +39,7 @@ import { Dialog } from "@apexo/ui/dialog"
 import { DialogFooter, DialogHeader, DialogTitleGroup, DialogV2 } from "@apexo/ui/v2/dialog-v2"
 import { InlineInput } from "@apexo/ui/inline-input"
 import { ButtonV2 } from "@apexo/ui/v2/button-v2"
+import { SessionEvent } from "@apexo/schema/session-event"
 import { SessionRetry } from "@apexo/session-ui/session-retry"
 import { isScrollKeyTarget, scrollKey, scrollKeyOwner, ScrollView } from "@apexo/ui/scroll-view"
 import { StickyAccordionHeader } from "@apexo/ui/sticky-accordion-header"
@@ -837,12 +838,16 @@ export function MessageTimeline(props: {
     return true
   }
 
-  const navigateParent = () => {
-    const id = parentID()
-    if (!id) return
+  const navigateSession = (id: string) => {
     navigate(
       params.serverKey ? sessionHref(requireServerKey(params.serverKey), id) : legacySessionHref(sdk().directory, id),
     )
+  }
+
+  const navigateParent = () => {
+    const id = parentID()
+    if (!id) return
+    navigateSession(id)
   }
 
   function DialogDeleteSession(props: { sessionID: string }) {
@@ -1088,12 +1093,37 @@ export function MessageTimeline(props: {
           if (!settings.general.newLayoutDesigns()) return []
           return getMsgParts(userMessageRow().userMessageID).flatMap((part) => MessageComment.fromPart(part) ?? [])
         })
+        const peerSender = createMemo(() => {
+          for (const part of getMsgParts(userMessageRow().userMessageID)) {
+            if (part.type !== "text") continue
+            const sender = SessionEvent.readPeerSender(part.metadata)
+            if (sender) return sender
+          }
+          return undefined
+        })
         return (
           <TimelineRowFrame row={userMessageRow}>
             <Show when={message()}>
               {(message) => (
                 <div data-slot="session-turn-message-container" class="w-full px-4 md:px-5">
                   <div data-slot="session-turn-message-content" aria-live="off">
+                    <Show when={peerSender()}>
+                      {(sender) => (
+                        <div class="mb-1 flex items-center gap-1.5 text-12-regular text-text-weak">
+                          <button
+                            type="button"
+                            class="hover:underline text-left cursor-pointer"
+                            onClick={() => navigateSession(sender().fromSessionID)}
+                          >
+                            {language.t("session.message.fromPeer", {
+                              sender: sender().fromDescription
+                                ? `${sender().fromDescription} (${sender().fromSessionID.slice(0, 12)})`
+                                : sender().fromSessionID,
+                            })}
+                          </button>
+                        </div>
+                      )}
+                    </Show>
                     <Message
                       message={message()}
                       parts={getMsgParts(userMessageRow().userMessageID)}

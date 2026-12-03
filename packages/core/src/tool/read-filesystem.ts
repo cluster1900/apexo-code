@@ -82,6 +82,7 @@ export class TextPage extends Schema.Class<TextPage>("ReadTool.TextPage")({
   offset: PositiveInt,
   truncated: Schema.Boolean,
   next: PositiveInt.pipe(Schema.optional),
+  loaded: Schema.Array(Schema.String).pipe(Schema.optional),
 }) {}
 
 export class ListPage extends Schema.Class<ListPage>("ReadTool.ListPage")({
