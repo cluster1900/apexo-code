@@ -1,4 +1,6 @@
-const SECRET_QUERY_KEY = /(token|key|secret|password|passwd|pwd|auth|sig|signature|credential|cookie|session)/i
+const SECRET_QUERY_KEY =
+  /(token|key|secret|password|passwd|pwd|auth|sig|signature|credential|cookie|session|jwt|assertion|bearer|code|sas)/i
+const JWT_VALUE = /^eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*$/
 const FLAG_WITH_SECRET = /(--?(?:password|passwd|pwd|token|secret|auth|key|psk|cookie|proxy-user|user)\s*=?\s*)(\S+)/gi
 const BEARER_PATTERN = /(Bearer\s+)[A-Za-z0-9._~+/=-]+/gi
 
@@ -17,8 +19,8 @@ export function redactUrl(value) {
       parsed.password = "***"
       changed = true
     }
-    for (const key of Array.from(parsed.searchParams.keys())) {
-      if (!SECRET_QUERY_KEY.test(key)) continue
+    for (const [key, paramValue] of Array.from(parsed.searchParams.entries())) {
+      if (!SECRET_QUERY_KEY.test(key) && !JWT_VALUE.test(paramValue)) continue
       parsed.searchParams.set(key, "***")
       changed = true
     }
@@ -162,12 +164,23 @@ export function parseHostPort(proxyUrl) {
       parsed.protocol === "https:" ? 443 : parsed.protocol.startsWith("socks") ? 1080 : 80
     const port = parsed.port ? Number(parsed.port) : defaultPort
     if (!parsed.hostname || !Number.isInteger(port) || port < 1 || port > 65535) return undefined
-    return {
+    const result = {
       protocol: parsed.protocol.replace(/:$/, ""),
       host: parsed.hostname,
       port,
       redacted: redactUrl(withScheme),
     }
+    // Keep Basic proxy auth non-enumerable so JSON serialization never leaks credentials.
+    if (parsed.username || parsed.password) {
+      const token = Buffer.from(
+        `${decodeURIComponent(parsed.username)}:${decodeURIComponent(parsed.password)}`,
+      ).toString("base64")
+      Object.defineProperty(result, "proxyAuthorization", {
+        value: `Basic ${token}`,
+        enumerable: false,
+      })
+    }
+    return result
   } catch {
     return undefined
   }

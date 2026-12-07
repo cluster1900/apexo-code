@@ -137,6 +137,13 @@ function directHttpRequest(target, timeoutMs, family) {
     let certInfo
     let tlsProtocol
     let remoteAddress
+    let settled = false
+    const finish = (result) => {
+      if (settled) return
+      settled = true
+      clearTimeout(deadline)
+      resolve(result)
+    }
     const req = mod.request(
       {
         hostname: target.host,
@@ -153,14 +160,8 @@ function directHttpRequest(target, timeoutMs, family) {
       (res) => {
         const chunks = []
         let size = 0
-        res.on("data", (chunk) => {
-          if (size < 8192) {
-            chunks.push(chunk)
-            size += chunk.length
-          }
-        })
-        res.on("end", () => {
-          resolve({
+        const complete = () =>
+          finish({
             ok: true,
             statusCode: res.statusCode,
             latencyMs: Date.now() - started,
@@ -169,9 +170,21 @@ function directHttpRequest(target, timeoutMs, family) {
             tls: certInfo,
             body: Buffer.concat(chunks).toString("utf8"),
           })
+        res.on("data", (chunk) => {
+          chunks.push(chunk)
+          size += chunk.length
+          if (size >= 8192) {
+            res.destroy()
+            complete()
+          }
         })
+        res.on("end", complete)
+        res.on("close", complete)
       },
     )
+    const deadline = setTimeout(() => {
+      req.destroy(new Error("timeout"))
+    }, timeoutMs)
     req.on("socket", (socket) => {
       socket.once("connect", () => {
         remoteAddress = socket.remoteAddress
@@ -199,7 +212,7 @@ function directHttpRequest(target, timeoutMs, family) {
       req.destroy(new Error("timeout"))
     })
     req.on("error", (err) => {
-      resolve({
+      finish({
         ok: false,
         latencyMs: Date.now() - started,
         remoteAddress,
@@ -212,24 +225,46 @@ function directHttpRequest(target, timeoutMs, family) {
 
 function httpViaHttpProxy(target, proxyEndpoint, timeoutMs) {
   const started = Date.now()
+  const proxyMod = proxyEndpoint.protocol === "https" ? https : http
   return new Promise((resolve) => {
-    const connectReq = http.request({
+    let settled = false
+    let activeReq
+    let activeSocket
+    const finish = (result) => {
+      if (settled) return
+      settled = true
+      clearTimeout(deadline)
+      resolve(result)
+    }
+    const connectHeaders = proxyEndpoint.proxyAuthorization
+      ? { "proxy-authorization": proxyEndpoint.proxyAuthorization }
+      : {}
+    const connectReq = proxyMod.request({
       host: proxyEndpoint.host,
       port: proxyEndpoint.port,
       method: "CONNECT",
       path: `${target.host}:${target.port}`,
+      headers: connectHeaders,
       timeout: timeoutMs,
     })
+    const deadline = setTimeout(() => {
+      connectReq.destroy(new Error("timeout"))
+      activeReq?.destroy(new Error("timeout"))
+      activeSocket?.destroy()
+      finish({ ok: false, latencyMs: Date.now() - started, error: "timeout" })
+    }, timeoutMs)
     connectReq.once("connect", (res, socket) => {
+      activeSocket = socket
       if (res.statusCode !== 200) {
         socket.destroy()
-        resolve({ ok: false, latencyMs: Date.now() - started, error: `proxy CONNECT ${res.statusCode}` })
+        finish({ ok: false, latencyMs: Date.now() - started, error: `proxy CONNECT ${res.statusCode}` })
         return
       }
       const tlsSocket =
         target.protocol === "https:"
           ? tls.connect({ socket, servername: target.host })
           : socket
+      activeSocket = tlsSocket
       const req = (target.protocol === "https:" ? https : http).request(
         {
           hostname: target.host,
@@ -247,29 +282,33 @@ function httpViaHttpProxy(target, proxyEndpoint, timeoutMs) {
         (httpRes) => {
           const chunks = []
           let size = 0
-          httpRes.on("data", (chunk) => {
-            if (size < 8192) {
-              chunks.push(chunk)
-              size += chunk.length
-            }
-          })
-          httpRes.on("end", () => {
-            resolve({
+          const complete = () =>
+            finish({
               ok: true,
               statusCode: httpRes.statusCode,
               latencyMs: Date.now() - started,
               body: Buffer.concat(chunks).toString("utf8"),
             })
+          httpRes.on("data", (chunk) => {
+            chunks.push(chunk)
+            size += chunk.length
+            if (size >= 8192) {
+              httpRes.destroy()
+              complete()
+            }
           })
+          httpRes.on("end", complete)
+          httpRes.on("close", complete)
         },
       )
+      activeReq = req
       req.on("timeout", () => req.destroy(new Error("timeout")))
-      req.on("error", (err) => resolve({ ok: false, latencyMs: Date.now() - started, error: err.code || err.message }))
+      req.on("error", (err) => finish({ ok: false, latencyMs: Date.now() - started, error: err.code || err.message }))
       req.end()
     })
     connectReq.once("timeout", () => connectReq.destroy(new Error("timeout")))
     connectReq.once("error", (err) =>
-      resolve({ ok: false, latencyMs: Date.now() - started, error: err.code || err.message }),
+      finish({ ok: false, latencyMs: Date.now() - started, error: err.code || err.message }),
     )
     connectReq.end()
   })

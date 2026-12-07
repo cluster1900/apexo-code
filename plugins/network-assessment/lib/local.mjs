@@ -234,8 +234,8 @@ export function parseListeningPorts(text, platform = process.platform) {
   return listeners.sort((a, b) => a.port - b.port)
 }
 
-function classifyInterfaceRole(name, hardwarePort, addresses) {
-  if (name === "lo" || name === "lo0" || addresses.every((a) => a.internal)) return "loopback"
+export function classifyInterfaceRole(name, hardwarePort, addresses) {
+  if (name === "lo" || name === "lo0" || (addresses.length > 0 && addresses.every((a) => a.internal))) return "loopback"
   if (isTunnelInterfaceName(name)) return "tunnel"
   if (/^(docker\d*|br-[a-z0-9]+|veth[a-z0-9]+|virbr\d+|vmnet\d+|vmenet\d+|bridge\d+|podman\d+|cni\d+|flannel\.\d+|cali[a-z0-9]+|lxcbr\d+|anpi\d+|awdl\d+|llw\d+|ap\d+)$/i.test(name)) {
     return "virtual-or-container"

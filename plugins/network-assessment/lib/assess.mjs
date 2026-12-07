@@ -291,10 +291,13 @@ export function formatMarkdownReport(report) {
     }`,
   )
 
-  if (connectivity && !connectivity.externalSkipped) {
-    lines.push(``, `## 4. Extranet & Target Connectivity`)
+  if (connectivity) {
     const allProbes = [...(connectivity.extranetProbes ?? []), ...(connectivity.customTargets ?? [])]
     if (allProbes.length > 0) {
+      lines.push(
+        ``,
+        connectivity.externalSkipped ? `## 4. Custom Target Connectivity` : `## 4. Extranet & Target Connectivity`,
+      )
       lines.push(`| Target | Status | Latency | Route / Interface | DNS / TLS Notes |`)
       lines.push(`| --- | --- | --- | --- | --- |`)
       for (const probe of allProbes) {

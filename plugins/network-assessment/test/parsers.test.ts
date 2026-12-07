@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { buildFindings, formatMarkdownReport } from "../lib/assess.mjs"
 import { parseEtcHosts, parseResolvConf, parseScutilDns, parseScutilProxy } from "../lib/dns-proxy.mjs"
 import {
+  classifyInterfaceRole,
   parseArpTable,
   parseIfconfigMetadata,
   parseLinuxRoutes,
@@ -35,6 +36,9 @@ describe("redaction and IP classification", () => {
     expect(redactUrl("http://alice:supersecret@proxy.corp.local:8080/pac?token=abc123&mode=auto")).toBe(
       "http://***:***@proxy.corp.local:8080/pac?token=***&mode=auto",
     )
+    expect(
+      redactUrl("https://api.corp.local/cb?jwt=secretjwt&assertion=samlval&p=eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.sig"),
+    ).toBe("https://api.corp.local/cb?jwt=***&assertion=***&p=***")
     expect(redactUrl("https://api.example.com/v1")).toBe("https://api.example.com/v1")
   })
 
@@ -65,12 +69,18 @@ describe("redaction and IP classification", () => {
     expect(isFakeIp("198.18/15")).toBe(true)
     expect(isIntranetTarget("172.16.28/24")).toBe(true)
     expect(isIntranetTarget("default")).toBe(false)
-    expect(parseHostPort("socks5://user:pw@127.0.0.1:7891")).toMatchObject({
+    const parsedProxy = parseHostPort("socks5://user:pw@127.0.0.1:7891")
+    expect(parsedProxy).toMatchObject({
       protocol: "socks5",
       host: "127.0.0.1",
       port: 7891,
       redacted: "socks5://***:***@127.0.0.1:7891",
     })
+    expect(JSON.stringify(parsedProxy)).not.toContain("pw")
+    expect(parsedProxy?.proxyAuthorization).toBe(`Basic ${Buffer.from("user:pw").toString("base64")}`)
+    expect(classifyInterfaceRole("utun9", undefined, [])).toBe("tunnel")
+    expect(classifyInterfaceRole("en0", "Wi-Fi", [])).toBe("wifi")
+    expect(classifyInterfaceRole("lo0", undefined, [])).toBe("loopback")
   })
 })
 
@@ -390,5 +400,25 @@ resolver #1
     expect(markdown).toContain("# Local Network & VPN Assessment Report")
     expect(markdown).toContain("utun4")
     expect(markdown).toContain("SSL-Inspection!")
+
+    const offlineWithTarget = formatMarkdownReport({
+      ...mockReport,
+      connectivity: {
+        externalSkipped: true,
+        customTargets: [
+          {
+            label: "http://127.0.0.1:8080/health",
+            target: "http://127.0.0.1:8080/health",
+            ok: true,
+            statusCode: 200,
+            latencyMs: 2,
+            dns: { hasFakeIp: false, addresses: [{ address: "127.0.0.1" }] },
+            route: { interface: "lo0", viaTunnel: false },
+          },
+        ],
+      },
+    })
+    expect(offlineWithTarget).toContain("## 4. Custom Target Connectivity")
+    expect(offlineWithTarget).toContain("http://127.0.0.1:8080/health")
   })
 })

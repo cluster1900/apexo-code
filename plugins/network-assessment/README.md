@@ -2,7 +2,7 @@
 
 Read-only local network, intranet, extranet, VPN/ZTNA, DNS, and proxy assessment plugin for Dev and Ops engineers.
 
-Zero external runtime dependencies: runs directly with Bun or Node.js (>= 18) on macOS, Linux, and Windows (deepest OS inspection on macOS and Linux).
+Zero external runtime dependencies: runs directly with Bun or Node.js (>= 18) on macOS and Linux via the bundled POSIX launchers (`bin/mcp`, `bin/assess`). Windows users can run `node lib/cli.mjs` directly.
 
 ## Install from the Plugins Market (Recommended)
 
