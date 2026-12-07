@@ -1,0 +1,53 @@
+#!/bin/sh
+set -eu
+
+dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+entry="$dir/../lib/mcp-server.mjs"
+
+if [ ! -f "$entry" ]; then
+  printf '%s\n' "network-assessment MCP entrypoint is missing: $entry" >&2
+  exit 1
+fi
+
+find_runtime() {
+  if [ -n "${APEXO_NETWORK_RUNTIME:-}" ] && [ -x "${APEXO_NETWORK_RUNTIME}" ]; then
+    printf '%s\n' "${APEXO_NETWORK_RUNTIME}"
+    return 0
+  fi
+  for candidate in bun node; do
+    if found=$(command -v "$candidate" 2>/dev/null); then
+      printf '%s\n' "$found"
+      return 0
+    fi
+  done
+  for candidate in \
+    "${HOME:-}/.bun/bin/bun" \
+    /opt/homebrew/bin/bun \
+    /usr/local/bin/bun \
+    /opt/homebrew/bin/node \
+    /usr/local/bin/node \
+    /usr/bin/node \
+    "${HOME:-}/.volta/bin/node" \
+    "${HOME:-}/.asdf/shims/node"; do
+    if [ -n "$candidate" ] && [ -x "$candidate" ]; then
+      printf '%s\n' "$candidate"
+      return 0
+    fi
+  done
+  if [ -d "${HOME:-}/.nvm/versions/node" ]; then
+    nvm_node=$(ls -1d "${HOME}/.nvm/versions/node/"*/bin/node 2>/dev/null | sort -V | tail -n 1 || true)
+    if [ -n "$nvm_node" ] && [ -x "$nvm_node" ]; then
+      printf '%s\n' "$nvm_node"
+      return 0
+    fi
+  fi
+  return 1
+}
+
+runtime=$(find_runtime || true)
+if [ -z "$runtime" ]; then
+  printf '%s\n' "network-assessment requires bun or node (>=18) in PATH or standard install locations." >&2
+  exit 1
+fi
+
+exec "$runtime" "$entry" "$@"

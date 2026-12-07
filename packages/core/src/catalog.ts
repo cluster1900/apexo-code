@@ -69,9 +69,19 @@ const layer = Layer.effect(
     const policy = yield* Policy.Service
     const integrations = yield* Integration.Service
 
+    const authHeaders = new Set(["authorization", "x-api-key", "x-goog-api-key", "api-key"])
+    const hasConfiguredAuth = (provider: ProviderV2.Info) => {
+      if (typeof provider.request.body.apiKey === "string") return true
+      if (typeof provider.api.settings?.apiKey === "string" && provider.api.settings.apiKey.trim().length > 0)
+        return true
+      return Object.entries(provider.request.headers).some(
+        ([key, value]) => authHeaders.has(key.toLowerCase()) && value.trim().length > 0,
+      )
+    }
+
     const available = (provider: ProviderV2.Info, integration: Integration.Info | undefined) => {
       if (provider.disabled) return false
-      if (typeof provider.request.body.apiKey === "string") return true
+      if (hasConfiguredAuth(provider)) return true
       if (integration?.connections.length) return true
       return !integration && (provider.imported === true || provider.integrationID === undefined)
     }

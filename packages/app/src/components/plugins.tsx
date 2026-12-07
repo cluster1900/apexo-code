@@ -59,6 +59,8 @@ const ZH_PLUGIN_DESCRIPTIONS: Record<string, string> = {
   "html-css-to-image": "HTML/CSS 转图片 API 集成（托管 OAuth MCP 服务器 + 专用技能）。无需管理浏览器即可生成图片与 PDF、截取网页并使用可复用模板。",
   "pi-security": "Pi Security 官方安全集成（MCP 服务器 + 技能）。调查安全发现、评估安全态势、获取修复建议、开展设计审查并应用安全开发指南。",
   clerk: "Clerk 官方身份认证与用户管理集成。提供框架配置、组织架构、计费、Webhook 与测试指南，并管理 Clerk 应用、用户与实例配置。",
+  "computer-use": "通过本地 MCP 服务器操作本机 macOS 应用并截取窗口截图（需要 macOS 13 或更高版本）。",
+  "network-assessment": "面向运维与开发的只读本地网络与 VPN 评估插件（MCP 服务器 + 技能 + 命令）。全面梳理网卡、内网路由、活跃/失效 VPN 与 ZTNA 隧道、DNS/Split-DNS、代理一致性、直连与代理外网出口 IP 及自定义目标连通性。",
 }
 
 export function PluginsDialog() {

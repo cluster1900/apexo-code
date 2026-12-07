@@ -1,0 +1,5 @@
+{
+  "name": "network-assessment",
+  "version": "0.1.0",
+  "description": "Read-only local network, intranet, extranet, VPN/ZTNA, DNS, and proxy assessment tools and skill for Dev/Ops."
+}

@@ -1,0 +1,27 @@
+{
+  "plugins": {
+    "network-assessment": {
+      "version": "0.1.0",
+      "components": {
+        "skills": [
+          {
+            "name": "network-assessment",
+            "description": "Assess local network topology, intranet/extranet reachability, active and configured VPN/ZTNA tunnels, DNS/split-DNS, and proxy consistency."
+          }
+        ],
+        "commands": [
+          {
+            "name": "assess",
+            "description": "Run a comprehensive read-only local network and VPN assessment."
+          }
+        ],
+        "mcpServers": [
+          {
+            "name": "network",
+            "description": "Zero-dependency read-only local network, VPN, DNS, proxy, and connectivity MCP server."
+          }
+        ]
+      }
+    }
+  }
+}
