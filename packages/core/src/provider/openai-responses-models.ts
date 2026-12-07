@@ -37,3 +37,25 @@ export function openAIResponsesOverride(
   const endpoint = new URL(baseURL)
   if (endpoint.protocol === "https:" || endpoint.protocol === "http:") return "@ai-sdk/openai" as const
 }
+
+/**
+ * Whether a native AI SDK model is served through xAI's Responses API. Explicit `api: "chat"` imports use the
+ * OpenAI-compatible package with `autoResponses: false` and must stay on Chat Completions even under the `xai` ID.
+ */
+export function usesXaiResponses(
+  providerID: string,
+  packageName: string,
+  settings?: Readonly<Record<string, unknown>>,
+) {
+  if (packageName === "@ai-sdk/xai") return true
+  if (providerID !== "xai") return false
+  return !(packageName === "@ai-sdk/openai-compatible" && settings?.autoResponses === false)
+}
+
+/** Maps a V1/models.dev `interleaved` declaration onto the reasoning_content replay setting. */
+export function reasoningContentFallback(interleaved: unknown) {
+  if (interleaved === false) return false
+  const field =
+    typeof interleaved === "object" && interleaved !== null ? Reflect.get(interleaved, "field") : interleaved
+  return field === "reasoning_content" ? true : undefined
+}

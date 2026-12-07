@@ -221,6 +221,10 @@ const lowerMedia = Effect.fn("OpenAIChat.lowerMedia")(function* (part: MediaPart
   return { type: "image_url" as const, image_url: { url: media.dataUrl } }
 })
 
+// Whole-token match so IDs such as `nondeepseek` are not mistaken for DeepSeek; gateways using other aliases opt in
+// through `ModelCompatibility.reasoningContentFallback`.
+const DEEPSEEK_NAME = /(?:^|[^a-z0-9])deepseek(?:[^a-z0-9]|$)/i
+
 const openAICompatibleReasoningContent = (native: unknown) =>
   isRecord(native) && typeof native.reasoning_content === "string" ? native.reasoning_content : undefined
 
@@ -314,7 +318,9 @@ const lowerMessages = Effect.fn("OpenAIChat.lowerMessages")(function* (request: 
   const system: OpenAIChatMessage[] =
     request.system.length === 0 ? [] : [{ role: "system", content: ProviderShared.joinText(request.system) }]
   const messages = [...system]
-  const requiresReasoningContent = `${request.model.id} ${request.model.provider}`.toLowerCase().includes("deepseek")
+  const requiresReasoningContent =
+    request.model.compatibility?.reasoningContentFallback ??
+    [request.model.id, request.model.provider].some((value) => DEEPSEEK_NAME.test(value))
   const pendingImages: Array<Schema.Schema.Type<typeof OpenAIChatUserContent>> = []
   const flushImages = () => {
     if (pendingImages.length === 0) return

@@ -15,6 +15,9 @@ export type Family = Model.Family
 export const Capabilities = Model.Capabilities
 export type Capabilities = Model.Capabilities
 
+export const Compatibility = Model.Compatibility
+export type Compatibility = Model.Compatibility
+
 export const Cost = Model.Cost
 
 export const Ref = Model.Ref

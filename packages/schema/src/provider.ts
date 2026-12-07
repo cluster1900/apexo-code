@@ -32,6 +32,7 @@ export const CustomDefinition = Schema.Struct({
       id: Schema.NonEmptyString,
       name: Schema.NonEmptyString,
       reasoningEfforts: Schema.Array(ReasoningEffort).check(Schema.isUnique()).pipe(optional),
+      reasoningContentFallback: Schema.Boolean.pipe(optional),
     }),
   ),
   headers: Schema.Record(Schema.String, Schema.String).pipe(optional),

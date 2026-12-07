@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import { Effect } from "effect"
-import { LLM, LLMClient } from "@apexo/llm"
+import { LLM, LLMClient, Model } from "@apexo/llm"
 import { configure } from "@apexo/llm/providers/openai-compatible"
 import type { OpenAIChatBody } from "@apexo/llm/protocols/openai-chat"
 
@@ -23,11 +23,15 @@ const prepare = (
   provider: string,
   modelID: string,
   history: Parameters<typeof LLM.request>[0]["messages"] = messages,
+  compatibility?: { readonly reasoningContentFallback?: boolean },
 ) =>
   Effect.runPromise(
     LLMClient.prepare<OpenAIChatBody>(
       LLM.request({
-        model: configure({ baseURL: "https://example.test/v1", apiKey: "fixture", provider }).model(modelID),
+        model: Model.update(
+          configure({ baseURL: "https://example.test/v1", apiKey: "fixture", provider }).model(modelID),
+          compatibility ? { compatibility } : {},
+        ),
         messages: history,
       }),
     ),
@@ -62,4 +66,32 @@ test("non-DeepSeek OpenAI-compatible models omit reasoning_content without reaso
   const assistants = await prepare("acme", "acme-chat")
   expect(assistants).toHaveLength(2)
   expect(assistants.every((message) => message.reasoning_content === undefined)).toBe(true)
+})
+
+test("gateway aliases opt in to the reasoning_content fallback explicitly", async () => {
+  const assistants = await prepare("gateway", "reasoner", messages, { reasoningContentFallback: true })
+  expect(assistants.map((message) => message.reasoning_content)).toEqual(["", ""])
+})
+
+test("names that merely contain deepseek are not detected as DeepSeek", async () => {
+  const assistants = await prepare("nondeepseek", "ordinary")
+  expect(assistants.every((message) => message.reasoning_content === undefined)).toBe(true)
+  const embedded = await prepare("acme", "predeepseekish-1")
+  expect(embedded.every((message) => message.reasoning_content === undefined)).toBe(true)
+})
+
+test("an explicit false overrides DeepSeek auto-detection", async () => {
+  const assistants = await prepare("deepseek", "deepseek-v4-pro", messages, { reasoningContentFallback: false })
+  expect(assistants.every((message) => message.reasoning_content === undefined)).toBe(true)
+})
+
+test("DeepSeek tokens split by separators are still detected", async () => {
+  for (const [provider, id] of [
+    ["openrouter", "deepseek/deepseek-v4-flash"],
+    ["ollama", "DeepSeek-R1:8b"],
+    ["acme", "acme_deepseek_v3"],
+  ] as const) {
+    const assistants = await prepare(provider, id)
+    expect(assistants.map((message) => message.reasoning_content)).toEqual(["", ""])
+  }
 })

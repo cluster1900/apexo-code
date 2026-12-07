@@ -28,6 +28,11 @@ export const Capabilities = Schema.Struct({
   output: Schema.Array(Schema.String),
 }).annotate({ identifier: "Model.Capabilities" })
 
+export interface Compatibility extends Schema.Schema.Type<typeof Compatibility> {}
+export const Compatibility = Schema.Struct({
+  reasoningContentFallback: Schema.Boolean.pipe(optional),
+}).annotate({ identifier: "Model.Compatibility" })
+
 export interface Cost extends Schema.Schema.Type<typeof Cost> {}
 export const Cost = Schema.Struct({
   tier: Schema.Struct({
@@ -64,6 +69,7 @@ export const Info = Schema.Struct({
   name: Schema.String,
   api: Api,
   capabilities: Capabilities,
+  compatibility: Compatibility.pipe(optional),
   request: Schema.Struct({
     ...Provider.Request.fields,
     variant: Schema.String.pipe(optional),

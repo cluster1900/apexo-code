@@ -70,6 +70,7 @@ export const Plugin = define({
                     output: [...config.capabilities.output],
                   }
                 }
+                if (config.compatibility !== undefined) model.compatibility = { ...config.compatibility }
                 if (config.request !== undefined) {
                   Object.assign(model.request.headers, config.request.headers)
                   Object.assign(model.request.body, config.request.body)

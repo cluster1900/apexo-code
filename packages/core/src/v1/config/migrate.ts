@@ -1,6 +1,6 @@
 export * as ConfigMigrateV1 from "./migrate"
 
-import { openAIResponsesOverride } from "../../provider/openai-responses-models"
+import { openAIResponsesOverride, reasoningContentFallback } from "../../provider/openai-responses-models"
 import { ConfigV1 } from "./config"
 import { ConfigAgentV1 } from "./agent"
 import { ConfigMCPV1 } from "./mcp"
@@ -260,6 +260,10 @@ function migrateModel(info: typeof ConfigProviderV1.Model.Type, packageName?: st
         ? undefined
         : { id: info.id },
     capabilities,
+    compatibility:
+      reasoningContentFallback(info.interleaved) === undefined
+        ? undefined
+        : { reasoningContentFallback: reasoningContentFallback(info.interleaved) },
     request: (info.headers || request) && {
       headers: info.headers,
       body: request,

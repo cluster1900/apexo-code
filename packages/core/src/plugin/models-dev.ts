@@ -4,6 +4,7 @@ import { Effect, Stream } from "effect"
 import { EventV2 } from "../event"
 import { ModelsDev } from "../models-dev"
 import { ProviderV2 } from "../provider"
+import { reasoningContentFallback } from "../provider/openai-responses-models"
 
 function released(date: string) {
   const time = Date.parse(date)
@@ -137,6 +138,7 @@ function applyModel(
     output: [...(model.modalities?.output ?? [])],
   }
   draft.variants = reasoningVariants(model, input.npm)
+  if (reasoningContentFallback(model.interleaved) === true) draft.compatibility = { reasoningContentFallback: true }
   draft.time.released = released(model.release_date)
   draft.cost = input.cost ?? cost(model.cost)
   draft.status = model.status ?? "active"

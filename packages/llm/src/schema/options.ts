@@ -168,6 +168,11 @@ export type ModelToolSchemaCompatibility = Schema.Schema.Type<typeof ModelToolSc
 
 export class ModelCompatibility extends Schema.Class<ModelCompatibility>("LLM.ModelCompatibility")({
   toolSchema: Schema.optional(ModelToolSchemaCompatibility),
+  /**
+   * Forces (`true`) or suppresses (`false`) an empty `reasoning_content` on replayed assistant messages in OpenAI
+   * Chat requests. Left unset, the protocol detects DeepSeek models by provider and model ID.
+   */
+  reasoningContentFallback: Schema.optional(Schema.Boolean),
 }) {}
 
 export namespace ModelCompatibility {

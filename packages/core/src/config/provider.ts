@@ -49,6 +49,7 @@ class Model extends Schema.Class<Model>("ConfigV2.Model")({
   name: Schema.String.pipe(Schema.optional),
   api: ModelApi.pipe(Schema.optional),
   capabilities: ModelV2.Capabilities.pipe(Schema.optional),
+  compatibility: ModelV2.Compatibility.pipe(Schema.optional),
   request: Schema.Struct({
     ...Request.fields,
     variant: Schema.String.pipe(Schema.optional),

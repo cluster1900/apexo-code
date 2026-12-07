@@ -6936,6 +6936,10 @@ export type ModelCapabilities = {
   output: Array<string>
 }
 
+export type ModelCompatibility = {
+  reasoningContentFallback?: boolean
+}
+
 export type ModelCost = {
   tier?: {
     type: "context"
@@ -6956,6 +6960,7 @@ export type ModelV2Info = {
   name: string
   api: ModelApi
   capabilities: ModelCapabilities
+  compatibility?: ModelCompatibility
   request: {
     headers: {
       [key: string]: string
@@ -6995,6 +7000,7 @@ export type ProviderCustomDefinition = {
     id: string
     name: string
     reasoningEfforts?: Array<"none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max">
+    reasoningContentFallback?: boolean
   }>
   headers?: {
     [key: string]: string

@@ -5,6 +5,7 @@ import { Effect } from "effect"
 import { Catalog } from "../catalog"
 import { ModelV2 } from "../model"
 import { SessionSchema } from "../session/schema"
+import { usesXaiResponses } from "../provider/openai-responses-models"
 import { SessionRunnerModel } from "../session/runner/model"
 import { WorkflowStore } from "./store"
 
@@ -77,8 +78,11 @@ function invalid(message: string) {
 
 function field(model: ModelV2.Info): readonly string[] | undefined {
   if (model.api.type !== "aisdk") return
-  // Match SessionRunnerModel's native routing precedence, including the xai provider fallback.
-  if (model.api.package === "@ai-sdk/openai" || model.api.package === "@ai-sdk/xai" || model.providerID === "xai")
+  // Match SessionRunnerModel's native routing precedence, including the xai provider fallback and explicit Chat mode.
+  if (
+    model.api.package === "@ai-sdk/openai" ||
+    usesXaiResponses(model.providerID, model.api.package, model.api.settings)
+  )
     return ["reasoning", "effort"]
   if (model.api.package === "@ai-sdk/anthropic") return ["output_config", "effort"]
   if (model.api.package === "@ai-sdk/openai-compatible" && model.api.url) return ["reasoning_effort"]

@@ -1,7 +1,7 @@
 import { Effect } from "effect"
 import { ModelV2 } from "../model"
 import { CustomProviders } from "../provider/custom"
-import { openAIResponsesOverride } from "../provider/openai-responses-models"
+import { openAIResponsesOverride, usesXaiResponses } from "../provider/openai-responses-models"
 import { define } from "./internal"
 
 export const ImportedProviderPlugin = define({
@@ -44,10 +44,12 @@ export const ImportedProviderPlugin = define({
             catalog.model.update(id, item.id, (model) => {
               model.name = item.name
               model.capabilities = { tools: true, input: ["text"], output: ["text"] }
+              if (item.reasoningContentFallback !== undefined)
+                model.compatibility = { reasoningContentFallback: item.reasoningContentFallback }
               if (!item.reasoningEfforts?.length) return
               const responses =
                 packageName === "@ai-sdk/openai" ||
-                id === "xai" ||
+                usesXaiResponses(id, packageName, { autoResponses }) ||
                 openAIResponsesOverride(item.id, definition.baseURL, packageName, autoResponses) === "@ai-sdk/openai"
               model.variants = item.reasoningEfforts.map((effort) => ({
                 id: ModelV2.VariantID.make(effort),
