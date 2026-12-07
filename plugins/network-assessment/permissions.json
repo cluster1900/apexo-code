@@ -1,0 +1,40 @@
+{
+  "permissions": [
+    {
+      "action": "mcp_network-assessment_network_*",
+      "resource": "*",
+      "effect": "deny"
+    }
+  ],
+  "agents": {
+    "build": {
+      "permissions": [
+        {
+          "action": "mcp_network-assessment_network_assess_all_b899a38dd4",
+          "resource": "*",
+          "effect": "allow"
+        },
+        {
+          "action": "mcp_network-assessment_network_inspect_vpn_a888724bc5",
+          "resource": "*",
+          "effect": "allow"
+        },
+        {
+          "action": "mcp_network-assessment_network_inspect_local_c2330f8e78",
+          "resource": "*",
+          "effect": "allow"
+        },
+        {
+          "action": "mcp_network-assessment_network_inspect_dns_proxy_2110d3777b",
+          "resource": "*",
+          "effect": "allow"
+        },
+        {
+          "action": "mcp_network-assessment_network_probe_connectivity_ad1d9bc484",
+          "resource": "*",
+          "effect": "allow"
+        }
+      ]
+    }
+  }
+}

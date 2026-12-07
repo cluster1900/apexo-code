@@ -82,6 +82,12 @@ export function PluginsBrowser(props: {
         setState("catalog", reconcile(catalog))
         setState({ selected: 0, confirm: undefined })
         await refreshRuntime()
+        if (!action && !catalog.items.length && catalog.sources.some((source) => !source.updatedAt)) {
+          const refreshed = await props.actions.manage({ action: "refresh" }, abort.signal)
+          if (abort.signal.aborted) return
+          setState("catalog", reconcile(refreshed))
+          setState({ selected: 0, confirm: undefined })
+        }
       })
       .catch(() => {
         if (!abort.signal.aborted) setState("error", "Operation failed. Check the source or try again.")

@@ -1,0 +1,7 @@
+{
+  "mcpServers": {
+    "network": {
+      "command": "${CLAUDE_PLUGIN_ROOT}/bin/mcp"
+    }
+  }
+}

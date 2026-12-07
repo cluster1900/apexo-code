@@ -24,6 +24,7 @@ import { testEffect } from "../lib/effect"
 import { ProviderV2 } from "@apexo/core/provider"
 import { ModelV2 } from "@apexo/core/model"
 import { Catalog } from "@apexo/core/catalog"
+import { Integration } from "@apexo/core/integration"
 import { Location } from "@apexo/core/location"
 import { LocationServiceMap, locationServiceMapLayer } from "@apexo/core/location-services"
 import { openAIResponsesOverride } from "@apexo/core/provider/openai-responses-models"
@@ -2049,4 +2050,56 @@ it.instance(
     expect(Provider.defaultModelIDs(providers).openai).toBe(defaultModel.modelID)
   }),
   { config: { enabled_providers: ["openai"] } },
+)
+
+it.instance(
+  "native catalog marks built-in integration providers available when inline apiKey lowers to settings or auth headers",
+  Effect.gen(function* () {
+    const instance = yield* TestInstance
+    yield* Effect.gen(function* () {
+      const integrations = yield* Integration.Service
+      const catalog = yield* Catalog.Service
+      yield* integrations.transform((draft) => {
+        draft.update(Integration.ID.make("openai"), (item) => {
+          item.name = "OpenAI"
+        })
+        draft.update(Integration.ID.make("anthropic"), (item) => {
+          item.name = "Anthropic"
+        })
+        draft.update(Integration.ID.make("google"), (item) => {
+          item.name = "Google"
+        })
+      })
+      const available = yield* catalog.model.available()
+      expect(available.some((m) => m.providerID === "openai" && m.id === "gpt-5.6-terra")).toBe(true)
+      expect(available.some((m) => m.providerID === "anthropic" && m.id === "claude-sonnet-4-6")).toBe(true)
+      expect(available.some((m) => m.providerID === "google" && m.id === "gemini-2.5-pro")).toBe(false)
+    }).pipe(
+      Effect.provide(
+        LocationServiceMap.Service.get(Location.Ref.make({ directory: AbsolutePath.make(instance.directory) })),
+      ),
+      Effect.provide(locationServiceMapLayer),
+    )
+  }),
+  {
+    config: {
+      provider: {
+        openai: {
+          npm: "@ai-sdk/openai-compatible",
+          options: { apiKey: "fixture-openai-key", baseURL: "https://gateway.example/v1" },
+          models: { "gpt-5.6-terra": {} },
+        },
+        anthropic: {
+          npm: "@ai-sdk/anthropic",
+          options: { apiKey: "fixture-anthropic-key", baseURL: "https://anthropic.example/v1" },
+          models: { "claude-sonnet-4-6": {} },
+        },
+        google: {
+          npm: "@ai-sdk/google",
+          options: { baseURL: "https://google.example/v1" },
+          models: { "gemini-2.5-pro": {} },
+        },
+      },
+    },
+  },
 )
