@@ -45,8 +45,9 @@ describe("config HttpApi", () => {
       api: "auto",
       headers: { "X-Fixture": "private-header-value" },
       models: [
-        { id: "gpt-5.6-terra", name: "Terra" },
-        { id: "ordinary", name: "Ordinary" },
+        { id: "gpt-5.6-terra", name: "Terra", reasoningEfforts: ["high"] },
+        { id: "ordinary", name: "Ordinary", reasoningEfforts: ["none", "max"] },
+        { id: "unconfigured", name: "Unconfigured" },
       ],
     }
     const save = (input = definition, apiKey: string | null = "imported-test-key") =>
@@ -57,6 +58,13 @@ describe("config HttpApi", () => {
       })
     expect((await app().request("/api/model" + scope(second.path))).status).toBe(200)
     expect((await save({ ...definition, models: [...definition.models, definition.models[0]!] })).status).toBe(400)
+    expect(
+      (await save({ ...definition, models: [{ ...definition.models[0]!, reasoningEfforts: ["unknown"] }] })).status,
+    ).toBe(400)
+    expect(
+      (await save({ ...definition, models: [{ ...definition.models[0]!, reasoningEfforts: ["high", "high"] }] }))
+        .status,
+    ).toBe(400)
     expect((await Promise.all([save(), save()])).map((r) => r.status)).toEqual([204, 204])
     expect((await save({ ...definition, baseURL: "https://other.example.invalid/v1" })).status).toBe(409)
     for (const project of [first, second]) {
@@ -74,12 +82,19 @@ describe("config HttpApi", () => {
             id: "gpt-5.6-terra",
             providerID: id,
             api: expect.objectContaining({ package: "@ai-sdk/openai" }),
+            variants: [{ id: "high", headers: {}, body: { reasoning: { effort: "high" } } }],
           }),
           expect.objectContaining({
             id: "ordinary",
             providerID: id,
             api: expect.objectContaining({ package: "@ai-sdk/openai-compatible" }),
+            capabilities: { tools: true, input: ["text"], output: ["text"] },
+            variants: [
+              { id: "none", headers: {}, body: { reasoning_effort: "none" } },
+              { id: "max", headers: {}, body: { reasoning_effort: "max" } },
+            ],
           }),
+          expect.objectContaining({ id: "unconfigured", providerID: id, variants: [] }),
         ]),
       )
     }

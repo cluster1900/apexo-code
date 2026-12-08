@@ -7673,6 +7673,7 @@ export type ModelsListOutput = {
       readonly input: ReadonlyArray<string>
       readonly output: ReadonlyArray<string>
     }
+    readonly compatibility?: { readonly reasoningContentFallback?: boolean }
     readonly request: {
       readonly headers: { readonly [x: string]: string }
       readonly body: { readonly [x: string]: JsonValue }
@@ -7707,8 +7708,18 @@ export type ProvidersImportCustomInput = {
       readonly baseURL: string
       readonly api: "auto" | "chat" | "responses"
       readonly models: readonly [
-        { readonly id: string; readonly name: string },
-        ...Array<{ readonly id: string; readonly name: string }>,
+        {
+          readonly id: string
+          readonly name: string
+          readonly reasoningEfforts?: ReadonlyArray<"none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max">
+          readonly reasoningContentFallback?: boolean
+        },
+        ...Array<{
+          readonly id: string
+          readonly name: string
+          readonly reasoningEfforts?: ReadonlyArray<"none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max">
+          readonly reasoningContentFallback?: boolean
+        }>,
       ]
       readonly headers?: { readonly [x: string]: string }
       readonly env?: string
@@ -7721,8 +7732,18 @@ export type ProvidersImportCustomInput = {
       readonly baseURL: string
       readonly api: "auto" | "chat" | "responses"
       readonly models: readonly [
-        { readonly id: string; readonly name: string },
-        ...Array<{ readonly id: string; readonly name: string }>,
+        {
+          readonly id: string
+          readonly name: string
+          readonly reasoningEfforts?: ReadonlyArray<"none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max">
+          readonly reasoningContentFallback?: boolean
+        },
+        ...Array<{
+          readonly id: string
+          readonly name: string
+          readonly reasoningEfforts?: ReadonlyArray<"none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max">
+          readonly reasoningContentFallback?: boolean
+        }>,
       ]
       readonly headers?: { readonly [x: string]: string }
       readonly env?: string

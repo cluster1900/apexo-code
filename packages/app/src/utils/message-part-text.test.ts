@@ -5,7 +5,7 @@ import { partDefaultOpen } from "@apexo/session-ui/message-part"
 import { createMarkdownParser } from "@apexo/ui/context/marked-parser"
 import { Timeline } from "@/pages/session/timeline/rows"
 import { redactSecrets } from "@/utils/server-errors"
-import { isCustomProviderConfig, validateCustomProvider } from "@/components/dialog-custom-provider-form"
+import { isCustomProviderConfig, modelRow, validateCustomProvider } from "@/components/dialog-custom-provider-form"
 import { displayName, projectForSession } from "@/pages/layout/helpers"
 import { extractPromptFromParts } from "@/utils/prompt"
 import { dict as zhDict } from "@/i18n/zh"
@@ -137,7 +137,7 @@ describe("stripInlineThink and readPartText", () => {
         name: "MiniMax Custom",
         baseURL: "https://api.minimaxi.com/v1",
         apiKey: "",
-        models: [{ row: "r1", id: "MiniMax-M2.7", name: "MiniMax M2.7", err: {} }],
+        models: [{ row: "r1", id: "MiniMax-M2.7", name: "MiniMax M2.7", efforts: [], err: {} }],
         headers: [],
         err: {},
       },
@@ -161,7 +161,7 @@ describe("stripInlineThink and readPartText", () => {
         baseURL: "https://gateway.example/v1",
         api,
         apiKey: "",
-        models: [{ row: "model", id: "gpt-5.6-terra", name: "gpt-5.6-terra", err: {} }],
+        models: [{ ...modelRow(), id: "gpt-5.6-terra", name: "gpt-5.6-terra" }],
         headers: [],
         err: {},
       },
@@ -171,7 +171,9 @@ describe("stripInlineThink and readPartText", () => {
     })
     expect(res.result?.config.npm).toBe(npm)
     expect(res.result?.config.options.autoResponses).toBe(api !== "chat")
-    expect(res.result?.config.models).toEqual({ "gpt-5.6-terra": { name: "gpt-5.6-terra" } })
+    expect(res.result?.config.models).toEqual({
+      "gpt-5.6-terra": { name: "gpt-5.6-terra", tool_call: true, modalities: { input: ["text"], output: ["text"] } },
+    })
     expect(isCustomProviderConfig("test-gateway", res.result?.config)).toBe(true)
   })
 
@@ -222,7 +224,7 @@ describe("stripInlineThink and readPartText", () => {
         name: "QA Fake",
         baseURL: "https://api.example.com/v1",
         apiKey: "sk-invalid-qa-test-000",
-        models: [{ row: "r1", id: "fake-model", name: "Fake Model", err: {} }],
+        models: [{ row: "r1", id: "fake-model", name: "Fake Model", efforts: [], err: {} }],
         headers: [],
         err: {},
       },

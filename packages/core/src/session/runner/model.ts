@@ -15,6 +15,7 @@ import { InstallationVersion } from "../../installation/version"
 import { Integration } from "../../integration"
 import { ModelV2 } from "../../model"
 import { ProviderV2 } from "../../provider"
+import { usesXaiResponses } from "../../provider/openai-responses-models"
 import { SessionSchema } from "../schema"
 
 export class ModelNotSelectedError extends Schema.TaggedErrorClass<ModelNotSelectedError>()(
@@ -181,7 +182,10 @@ export const fromCatalogModel = (
         .model({ id: resolved.api.id }),
     )
   }
-  if (resolved.api.type === "aisdk" && (resolved.api.package === "@ai-sdk/xai" || resolved.providerID === "xai")) {
+  if (
+    resolved.api.type === "aisdk" &&
+    usesXaiResponses(resolved.providerID, resolved.api.package, resolved.api.settings)
+  ) {
     const baseURL = resolved.api.url ?? "https://api.x.ai/v1"
     return Effect.succeed(
       withDefaults(resolved, OpenAIResponses.route)
@@ -211,7 +215,7 @@ export const fromCatalogModel = (
     return Effect.succeed(
       withDefaults(resolved, OpenAICompatibleChat.route)
         .with({ auth: key === undefined ? Auth.none : Auth.bearer(key) })
-        .model({ id: resolved.api.id }),
+        .model({ id: resolved.api.id, compatibility: resolved.compatibility }),
     )
   }
   return Effect.fail(

@@ -1,4 +1,5 @@
 import { openAIResponsesOverride } from "@apexo/core/provider/openai-responses-models"
+import { ReasoningEffort } from "@apexo/schema/llm"
 
 const PROVIDER_ID = /^[a-z0-9][a-z0-9-_]*$/
 
@@ -33,6 +34,7 @@ export type ModelRow = {
   row: string
   id: string
   name: string
+  efforts: ReasoningEffort[]
   err: ModelErr
 }
 
@@ -131,7 +133,36 @@ export function validateCustomProvider(input: ValidateArgs) {
     return { id: idError, name: nameError }
   })
   const modelsValid = models.every((m) => !m.id && !m.name)
-  const modelConfig = Object.fromEntries(input.form.models.map((m) => [m.id.trim(), { name: m.name.trim() }]))
+  const customModels = input.form.models.map((model) => ({
+    id: model.id.trim(),
+    name: model.name.trim(),
+    ...(model.efforts.length > 0 && { reasoningEfforts: [...model.efforts] }),
+  }))
+  const modelConfig = Object.fromEntries(
+    customModels.map((model) => {
+      const efforts = model.reasoningEfforts ?? []
+      return [
+        model.id,
+        {
+          name: model.name,
+          // Custom models must be usable by tool-driven flows (goals, subagents) and accept text by default.
+          tool_call: true,
+          modalities: { input: ["text" as const], output: ["text" as const] },
+          // A model that only offers "none" cannot reason, so only mark it as reasoning when another effort is selected.
+          ...(efforts.some((effort) => effort !== "none") ? { reasoning: true } : {}),
+          ...(efforts.length > 0 && {
+            // Disable unchecked efforts so legacy provider defaults do not reappear in the selector.
+            variants: Object.fromEntries(
+              ReasoningEffort.literals.map((effort) => [
+                effort,
+                efforts.includes(effort) ? { reasoningEffort: effort } : { disabled: true },
+              ]),
+            ),
+          }),
+        },
+      ]
+    }),
+  )
 
   const seenHeaders = new Set<string>()
   const headers = input.form.headers.map((h) => {
@@ -177,6 +208,7 @@ export function validateCustomProvider(input: ValidateArgs) {
       name,
       key,
       api: input.form.api ?? "auto",
+      models: customModels,
       config: {
         npm: packages[input.form.api === "responses" ? "responses" : "chat"],
         name,
@@ -239,5 +271,5 @@ let row = 0
 
 const nextRow = () => `row-${row++}`
 
-export const modelRow = (): ModelRow => ({ row: nextRow(), id: "", name: "", err: {} })
+export const modelRow = (): ModelRow => ({ row: nextRow(), id: "", name: "", efforts: [], err: {} })
 export const headerRow = (): HeaderRow => ({ row: nextRow(), key: "", value: "", err: {} })

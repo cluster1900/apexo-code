@@ -4,6 +4,7 @@ import { Effect, Stream } from "effect"
 import { EventV2 } from "../event"
 import { ModelsDev } from "../models-dev"
 import { ProviderV2 } from "../provider"
+import { reasoningContentFallback } from "../provider/openai-responses-models"
 
 function released(date: string) {
   const time = Date.parse(date)
@@ -72,6 +73,36 @@ function mergeCost(base: ModelV2Info["cost"], override: ModelsDev.Model["cost"] 
   return [merge(baseDefault!, nextDefault!), ...tiers.values()]
 }
 
+// Packages whose request lowering maps V1 `reasoningEffort` to the flat `reasoning_effort` body field.
+// `@ai-sdk/xai` is excluded: V2 routes it through OpenAI Responses, which uses `reasoning.effort` instead.
+const REASONING_EFFORT_PACKAGES = new Set([
+  "@ai-sdk/openai-compatible",
+  "@ai-sdk/cerebras",
+  "@ai-sdk/deepinfra",
+  "@ai-sdk/groq",
+  "@ai-sdk/mistral",
+  "@ai-sdk/togetherai",
+  "ai-gateway-provider",
+  "venice-ai-sdk-provider",
+])
+
+/** Builds effort variants from models.dev `reasoning_options`, matching V1 `ProviderTransform.reasoningVariants`. */
+export function reasoningVariants(model: ModelsDev.Model, npm?: string): ModelV2Info["variants"] {
+  const packageID = model.provider?.npm ?? npm
+  if (!packageID || !REASONING_EFFORT_PACKAGES.has(packageID)) return []
+  const effort = model.reasoning_options?.find((option) => option.type === "effort")
+  if (effort?.type !== "effort") return []
+  return [
+    ...new Set(
+      effort.values.flatMap((value) => {
+        // `null` is how models.dev declares that reasoning can be turned off.
+        if (value === null) return ["none"]
+        return typeof value === "string" ? [value] : []
+      }),
+    ),
+  ].map((id) => ({ id, headers: {}, body: { reasoning_effort: id } }))
+}
+
 function modeName(model: ModelsDev.Model, mode: string) {
   return `${model.name} ${mode.charAt(0).toUpperCase()}${mode.slice(1)}`
 }
@@ -81,6 +112,7 @@ function applyModel(
   model: ModelsDev.Model,
   input: {
     readonly name?: string
+    readonly npm?: string
     readonly cost?: ModelV2Info["cost"]
     readonly request?: NonNullable<NonNullable<ModelsDev.Model["experimental"]>["modes"]>[string]["provider"]
   } = {},
@@ -105,7 +137,8 @@ function applyModel(
     input: [...(model.modalities?.input ?? [])],
     output: [...(model.modalities?.output ?? [])],
   }
-  draft.variants = []
+  draft.variants = reasoningVariants(model, input.npm)
+  if (reasoningContentFallback(model.interleaved) === true) draft.compatibility = { reasoningContentFallback: true }
   draft.time.released = released(model.release_date)
   draft.cost = input.cost ?? cost(model.cost)
   draft.status = model.status ?? "active"
@@ -164,11 +197,14 @@ export const ModelsDevPlugin = define({
 
           for (const model of Object.values(item.models)) {
             const baseCost = cost(model.cost)
-            catalog.model.update(providerID, model.id, (draft) => applyModel(draft, model, { cost: baseCost }))
+            catalog.model.update(providerID, model.id, (draft) =>
+              applyModel(draft, model, { cost: baseCost, npm: item.npm }),
+            )
             for (const [mode, options] of Object.entries(model.experimental?.modes ?? {})) {
               catalog.model.update(providerID, `${model.id}-${mode}`, (draft) =>
                 applyModel(draft, model, {
                   name: modeName(model, mode),
+                  npm: item.npm,
                   cost: mergeCost(baseCost, options.cost),
                   request: options.provider,
                 }),

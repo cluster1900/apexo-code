@@ -1,6 +1,6 @@
 export * as ConfigMigrateV1 from "./migrate"
 
-import { openAIResponsesOverride } from "../../provider/openai-responses-models"
+import { openAIResponsesOverride, reasoningContentFallback } from "../../provider/openai-responses-models"
 import { ConfigV1 } from "./config"
 import { ConfigAgentV1 } from "./agent"
 import { ConfigMCPV1 } from "./mcp"
@@ -260,16 +260,23 @@ function migrateModel(info: typeof ConfigProviderV1.Model.Type, packageName?: st
         ? undefined
         : { id: info.id },
     capabilities,
+    compatibility:
+      reasoningContentFallback(info.interleaved) === undefined
+        ? undefined
+        : { reasoningContentFallback: reasoningContentFallback(info.interleaved) },
     request: (info.headers || request) && {
       headers: info.headers,
       body: request,
     },
     variants:
       info.variants &&
-      Object.entries(info.variants).map(([id, options]) => ({
-        id,
-        body: lowerer.request(options),
-      })),
+      Object.entries(info.variants)
+        // V1 `disabled` removes a variant; V2 variants have no such flag, so drop them here.
+        .filter(([, options]) => !options.disabled)
+        .map(([id, options]) => ({
+          id,
+          body: lowerer.request(Object.fromEntries(Object.entries(options).filter(([key]) => key !== "disabled"))),
+        })),
     cost: costs,
     disabled: info.status === "deprecated" ? true : undefined,
     limit: info.limit && {
