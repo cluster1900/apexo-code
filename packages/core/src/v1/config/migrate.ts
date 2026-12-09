@@ -80,7 +80,7 @@ export function migrate(info: typeof ConfigV1.Info.Type) {
       typeof plugin === "string" ? plugin : { package: plugin[0], options: plugin[1] },
     ),
     experimental: info.experimental?.policies && { policies: info.experimental.policies },
-    providers: providers(info.provider),
+    providers: providers(info.provider, info.disabled_providers, info.enabled_providers),
   }
 }
 
@@ -184,9 +184,26 @@ function migrateMcp(info: ConfigMCPV1.Info) {
   }
 }
 
-function providers(info?: Readonly<Record<string, ConfigProviderV1.Info>>) {
-  if (!info) return undefined
-  return Object.fromEntries(Object.entries(info).map(([name, provider]) => [name, migrateProvider(provider)]))
+type MigratedProvider = ReturnType<typeof migrateProvider> & { disabled?: boolean }
+
+function providers(
+  info?: Readonly<Record<string, ConfigProviderV1.Info>>,
+  disabledProviders?: readonly string[],
+  enabledProviders?: readonly string[],
+) {
+  const disabled = new Set(disabledProviders ?? [])
+  const enabled = enabledProviders ? new Set(enabledProviders) : undefined
+  const result: Record<string, Partial<MigratedProvider>> = {}
+  for (const [name, provider] of Object.entries(info ?? {})) {
+    const migrated = migrateProvider(provider)
+    const isDisabled = disabled.has(name) || (enabled !== undefined && !enabled.has(name))
+    result[name] = isDisabled ? { ...migrated, disabled: true } : migrated
+  }
+  for (const name of disabled) {
+    if (!(name in result)) result[name] = { disabled: true }
+  }
+  if (Object.keys(result).length === 0) return undefined
+  return result
 }
 
 function migrateProvider(info: ConfigProviderV1.Info) {

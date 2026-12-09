@@ -225,10 +225,18 @@ function warmSessions(input: {
   ).then(() => undefined)
 }
 
+type IntegrationListApi = {
+  readonly list: (input?: {
+    readonly location?: { readonly directory?: string }
+  }) => Promise<{
+    readonly data: ReadonlyArray<{ readonly id: string; readonly name: string }>
+  }>
+}
+
 export const loadProvidersQuery = (
   scope: ServerScope,
   directory: string | null,
-  sdk: CatalogApi,
+  sdk: CatalogApi & { integration?: IntegrationListApi },
   legacy?: ApexoClient,
   protocol?: Promise<ServerProtocol>,
 ) =>
@@ -241,12 +249,13 @@ export const loadProvidersQuery = (
           return normalizeProviderList(result.data!)
         }
         const location = directory ? { location: { directory } } : undefined
-        const [providers, models, defaultModel] = await Promise.all([
+        const [providers, models, defaultModel, integrations] = await Promise.all([
           sdk.provider.list(location),
           sdk.model.list(location),
           optionalModelDefault(sdk.model.default(location)),
+          sdk.integration?.list(location).catch(() => undefined),
         ])
-        return normalizeProviderList(providers.data, models.data, defaultModel?.data)
+        return normalizeProviderList(providers.data, models.data, defaultModel?.data, integrations?.data)
       }),
   })
 

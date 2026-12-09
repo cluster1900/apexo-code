@@ -10,7 +10,11 @@ export const ProviderGroup = HttpApiGroup.make("server.provider")
     HttpApiEndpoint.put("provider.importCustom", "/api/provider/:providerID/custom", {
       params: { providerID: Provider.ID.check(Schema.isPattern(/^[a-z0-9][a-z0-9_-]*$/)) },
       query: LocationQuery,
-      payload: Schema.Struct({ definition: Provider.CustomDefinition, apiKey: Schema.optional(Schema.NonEmptyString) }),
+      payload: Schema.Struct({
+        definition: Provider.CustomDefinition,
+        apiKey: Schema.optional(Schema.NonEmptyString),
+        replace: Schema.optional(Schema.Boolean),
+      }),
       success: HttpApiSchema.NoContent,
       error: [InvalidRequestError, ConflictError, ServiceUnavailableError],
     })
@@ -21,6 +25,36 @@ export const ProviderGroup = HttpApiGroup.make("server.provider")
           summary: "Import a custom provider",
           description:
             "Save a server-wide OpenAI-compatible provider and its models. A supplied API key is stored as a credential.",
+        }),
+      ),
+  )
+  .add(
+    HttpApiEndpoint.post("provider.disconnectCustom", "/api/provider/:providerID/custom/disconnect", {
+      params: { providerID: Provider.ID },
+      query: LocationQuery,
+      success: HttpApiSchema.NoContent,
+      error: ProviderNotFoundError,
+    })
+      .annotateMerge(locationQueryOpenApi)
+      .annotateMerge(
+        OpenApi.annotations({
+          identifier: "v2.provider.disconnectCustom",
+          summary: "Disconnect an imported provider without removing its definition",
+        }),
+      ),
+  )
+  .add(
+    HttpApiEndpoint.get("provider.listCustom", "/api/provider/custom", {
+      query: LocationQuery,
+      success: Location.response(Schema.Array(Provider.SavedCustom)),
+      error: ServiceUnavailableError,
+    })
+      .annotateMerge(locationQueryOpenApi)
+      .annotateMerge(
+        OpenApi.annotations({
+          identifier: "v2.provider.listCustom",
+          summary: "List saved custom providers",
+          description: "Retrieve saved custom providers, including disconnected definitions, with request headers omitted.",
         }),
       ),
   )

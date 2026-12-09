@@ -1713,9 +1713,15 @@ export function reasoningVariants(model: ModelsDev.Model, target: Provider.Model
   if (options.length === 0) return {}
 
   const effort = options.find((option) => option.type === "effort")
-  if (effort) return effortVariants(target, effort.values)
-
   const toggle = options.some((option) => option.type === "toggle")
+  if (effort) {
+    const mapped = effortVariants(target, effort.values)
+    if (toggle && target.providerID === "deepseek" && target.api.npm === "@ai-sdk/openai-compatible") {
+      return { none: { thinking: { type: "disabled" } }, ...mapped }
+    }
+    return mapped
+  }
+
   const budget = options.find((option) => option.type === "budget_tokens")
   if (!budget) return toggle ? nonEmptyVariants(reasoningToggle(target)) : undefined
 
@@ -1820,6 +1826,8 @@ function reasoningEffort(model: Provider.Model, effort: string) {
         return { modelParams: { thinking: { type: "adaptive", display: "summarized" }, output_config: { effort } } }
       return { modelParams: { reasoning_effort: effort } }
     case "@ai-sdk/openai-compatible":
+      if (model.providerID === "deepseek" && effort === "none") return { thinking: { type: "disabled" } }
+      return { reasoningEffort: effort }
     case "@ai-sdk/xai":
     case "@ai-sdk/mistral":
     case "@ai-sdk/groq":

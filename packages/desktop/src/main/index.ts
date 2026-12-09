@@ -11,7 +11,7 @@ import { homedir, tmpdir } from "node:os"
 import { join } from "node:path"
 import { getCACertificates, setDefaultCACertificates } from "node:tls"
 import type { Event } from "electron"
-import { app, BrowserWindow, session } from "electron"
+import { app, BrowserWindow, net, session } from "electron"
 
 import { Deferred, Effect, Fiber } from "effect"
 import contextMenu from "electron-context-menu"
@@ -53,6 +53,7 @@ import { cleanupStoreFiles } from "./store-cleanup"
 import { startBackgroundCli } from "./background-cli"
 import { setNativeTranslations } from "./native-translations"
 import { migrateRendererStorage } from "./renderer-storage"
+import { checkForUpdates } from "./updater"
 
 const APP_NAMES: Record<string, string> = {
   dev: "Apexo Dev",
@@ -356,6 +357,14 @@ const main = Effect.gen(function* () {
     resolveAppPath: async (appName) => resolveAppPath(appName),
     setBackgroundColor: (color) => setBackgroundColor(color),
     exportDebugLogs: () => exportDebugLogs(),
+    checkUpdate: () =>
+      checkForUpdates({
+        currentVersion: app.getVersion(),
+        fetch: (url, init) => net.fetch(url, init),
+      }).catch((error) => {
+        logger.warn("failed to check for updates", error)
+        throw error
+      }),
     recordFatalRendererError: (error) => writeLog("renderer", "fatal renderer error", { ...error }, "error"),
     setNativeTranslations: (bundle) => {
       if (setNativeTranslations(bundle)) createMenu(menuDeps)

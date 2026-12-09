@@ -88,6 +88,17 @@ export const ProviderApi = HttpApi.make("provider")
             description: "Handle the OAuth callback from a provider after user authorization.",
           }),
         ),
+        HttpApiEndpoint.delete("remove", `${root}/:providerID`, {
+          params: { providerID: ProviderV2.ID },
+          query: WorkspaceRoutingQuery,
+          success: described(Schema.Boolean, "Provider configuration removed"),
+        }).annotateMerge(
+          OpenApi.annotations({
+            identifier: "provider.remove",
+            summary: "Remove a configured provider",
+            description: "Delete a custom provider configuration and its stored credentials.",
+          }),
+        ),
       )
       .annotateMerge(
         OpenApi.annotations({

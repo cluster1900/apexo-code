@@ -61,10 +61,17 @@ export function normalizePermissionRequest(input: PermissionV2Request | Permissi
   }
 }
 
+type ConnectableIntegration = {
+  readonly id: string
+  readonly name: string
+  readonly methods?: readonly { readonly type: string; readonly names?: readonly string[] }[]
+}
+
 export function normalizeProviderList(
   providers: ProviderListOutput["data"] | ProviderV2Info[] | ProviderListResponse,
   models?: ModelListOutput["data"] | ModelV2Info[],
   defaultModel?: ModelDefaultOutput["data"],
+  integrations?: readonly ConnectableIntegration[],
 ): NormalizedProviderListResponse {
   if (!Array.isArray(providers)) {
     return {
@@ -99,6 +106,21 @@ export function normalizeProviderList(
               ...(Object.keys(provider.request.headers ?? {}).length > 0 ? { headers: provider.request.headers } : {}),
             }
           : (provider.settings ?? {}),
+      models: {},
+    })
+  }
+
+  for (const integration of integrations ?? []) {
+    if (integration.id.startsWith("custom:") || all.has(integration.id)) continue
+    const env = (integration.methods ?? []).flatMap((method) =>
+      method.type === "env" && Array.isArray(method.names) ? [...method.names] : [],
+    )
+    all.set(integration.id, {
+      id: integration.id,
+      name: integration.name,
+      source: "custom",
+      env,
+      options: {},
       models: {},
     })
   }

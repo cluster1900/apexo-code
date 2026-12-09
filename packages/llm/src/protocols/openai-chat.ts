@@ -109,6 +109,7 @@ export const bodyFields = {
   stream_options: Schema.optional(Schema.Struct({ include_usage: Schema.Boolean })),
   store: Schema.optional(Schema.Boolean),
   reasoning_effort: Schema.optional(OpenAIOptions.OpenAIReasoningEffort),
+  thinking: Schema.optional(Schema.Struct({ type: Schema.Literals(["enabled", "disabled"]) })),
   max_tokens: Schema.optional(Schema.Number),
   temperature: Schema.optional(Schema.Number),
   top_p: Schema.optional(Schema.Number),
@@ -357,14 +358,23 @@ const lowerMessages = Effect.fn("OpenAIChat.lowerMessages")(function* (request: 
   return messages
 })
 
+const lowerThinking = (request: LLMRequest): { readonly type: "enabled" | "disabled" } | undefined => {
+  const thinking = request.providerOptions?.openaiCompatible?.thinking
+  if (!ProviderShared.isRecord(thinking)) return undefined
+  if (thinking.type !== "enabled" && thinking.type !== "disabled") return undefined
+  return { type: thinking.type }
+}
+
 const lowerOptions = Effect.fn("OpenAIChat.lowerOptions")(function* (request: LLMRequest) {
   const store = OpenAIOptions.store(request)
   const reasoningEffort = OpenAIOptions.reasoningEffort(request)
   if (reasoningEffort && !OpenAIOptions.isReasoningEffort(reasoningEffort))
     return yield* invalid(`OpenAI Chat does not support reasoning effort ${reasoningEffort}`)
+  const thinking = lowerThinking(request)
   return {
     ...(store !== undefined ? { store } : {}),
     ...(reasoningEffort ? { reasoning_effort: reasoningEffort } : {}),
+    ...(thinking ? { thinking } : {}),
   }
 })
 

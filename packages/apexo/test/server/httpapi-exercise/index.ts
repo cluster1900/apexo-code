@@ -683,6 +683,13 @@ const scenarios: Scenario[] = [
       body: { method: "bad" },
     }))
     .status(400),
+  http.protected
+    .delete("/provider/{providerID}", "provider.remove")
+    .at((ctx) => ({
+      path: route("/provider/{providerID}", { providerID: "missing-provider" }),
+      headers: ctx.headers(),
+    }))
+    .json(200, (body) => check(body === true, "provider remove should return true")),
   http.protected.get("/permission", "permission.list").json(200, array),
   http.protected
     .post("/permission/{requestID}/reply", "permission.reply.invalid")
@@ -1314,6 +1321,7 @@ const scenarios: Scenario[] = [
   http.protected.get("/api/agent", "v2.agent.list").json(200, locationData(array)),
   http.protected.get("/api/model", "v2.model.list").json(200, locationData(array)),
   http.protected.get("/api/provider", "v2.provider.list").json(200, locationData(array)),
+  http.protected.get("/api/provider/custom", "v2.provider.listCustom").json(200, locationData(array)),
   http.protected
     .put("/api/provider/{providerID}/custom", "v2.provider.importCustom")
     .at((ctx) => ({
@@ -1329,6 +1337,13 @@ const scenarios: Scenario[] = [
       },
     }))
     .status(204, undefined, "status"),
+  http.protected
+    .post("/api/provider/{providerID}/custom/disconnect", "v2.provider.disconnectCustom")
+    .at((ctx) => ({
+      path: route("/api/provider/{providerID}/custom/disconnect", { providerID: "missing-import" }),
+      headers: ctx.headers(),
+    }))
+    .status(404),
   http.protected
     .delete("/api/provider/{providerID}/custom", "v2.provider.removeCustom")
     .at((ctx) => ({

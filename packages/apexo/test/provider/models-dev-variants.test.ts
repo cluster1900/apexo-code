@@ -15,7 +15,7 @@ const model = (input: Partial<ModelsDev.Model> = {}): ModelsDev.Model => ({
 })
 
 describe("V2 models.dev reasoning variants", () => {
-  test("DeepSeek effort options become reasoning_effort variants and ignore the toggle", () => {
+  test("DeepSeek effort options become reasoning_effort variants and ignore the toggle for generic providers", () => {
     expect(
       reasoningVariants(
         model({ reasoning_options: [{ type: "toggle" }, { type: "effort", values: ["high", "max"] }] }),
@@ -23,6 +23,32 @@ describe("V2 models.dev reasoning variants", () => {
       ),
     ).toEqual([
       { id: "high", headers: {}, body: { reasoning_effort: "high" } },
+      { id: "max", headers: {}, body: { reasoning_effort: "max" } },
+    ])
+  })
+
+  test("official DeepSeek provider maps toggle and null effort to thinking disabled", () => {
+    expect(
+      reasoningVariants(
+        model({ reasoning_options: [{ type: "toggle" }, { type: "effort", values: ["low", "high", "max"] }] }),
+        "@ai-sdk/openai-compatible",
+        "deepseek",
+      ),
+    ).toEqual([
+      { id: "none", headers: {}, body: { thinking: { type: "disabled" } } },
+      { id: "low", headers: {}, body: { reasoning_effort: "low" } },
+      { id: "high", headers: {}, body: { reasoning_effort: "high" } },
+      { id: "max", headers: {}, body: { reasoning_effort: "max" } },
+    ])
+
+    expect(
+      reasoningVariants(
+        model({ reasoning_options: [{ type: "effort", values: [null, "max"] }] }),
+        "@ai-sdk/openai-compatible",
+        "deepseek",
+      ),
+    ).toEqual([
+      { id: "none", headers: {}, body: { thinking: { type: "disabled" } } },
       { id: "max", headers: {}, body: { reasoning_effort: "max" } },
     ])
   })

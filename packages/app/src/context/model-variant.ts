@@ -35,6 +35,17 @@ export function resolveModelVariant(input: VariantInput) {
   return undefined
 }
 
+export function selectVariantOnModelChange(input: {
+  previous: AgentModel | undefined
+  next: AgentModel | undefined
+  variant: string | null | undefined
+}) {
+  if (!input.previous || !input.next) return undefined
+  if (input.previous.providerID !== input.next.providerID) return undefined
+  if (input.previous.modelID !== input.next.modelID) return undefined
+  return input.variant
+}
+
 export function cycleModelVariant(input: VariantInput) {
   if (input.variants.length === 0) return undefined
   if (input.selected === null) return input.variants[0]

@@ -120,7 +120,7 @@ const SettingsProvidersContent: Component<{ onBack?: () => void }> = (props) => 
     }
     const client = serverSDK().client
     await (imported
-      ? client.v2.provider.removeCustom({ providerID }, { throwOnError: true })
+      ? client.v2.provider.disconnectCustom({ providerID }, { throwOnError: true })
       : client.auth.remove({ providerID }))
       .then(async () => {
         if (!imported) await client.global.dispose()

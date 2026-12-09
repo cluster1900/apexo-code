@@ -1,3 +1,4 @@
+import { deepSeekV1VariantOptions, isDeepSeekEndpoint } from "@apexo/core/provider/deepseek"
 import { openAIResponsesOverride } from "@apexo/core/provider/openai-responses-models"
 import { ReasoningEffort } from "@apexo/schema/llm"
 
@@ -61,11 +62,31 @@ export type FormState = {
   }
 }
 
+export type CustomProviderInitial = {
+  providerID: string
+  name: string
+  baseURL: string
+  api: CustomProviderApi
+  env?: string
+  models: ReadonlyArray<{
+    id: string
+    name: string
+    efforts?: readonly ReasoningEffort[]
+  }>
+  headers?: Readonly<Record<string, string>>
+  headerNames?: readonly string[]
+  disconnected?: boolean
+  useStoredKey?: boolean
+  storage?: "v2" | "config"
+}
+
 type ValidateArgs = {
   form: FormState
   t: Translator
   disabledProviders: string[]
   existingProviderIDs: Set<string>
+  editing?: boolean
+  requireApiKey?: boolean
   skipKeyFormatHeuristic?: boolean
 }
 
@@ -79,14 +100,16 @@ export function validateCustomProvider(input: ValidateArgs) {
   const key = apiKey && !env ? apiKey : undefined
 
   const keyError =
-    key &&
-    (/\s/.test(key) ||
-      (!input.skipKeyFormatHeuristic &&
-        (key.length < 16 ||
-          /(.)\1{7,}/i.test(key) ||
-          /(invalid|placeholder|example|dummy|fake|testkey|01234567|12345678|abcdefgh)/i.test(key))))
-      ? input.t("provider.connect.apiKey.invalid")
-      : undefined
+    input.requireApiKey && !key && !env
+      ? input.t("provider.custom.error.required")
+      : key &&
+          (/\s/.test(key) ||
+            (!input.skipKeyFormatHeuristic &&
+              (key.length < 16 ||
+                /(.)\1{7,}/i.test(key) ||
+                /(invalid|placeholder|example|dummy|fake|testkey|01234567|12345678|abcdefgh)/i.test(key))))
+        ? input.t("provider.connect.apiKey.invalid")
+        : undefined
 
   const idError = !providerID
     ? input.t("provider.custom.error.providerID.required")
@@ -112,11 +135,12 @@ export function validateCustomProvider(input: ValidateArgs) {
     }
     return `${providerID}-custom`
   })()
-  const existsError = idError
-    ? undefined
-    : input.existingProviderIDs.has(providerID) && !disabled
-      ? input.t("provider.custom.error.providerID.exists", { id: suggestedID })
-      : undefined
+  const existsError =
+    idError || input.editing
+      ? undefined
+      : input.existingProviderIDs.has(providerID) && !disabled
+        ? input.t("provider.custom.error.providerID.exists", { id: suggestedID })
+        : undefined
 
   const seenModels = new Set<string>()
   const models = input.form.models.map((m) => {
@@ -138,6 +162,7 @@ export function validateCustomProvider(input: ValidateArgs) {
     name: model.name.trim(),
     ...(model.efforts.length > 0 && { reasoningEfforts: [...model.efforts] }),
   }))
+  const deepSeekChat = input.form.api !== "responses" && isDeepSeekEndpoint(baseURL)
   const modelConfig = Object.fromEntries(
     customModels.map((model) => {
       const efforts = model.reasoningEfforts ?? []
@@ -155,7 +180,11 @@ export function validateCustomProvider(input: ValidateArgs) {
             variants: Object.fromEntries(
               ReasoningEffort.literals.map((effort) => [
                 effort,
-                efforts.includes(effort) ? { reasoningEffort: effort } : { disabled: true },
+                efforts.includes(effort)
+                  ? deepSeekChat
+                    ? deepSeekV1VariantOptions(effort)
+                    : { reasoningEffort: effort }
+                  : { disabled: true },
               ]),
             ),
           }),
@@ -271,5 +300,130 @@ let row = 0
 
 const nextRow = () => `row-${row++}`
 
-export const modelRow = (): ModelRow => ({ row: nextRow(), id: "", name: "", efforts: [], err: {} })
-export const headerRow = (): HeaderRow => ({ row: nextRow(), key: "", value: "", err: {} })
+export const modelRow = (initial?: { id?: string; name?: string; efforts?: readonly ReasoningEffort[] }): ModelRow => ({
+  row: nextRow(),
+  id: initial?.id ?? "",
+  name: initial?.name ?? "",
+  efforts: initial?.efforts ? [...initial.efforts] : [],
+  err: {},
+})
+export const headerRow = (initial?: { key?: string; value?: string }): HeaderRow => ({
+  row: nextRow(),
+  key: initial?.key ?? "",
+  value: initial?.value ?? "",
+  err: {},
+})
+
+export function initialToFormState(initial?: CustomProviderInitial): FormState {
+  if (!initial) {
+    return {
+      providerID: "",
+      name: "",
+      baseURL: "",
+      api: "auto",
+      apiKey: "",
+      models: [modelRow()],
+      headers: [headerRow()],
+      err: {},
+    }
+  }
+  const headers = Object.entries(initial.headers ?? {}).map(([key, value]) => headerRow({ key, value }))
+  return {
+    providerID: initial.providerID,
+    name: initial.name,
+    baseURL: initial.baseURL,
+    api: initial.api,
+    apiKey: initial.env ? `{env:${initial.env}}` : "",
+    models: initial.models.length > 0 ? initial.models.map((item) => modelRow(item)) : [modelRow()],
+    headers: headers.length > 0 ? headers : [headerRow()],
+    err: {},
+  }
+}
+
+type ConfigProviderLike = {
+  npm?: string
+  name?: string
+  env?: readonly string[]
+  options?: Record<string, unknown>
+  models?: Record<
+    string,
+    {
+      name?: string
+      variants?: Record<string, Record<string, unknown>>
+    }
+  >
+}
+
+export function configToCustomProviderInitial(
+  providerID: string,
+  config: ConfigProviderLike,
+  disconnected: boolean,
+): CustomProviderInitial | undefined {
+  if (!isCustomProviderConfig(providerID, config)) return
+  const options = config.options ?? {}
+  const api: CustomProviderApi =
+    config.npm === packages.responses ? "responses" : options.autoResponses === false ? "chat" : "auto"
+  const rawHeaders =
+    typeof options.headers === "object" && options.headers !== null && !Array.isArray(options.headers)
+      ? (options.headers as Record<string, unknown>)
+      : {}
+  const headers = Object.fromEntries(
+    Object.entries(rawHeaders).filter((entry): entry is [string, string] => typeof entry[1] === "string"),
+  )
+  const models = Object.entries(config.models ?? {}).map(([id, model]) => ({
+    id,
+    name: model.name ?? id,
+    efforts: ReasoningEffort.literals.filter((effort) => {
+      const entry = model.variants?.[effort]
+      return entry !== undefined && entry.disabled !== true
+    }),
+  }))
+  return {
+    providerID,
+    name: config.name ?? providerID,
+    baseURL: typeof options.baseURL === "string" ? options.baseURL : "",
+    api,
+    env: config.env?.[0],
+    models,
+    ...(Object.keys(headers).length > 0 ? { headers } : {}),
+    disconnected,
+    storage: "config",
+  }
+}
+
+export function savedCustomToInitial(saved: {
+  id: string
+  definition: {
+    name: string
+    baseURL: string
+    api: CustomProviderApi
+    env?: string
+    headers?: Record<string, string>
+    models: ReadonlyArray<{
+      id: string
+      name: string
+      reasoningEfforts?: readonly ReasoningEffort[]
+    }>
+  }
+  disconnected: boolean
+  useStoredKey: boolean
+  headerNames?: readonly string[]
+}): CustomProviderInitial {
+  return {
+    providerID: saved.id,
+    name: saved.definition.name,
+    baseURL: saved.definition.baseURL,
+    api: saved.definition.api,
+    env: saved.definition.env,
+    headers: saved.definition.headers,
+    ...(saved.headerNames?.length ? { headerNames: saved.headerNames } : {}),
+    models: saved.definition.models.map((item) => ({
+      id: item.id,
+      name: item.name,
+      efforts: item.reasoningEfforts ?? [],
+    })),
+    disconnected: saved.disconnected,
+    useStoredKey: saved.useStoredKey,
+    storage: "v2",
+  }
+}

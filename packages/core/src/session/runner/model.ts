@@ -212,10 +212,21 @@ export const fromCatalogModel = (
     )
   }
   if (resolved.api.type === "aisdk" && resolved.api.package === "@ai-sdk/openai-compatible" && resolved.api.url) {
+    const thinking = resolved.request.body.thinking
+    const configured =
+      thinking === undefined
+        ? resolved
+        : produce(resolved, (draft) => {
+            // `thinking` is protocol-owned in HttpTransport's overlay denylist; route it via providerOptions instead.
+            delete draft.request.body.thinking
+          })
     return Effect.succeed(
-      withDefaults(resolved, OpenAICompatibleChat.route)
-        .with({ auth: key === undefined ? Auth.none : Auth.bearer(key) })
-        .model({ id: resolved.api.id, compatibility: resolved.compatibility }),
+      withDefaults(configured, OpenAICompatibleChat.route)
+        .with({
+          auth: key === undefined ? Auth.none : Auth.bearer(key),
+          ...(thinking === undefined ? {} : { providerOptions: { openaiCompatible: { thinking } } }),
+        })
+        .model({ id: configured.api.id, compatibility: configured.compatibility }),
     )
   }
   return Effect.fail(

@@ -137,7 +137,7 @@ declare const APEXO_MODELS_DEV: Record<string, Provider> | undefined
 
 // This build only ships these built-in providers. Everything else in the models.dev catalog is
 // dropped; custom providers can still be declared under `provider` in apexo.json.
-export const ALLOWED_PROVIDERS: readonly string[] = ["xai", "openai", "anthropic", "google"]
+export const ALLOWED_PROVIDERS: readonly string[] = ["xai", "openai", "anthropic", "google", "deepseek"]
 
 export function filterProviders(input: Record<string, Provider>): Record<string, Provider> {
   return Object.fromEntries(Object.entries(input).filter(([id]) => ALLOWED_PROVIDERS.includes(id)))

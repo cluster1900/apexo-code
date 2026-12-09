@@ -2,9 +2,12 @@ import { expect, test } from "bun:test"
 import { ConfigMigrateV1 } from "@apexo/core/v1/config/migrate"
 import { createServer } from "node:http"
 import {
+  configToCustomProviderInitial,
   customProviderConfigPatch,
   customProviderProbeFailure,
   type FormState,
+  initialToFormState,
+  savedCustomToInitial,
   validateCustomProvider,
 } from "./dialog-custom-provider-form"
 
@@ -109,7 +112,7 @@ test("custom provider saves multiple models with independent reasoning effort va
 })
 
 test("custom provider only marks models as reasoning when a non-none effort is selected", () => {
-  const output = validateCustomProvider({
+  const deepseekOutput = validateCustomProvider({
     form: {
       ...form,
       models: [{ row: "none", id: "no-think", name: "No Think", efforts: ["none"], err: {} }],
@@ -119,10 +122,121 @@ test("custom provider only marks models as reasoning when a non-none effort is s
     t: (key) => key,
   })
 
-  const model = output.result?.config.models["no-think"]
-  expect(model?.reasoning).toBeUndefined()
-  expect(model?.variants?.none).toEqual({ reasoningEffort: "none" })
-  expect(model?.variants?.high).toEqual({ disabled: true })
+  const deepseekModel = deepseekOutput.result?.config.models["no-think"]
+  expect(deepseekModel?.reasoning).toBeUndefined()
+  expect(deepseekModel?.variants?.none).toEqual({ thinking: { type: "disabled" } })
+  expect(deepseekModel?.variants?.high).toEqual({ disabled: true })
+
+  const genericOutput = validateCustomProvider({
+    form: {
+      ...form,
+      providerID: "gateway",
+      baseURL: "https://gateway.example.invalid/v1",
+      models: [{ row: "none", id: "no-think", name: "No Think", efforts: ["none"], err: {} }],
+    },
+    disabledProviders: [],
+    existingProviderIDs: new Set(),
+    t: (key) => key,
+  })
+
+  const genericModel = genericOutput.result?.config.models["no-think"]
+  expect(genericModel?.reasoning).toBeUndefined()
+  expect(genericModel?.variants?.none).toEqual({ reasoningEffort: "none" })
+  expect(genericModel?.variants?.high).toEqual({ disabled: true })
+})
+
+test("custom provider edit helpers round-trip V1 config and V2 saved definitions", () => {
+  const created = validateCustomProvider({
+    form: {
+      ...form,
+      providerID: "my-gateway",
+      baseURL: "https://gateway.example.invalid/v1",
+      api: "chat",
+      apiKey: "{env:MY_GATEWAY_KEY}",
+      headers: [{ row: "h1", key: "X-Org", value: "acme", err: {} }],
+    },
+    disabledProviders: [],
+    existingProviderIDs: new Set(),
+    t: (key) => key,
+  })
+  if (!created.result) throw new Error("Expected valid custom provider config")
+
+  const v1Initial = configToCustomProviderInitial("my-gateway", created.result.config, true)
+  expect(v1Initial).toEqual({
+    providerID: "my-gateway",
+    name: "DeepSeek",
+    baseURL: "https://gateway.example.invalid/v1",
+    api: "chat",
+    env: "MY_GATEWAY_KEY",
+    headers: { "X-Org": "acme" },
+    models: [
+      { id: "deepseek-flash", name: "DeepSeek Flash", efforts: ["low", "high", "max"] },
+      { id: "deepseek-v4-pro", name: "DeepSeek V4 Pro", efforts: ["high", "max"] },
+      { id: "deepseek-chat", name: "DeepSeek Chat", efforts: [] },
+    ],
+    disconnected: true,
+    storage: "config",
+  })
+
+  const v2Initial = savedCustomToInitial({
+    id: "my-gateway",
+    definition: {
+      name: "My Gateway",
+      baseURL: "https://gateway.example.invalid/v1",
+      api: "auto",
+      models: [{ id: "m1", name: "Model 1", reasoningEfforts: ["none", "max"] }],
+    },
+    disconnected: true,
+    useStoredKey: true,
+    headerNames: ["X-Review-Gateway"],
+  })
+  expect(v2Initial.storage).toBe("v2")
+  expect(v2Initial.headerNames).toEqual(["X-Review-Gateway"])
+  expect(v2Initial.useStoredKey).toBe(true)
+
+  const editForm = initialToFormState(v2Initial)
+  expect(editForm.providerID).toBe("my-gateway")
+  expect(editForm.models[0]?.efforts).toEqual(["none", "max"])
+
+  const blocked = validateCustomProvider({
+    form: editForm,
+    disabledProviders: [],
+    existingProviderIDs: new Set(["my-gateway"]),
+    t: (key) => key,
+  })
+  expect(blocked.err.providerID).toBe("provider.custom.error.providerID.exists")
+
+  const missingKeyOnReconnect = validateCustomProvider({
+    form: editForm,
+    disabledProviders: [],
+    existingProviderIDs: new Set(["my-gateway"]),
+    editing: true,
+    requireApiKey: true,
+    t: (key) => key,
+  })
+  expect(missingKeyOnReconnect.err.apiKey).toBe("provider.custom.error.required")
+  expect(missingKeyOnReconnect.result).toBeUndefined()
+
+  const allowedWithEnv = validateCustomProvider({
+    form: { ...editForm, apiKey: "{env:MY_GATEWAY_KEY}" },
+    disabledProviders: [],
+    existingProviderIDs: new Set(["my-gateway"]),
+    editing: true,
+    requireApiKey: true,
+    t: (key) => key,
+  })
+  expect(allowedWithEnv.err.apiKey).toBeUndefined()
+  expect(allowedWithEnv.result?.config.env).toEqual(["MY_GATEWAY_KEY"])
+
+  const allowed = validateCustomProvider({
+    form: editForm,
+    disabledProviders: [],
+    existingProviderIDs: new Set(["my-gateway"]),
+    editing: true,
+    t: (key) => key,
+  })
+  expect(allowed.err.providerID).toBeUndefined()
+  expect(allowed.result?.providerID).toBe("my-gateway")
 })
 
 function provider(baseURL: string, model = "test-model") {

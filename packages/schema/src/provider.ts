@@ -16,6 +16,7 @@ export const ID = Schema.String.pipe(
     githubCopilot: schema.make("github-copilot"),
     amazonBedrock: schema.make("amazon-bedrock"),
     azure: schema.make("azure"),
+    deepseek: schema.make("deepseek"),
     openrouter: schema.make("openrouter"),
     mistral: schema.make("mistral"),
     gitlab: schema.make("gitlab"),
@@ -39,6 +40,15 @@ export const CustomDefinition = Schema.Struct({
   env: Schema.String.check(Schema.isPattern(/^[A-Za-z_][A-Za-z0-9_]*$/)).pipe(optional),
 }).annotate({ identifier: "Provider.CustomDefinition" })
 export type CustomDefinition = typeof CustomDefinition.Type
+
+export const SavedCustom = Schema.Struct({
+  id: ID,
+  definition: CustomDefinition,
+  disconnected: Schema.Boolean,
+  useStoredKey: Schema.Boolean,
+  headerNames: Schema.Array(Schema.String).pipe(optional),
+}).annotate({ identifier: "Provider.SavedCustom" })
+export type SavedCustom = typeof SavedCustom.Type
 
 export interface AISDK extends Schema.Schema.Type<typeof AISDK> {}
 export const AISDK = Schema.Struct({

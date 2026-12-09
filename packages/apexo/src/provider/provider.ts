@@ -27,6 +27,14 @@ import { isRecord } from "@/util/record"
 import { optional } from "@apexo/core/schema"
 import { ProviderTransform } from "./transform"
 import { ProviderV2 } from "@apexo/core/provider"
+import {
+  DEEPSEEK_BASE_URL,
+  deepSeekEffortLevels,
+  deepSeekV1VariantOptions,
+  fetchDeepSeekModels,
+  type DeepSeekModelInfo,
+} from "@apexo/core/provider/deepseek"
+import { Flag } from "@apexo/core/flag/flag"
 import { openAIResponsesOverride } from "@apexo/core/provider/openai-responses-models"
 import { ModelV2 } from "@apexo/core/model"
 import { ModelStatus } from "./model-status"
@@ -188,7 +196,107 @@ function custom(dep: CustomDep): Record<string, CustomLoader> {
         },
         options: {},
       }),
+    deepseek: (provider) =>
+      Effect.gen(function* () {
+        const stored = yield* dep.auth("deepseek")
+        const apiKey = (stored?.type === "api" ? stored.key : undefined) ?? (yield* dep.get("DEEPSEEK_API_KEY"))
+        const baseURL =
+          typeof provider.options?.baseURL === "string" && provider.options.baseURL
+            ? provider.options.baseURL
+            : DEEPSEEK_BASE_URL
+        return {
+          autoload: false,
+          options: { baseURL },
+          discoverModels: apiKey ? () => discoverDeepSeekModels(apiKey, baseURL, provider.models) : undefined,
+        }
+      }),
   }
+}
+
+const DEEPSEEK_CACHE_TTL_MS = 5 * 60_000
+const deepSeekDiscoveryCache = new Map<string, { expiresAt: number; models: DeepSeekModelInfo[] }>()
+
+async function discoverDeepSeekModels(
+  apiKey: string,
+  baseURL: string,
+  existing: Record<string, Model>,
+): Promise<Record<string, Model>> {
+  if (Flag.APEXO_DISABLE_MODELS_FETCH) return {}
+  const cacheKey = `${baseURL}|${apiKey.trim()}`
+  const cached = deepSeekDiscoveryCache.get(cacheKey)
+  const items =
+    cached && cached.expiresAt > Date.now()
+      ? cached.models
+      : await fetchDeepSeekModels(apiKey.trim(), { baseURL }).then(
+          (list) => {
+            if (list.length > 0) {
+              deepSeekDiscoveryCache.set(cacheKey, { expiresAt: Date.now() + DEEPSEEK_CACHE_TTL_MS, models: list })
+            }
+            return list
+          },
+          () => [] as DeepSeekModelInfo[],
+        )
+
+  const result: Record<string, Model> = {}
+  for (const item of items) {
+    const prev = existing[item.id]
+    const variants =
+      item.effortLevels !== undefined
+        ? Object.fromEntries(deepSeekEffortLevels(item.effortLevels).map((level) => [level, deepSeekV1VariantOptions(level)]))
+        : prev?.variants
+    const hasReasoningEffort = item.effortLevels?.some((level) => level !== "none")
+    const inputModalities = item.inputModalities
+    const outputModalities = item.outputModalities
+    result[item.id] = {
+      id: ModelV2.ID.make(item.id),
+      providerID: ProviderV2.ID.deepseek,
+      name: item.name,
+      family: prev?.family ?? "",
+      api: {
+        id: item.id,
+        url: baseURL,
+        npm: "@ai-sdk/openai-compatible",
+      },
+      status: "active",
+      headers: prev?.headers ?? {},
+      options: prev?.options ?? {},
+      cost: prev?.cost ?? {
+        input: 0,
+        output: 0,
+        cache: { read: 0, write: 0 },
+      },
+      limit: {
+        context: item.contextWindow ?? prev?.limit.context ?? 128_000,
+        input: prev?.limit.input,
+        output: item.maxOutputTokens ?? prev?.limit.output ?? 8_192,
+        context_options: prev?.limit.context_options,
+      },
+      capabilities: {
+        temperature: prev?.capabilities.temperature ?? true,
+        reasoning: hasReasoningEffort ?? prev?.capabilities.reasoning ?? false,
+        attachment: inputModalities ? inputModalities.some((m) => m !== "text") : (prev?.capabilities.attachment ?? false),
+        toolcall: prev?.capabilities.toolcall ?? true,
+        input: {
+          text: inputModalities ? inputModalities.includes("text") : (prev?.capabilities.input.text ?? true),
+          audio: inputModalities ? inputModalities.includes("audio") : (prev?.capabilities.input.audio ?? false),
+          image: inputModalities ? inputModalities.includes("image") : (prev?.capabilities.input.image ?? false),
+          video: inputModalities ? inputModalities.includes("video") : (prev?.capabilities.input.video ?? false),
+          pdf: inputModalities ? inputModalities.includes("pdf") : (prev?.capabilities.input.pdf ?? false),
+        },
+        output: {
+          text: outputModalities ? outputModalities.includes("text") : (prev?.capabilities.output.text ?? true),
+          audio: outputModalities ? outputModalities.includes("audio") : (prev?.capabilities.output.audio ?? false),
+          image: outputModalities ? outputModalities.includes("image") : (prev?.capabilities.output.image ?? false),
+          video: outputModalities ? outputModalities.includes("video") : (prev?.capabilities.output.video ?? false),
+          pdf: outputModalities ? outputModalities.includes("pdf") : (prev?.capabilities.output.pdf ?? false),
+        },
+        interleaved: { field: "reasoning_content" },
+      },
+      release_date: prev?.release_date ?? "",
+      variants: variants ?? {},
+    }
+  }
+  return result
 }
 
 const ProviderApiInfo = Schema.Struct({
@@ -582,6 +690,16 @@ const layer = Layer.effect(
         const modelsDev = yield* modelsDevSvc.get()
         const catalog = mapValues(modelsDev, fromModelsDevProvider)
         const database = mapValues(catalog, toPublicInfo)
+        if (!database[ProviderV2.ID.deepseek]) {
+          database[ProviderV2.ID.deepseek] = {
+            id: ProviderV2.ID.deepseek,
+            name: "DeepSeek",
+            source: "custom",
+            env: ["DEEPSEEK_API_KEY"],
+            options: { baseURL: DEEPSEEK_BASE_URL },
+            models: {},
+          }
+        }
 
         const providers: Record<ProviderV2.ID, Info> = {} as Record<ProviderV2.ID, Info>
         const languages = new Map<string, LanguageModelV3>()
@@ -826,6 +944,15 @@ const layer = Layer.effect(
             const opts = result.options ?? {}
             const patch: Partial<Info> = providers[providerID] ? { options: opts } : { source: "custom", options: opts }
             mergeProvider(providerID, patch)
+          }
+        }
+
+        for (const [id, discover] of Object.entries(discoveryLoaders)) {
+          const providerID = ProviderV2.ID.make(id)
+          if (!providers[providerID]) continue
+          const discovered = yield* Effect.promise(() => discover().catch(() => ({} as Record<string, Model>)))
+          for (const [modelID, model] of Object.entries(discovered)) {
+            providers[providerID].models[modelID] = model
           }
         }
 

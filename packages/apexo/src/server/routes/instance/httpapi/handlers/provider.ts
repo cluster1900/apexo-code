@@ -3,9 +3,12 @@ import { Config } from "@/config/config"
 import { ModelsDev } from "@apexo/core/models-dev"
 import { Provider } from "@/provider/provider"
 import { Auth } from "@/auth"
+import { disposeAllInstancesAndEmitGlobalDisposed } from "@/server/global-lifecycle"
+import { DEEPSEEK_BASE_URL } from "@apexo/core/provider/deepseek"
+import { LocationServiceMap } from "@apexo/core/location-service-map"
 
 import { mapValues } from "remeda"
-import { Effect, Schema } from "effect"
+import { Effect, RcMap, Schema } from "effect"
 import { HttpServerRequest, HttpServerResponse } from "effect/unstable/http"
 import { HttpApiBuilder } from "effect/unstable/httpapi"
 import { InstanceHttpApi } from "../api"
@@ -39,6 +42,7 @@ export const providerHandlers = HttpApiBuilder.group(InstanceHttpApi, "provider"
     const provider = yield* Provider.Service
     const svc = yield* ProviderAuth.Service
     const authStore = yield* Auth.Service
+    const locations = yield* LocationServiceMap.Service
 
     const list = Effect.fn("ProviderHttpApi.list")(function* () {
       const config = yield* cfg.get()
@@ -55,6 +59,16 @@ export const providerHandlers = HttpApiBuilder.group(InstanceHttpApi, "provider"
         mapValues(filtered, (item) => Provider.fromModelsDevProvider(item)),
         connected,
       )
+      if (!providers.deepseek && !disabled.has("deepseek") && (!enabled || enabled.has("deepseek"))) {
+        providers.deepseek = {
+          id: ProviderV2.ID.deepseek,
+          name: "DeepSeek",
+          env: ["DEEPSEEK_API_KEY"],
+          options: { baseURL: DEEPSEEK_BASE_URL },
+          models: {},
+          source: "custom",
+        }
+      }
       if (
         !providers.antigravity &&
         !disabled.has("antigravity") &&
@@ -125,6 +139,17 @@ export const providerHandlers = HttpApiBuilder.group(InstanceHttpApi, "provider"
       return true
     })
 
+    const remove = Effect.fn("ProviderHttpApi.remove")(function* (ctx: { params: { providerID: ProviderV2.ID } }) {
+      yield* authStore.remove(ctx.params.providerID).pipe(Effect.ignore)
+      const result = yield* cfg.removeGlobalProvider(ctx.params.providerID)
+      if (result.changed) {
+        yield* disposeAllInstancesAndEmitGlobalDisposed()
+        const refs = yield* RcMap.keys(locations.rcMap)
+        yield* Effect.forEach(refs, (ref) => RcMap.invalidate(locations.rcMap, ref), { discard: true })
+      }
+      return true
+    })
+
     return handlers
       .handle("list", list)
       .handle("auth", auth)
@@ -133,5 +158,6 @@ export const providerHandlers = HttpApiBuilder.group(InstanceHttpApi, "provider"
       )
       .handleRaw("authorize", authorizeRaw)
       .handle("callback", callback)
+      .handle("remove", remove)
   }),
 )

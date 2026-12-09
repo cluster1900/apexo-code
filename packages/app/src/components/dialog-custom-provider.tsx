@@ -9,7 +9,7 @@ import { Select } from "@apexo/ui/select"
 import { useMutation } from "@tanstack/solid-query"
 import { TextField } from "@apexo/ui/text-field"
 import { showToast } from "@/utils/toast"
-import { batch, For } from "solid-js"
+import { batch, createSignal, For, Show } from "solid-js"
 import { createStore, produce } from "solid-js/store"
 import { ExternalLink } from "@/components/external-link"
 import { useModels } from "@/context/models"
@@ -18,10 +18,12 @@ import { useServerSync } from "@/context/server-sync"
 import { useLanguage } from "@/context/language"
 import {
   type CustomProviderApi,
+  type CustomProviderInitial,
   type FormState,
   customProviderConfigPatch,
   customProviderProbeFailure,
   headerRow,
+  initialToFormState,
   modelRow,
   validateCustomProvider,
 } from "./dialog-custom-provider-form"
@@ -30,6 +32,9 @@ const apiOptions: CustomProviderApi[] = ["auto", "chat", "responses"]
 
 type Props = {
   onBack: () => void
+  initial?: CustomProviderInitial
+  reconnect?: boolean
+  onSaved?: () => void
 }
 
 export function DialogCustomProvider(props: Props) {
@@ -49,28 +54,31 @@ export function DialogCustomProvider(props: Props) {
       }
       transition
     >
-      <CustomProviderForm onComplete={props.onBack} />
+      <CustomProviderForm
+        initial={props.initial}
+        reconnect={props.reconnect}
+        onComplete={() => {
+          props.onSaved?.()
+          props.onBack()
+        }}
+      />
     </Dialog>
   )
 }
 
-export function CustomProviderForm(props: { autofocus?: boolean; onComplete?: () => void } = {}) {
+export function CustomProviderForm(
+  props: { autofocus?: boolean; initial?: CustomProviderInitial; reconnect?: boolean; onComplete?: () => void } = {},
+) {
   const dialog = useDialog()
   const models = useModels()
   const serverSync = useServerSync()
   const serverSDK = useServerSDK()
   const language = useLanguage()
+  const editing = Boolean(props.initial)
+  const [headersTouched, setHeadersTouched] = createSignal(false)
+  const hasSavedHeaders = () => Boolean(props.initial?.headerNames?.length) && !headersTouched()
 
-  const [form, setForm] = createStore<FormState>({
-    providerID: "",
-    name: "",
-    baseURL: "",
-    api: "auto",
-    apiKey: "",
-    models: [modelRow()],
-    headers: [headerRow()],
-    err: {},
-  })
+  const [form, setForm] = createStore<FormState>(initialToFormState(props.initial))
 
   const addModel = () => {
     setForm(
@@ -92,6 +100,7 @@ export function CustomProviderForm(props: { autofocus?: boolean; onComplete?: ()
   }
 
   const addHeader = () => {
+    setHeadersTouched(true)
     setForm(
       "headers",
       produce((rows) => {
@@ -101,6 +110,7 @@ export function CustomProviderForm(props: { autofocus?: boolean; onComplete?: ()
   }
 
   const removeHeader = (index: number) => {
+    setHeadersTouched(true)
     if (form.headers.length <= 1) return
     setForm(
       "headers",
@@ -108,6 +118,11 @@ export function CustomProviderForm(props: { autofocus?: boolean; onComplete?: ()
         rows.splice(index, 1)
       }),
     )
+  }
+
+  const clearSavedHeaders = () => {
+    setHeadersTouched(true)
+    setForm("headers", [headerRow()])
   }
 
   const setField = (key: "providerID" | "name" | "baseURL" | "apiKey", value: string) => {
@@ -129,6 +144,7 @@ export function CustomProviderForm(props: { autofocus?: boolean; onComplete?: ()
   }
 
   const setHeader = (index: number, key: "key" | "value", value: string) => {
+    setHeadersTouched(true)
     batch(() => {
       setForm("headers", index, key, value)
       setForm("headers", index, "err", key, undefined)
@@ -141,6 +157,8 @@ export function CustomProviderForm(props: { autofocus?: boolean; onComplete?: ()
       t: language.t,
       disabledProviders: serverSync().data.config.disabled_providers ?? [],
       existingProviderIDs: new Set(serverSync().data.provider.all.keys()),
+      editing,
+      requireApiKey: Boolean(props.initial?.disconnected && props.initial?.useStoredKey),
       skipKeyFormatHeuristic: true,
     })
     batch(() => {
@@ -153,7 +171,8 @@ export function CustomProviderForm(props: { autofocus?: boolean; onComplete?: ()
 
   const saveMutation = useMutation(() => ({
     mutationFn: async (result: NonNullable<ReturnType<typeof validate>>) => {
-      const status = await customProviderProbeFailure(result)
+      // Skip renderer probing when secret saved headers live only on the server, avoiding false 401/403.
+      const status = hasSavedHeaders() ? undefined : await customProviderProbeFailure(result)
       if (status !== undefined) {
         const label =
           status === 401 || status === 403
@@ -164,8 +183,14 @@ export function CustomProviderForm(props: { autofocus?: boolean; onComplete?: ()
         throw new Error(verifyError)
       }
       const sdk = serverSDK()
-      if ((await sdk.protocol) === "v2") {
+      const useConfigStorage = editing && props.initial?.storage === "config"
+      if ((await sdk.protocol) === "v2" && !useConfigStorage) {
         const options = result.config.options
+        const nextHeaders = editing
+          ? headersTouched()
+            ? (options.headers ?? {})
+            : undefined
+          : options.headers
         await sdk.client.v2.provider.importCustom(
           {
             providerID: result.providerID,
@@ -174,10 +199,11 @@ export function CustomProviderForm(props: { autofocus?: boolean; onComplete?: ()
               baseURL: options.baseURL,
               api: result.api,
               models: result.models,
-              ...(options.headers && { headers: options.headers }),
+              ...(nextHeaders !== undefined && { headers: nextHeaders }),
               ...(result.config.env?.[0] && { env: result.config.env[0] }),
             },
             ...(result.key && { apiKey: result.key }),
+            ...(editing && { replace: true }),
           },
           { throwOnError: true },
         )
@@ -208,6 +234,7 @@ export function CustomProviderForm(props: { autofocus?: boolean; onComplete?: ()
     },
     onError: (err) => {
       const message = err instanceof Error ? err.message : String(err)
+      if (/api key/i.test(message)) setForm("err", "apiKey", message)
       showToast({ title: language.t("common.requestFailed"), description: message })
     },
   }))
@@ -225,7 +252,15 @@ export function CustomProviderForm(props: { autofocus?: boolean; onComplete?: ()
     <div class="flex flex-col gap-6 px-2.5 pb-3 overflow-y-auto max-h-[60vh]">
       <div class="px-2.5 flex gap-4 items-center">
         <ProviderIcon id="synthetic" class="size-5 shrink-0 icon-strong-base" />
-        <div class="text-16-medium text-text-strong">{language.t("provider.custom.title")}</div>
+        <div class="text-16-medium text-text-strong">
+          {language.t(
+            props.reconnect
+              ? "provider.custom.reconnect.title"
+              : editing
+                ? "provider.custom.edit.title"
+                : "provider.custom.title",
+          )}
+        </div>
       </div>
 
       <form onSubmit={save} class="px-2.5 pb-6 flex flex-col gap-6">
@@ -239,7 +274,8 @@ export function CustomProviderForm(props: { autofocus?: boolean; onComplete?: ()
 
         <div class="flex flex-col gap-4">
           <TextField
-            autofocus={props.autofocus ?? true}
+            autofocus={!editing && (props.autofocus ?? true)}
+            disabled={editing}
             label={language.t("provider.custom.field.providerID.label")}
             placeholder={language.t("provider.custom.field.providerID.placeholder")}
             description={language.t("provider.custom.field.providerID.description")}
@@ -276,6 +312,7 @@ export function CustomProviderForm(props: { autofocus?: boolean; onComplete?: ()
             />
           </div>
           <TextField
+            autofocus={Boolean(props.reconnect)}
             type="password"
             label={language.t("provider.custom.field.apiKey.label")}
             placeholder={language.t("provider.custom.field.apiKey.placeholder")}
@@ -364,7 +401,21 @@ export function CustomProviderForm(props: { autofocus?: boolean; onComplete?: ()
         </div>
 
         <div class="flex flex-col gap-3">
-          <label class="text-12-medium text-text-weak">{language.t("provider.custom.headers.label")}</label>
+          <div class="flex items-center justify-between gap-2">
+            <label class="text-12-medium text-text-weak">{language.t("provider.custom.headers.label")}</label>
+            <Show when={hasSavedHeaders()}>
+              <Button type="button" size="small" variant="ghost" onClick={clearSavedHeaders}>
+                {language.t("provider.custom.headers.clear")}
+              </Button>
+            </Show>
+          </div>
+          <Show when={hasSavedHeaders()}>
+            <p class="text-12-regular text-text-weak">
+              {language.t("provider.custom.headers.saved", {
+                names: props.initial?.headerNames?.join(", ") ?? "",
+              })}
+            </p>
+          </Show>
           <For each={form.headers}>
             {(h, i) => (
               <div class="flex gap-2 items-start" data-row={h.row}>
