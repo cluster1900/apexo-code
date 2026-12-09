@@ -255,6 +255,8 @@ import type {
   ProviderOauthAuthorizeResponses,
   ProviderOauthCallbackErrors,
   ProviderOauthCallbackResponses,
+  ProviderRemoveErrors,
+  ProviderRemoveResponses,
   PtyConnectErrors,
   PtyConnectResponses,
   PtyConnectTokenErrors,
@@ -554,10 +556,14 @@ import type {
   V2ProjectCurrentResponses,
   V2ProjectListErrors,
   V2ProjectListResponses,
+  V2ProviderDisconnectCustomErrors,
+  V2ProviderDisconnectCustomResponses,
   V2ProviderGetErrors,
   V2ProviderGetResponses,
   V2ProviderImportCustomErrors,
   V2ProviderImportCustomResponses,
+  V2ProviderListCustomErrors,
+  V2ProviderListCustomResponses,
   V2ProviderListErrors,
   V2ProviderListResponses,
   V2ProviderRemoveCustomErrors,
@@ -5174,6 +5180,38 @@ export class Provider extends HeyApiClient {
         ...options?.headers,
         ...params.headers,
       },
+    })
+  }
+
+  /**
+   * Remove a configured provider
+   *
+   * Delete a custom provider configuration and its stored credentials.
+   */
+  public remove<ThrowOnError extends boolean = false>(
+    parameters: {
+      providerID: string
+      directory?: string
+      workspace?: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "path", key: "providerID" },
+            { in: "query", key: "directory" },
+            { in: "query", key: "workspace" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).delete<ProviderRemoveResponses, ProviderRemoveErrors, ThrowOnError>({
+      url: "/provider/{providerID}",
+      ...options,
+      ...params,
     })
   }
 
@@ -10461,6 +10499,7 @@ export class Provider2 extends HeyApiClient {
       }
       definition?: ProviderCustomDefinition
       apiKey?: string
+      replace?: boolean
     },
     options?: Options<never, ThrowOnError>,
   ) {
@@ -10473,6 +10512,7 @@ export class Provider2 extends HeyApiClient {
             { in: "query", key: "location" },
             { in: "body", key: "definition" },
             { in: "body", key: "apiKey" },
+            { in: "body", key: "replace" },
           ],
         },
       ],
@@ -10490,6 +10530,67 @@ export class Provider2 extends HeyApiClient {
         ...options?.headers,
         ...params.headers,
       },
+    })
+  }
+
+  /**
+   * Disconnect an imported provider without removing its definition
+   */
+  public disconnectCustom<ThrowOnError extends boolean = false>(
+    parameters: {
+      providerID: string
+      location?: {
+        directory?: string
+        workspace?: string
+      }
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "path", key: "providerID" },
+            { in: "query", key: "location" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).post<
+      V2ProviderDisconnectCustomResponses,
+      V2ProviderDisconnectCustomErrors,
+      ThrowOnError
+    >({
+      url: "/api/provider/{providerID}/custom/disconnect",
+      ...options,
+      ...params,
+    })
+  }
+
+  /**
+   * List saved custom providers
+   *
+   * Retrieve saved custom providers, including disconnected definitions, with request headers omitted.
+   */
+  public listCustom<ThrowOnError extends boolean = false>(
+    parameters?: {
+      location?: {
+        directory?: string
+        workspace?: string
+      }
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams([parameters], [{ args: [{ in: "query", key: "location" }] }])
+    return (options?.client ?? this.client).get<
+      V2ProviderListCustomResponses,
+      V2ProviderListCustomErrors,
+      ThrowOnError
+    >({
+      url: "/api/provider/custom",
+      ...options,
+      ...params,
     })
   }
 

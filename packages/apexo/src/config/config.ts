@@ -127,6 +127,7 @@ export interface Interface {
   readonly getGlobal: () => Effect.Effect<Info>
   readonly update: (config: Info) => Effect.Effect<void>
   readonly updateGlobal: (config: Info) => Effect.Effect<{ info: Info; changed: boolean }>
+  readonly removeGlobalProvider: (providerID: string) => Effect.Effect<{ info: Info; changed: boolean }>
   readonly invalidate: () => Effect.Effect<void>
   readonly directories: () => Effect.Effect<string[]>
   readonly waitForDependencies: () => Effect.Effect<void>
@@ -161,8 +162,15 @@ function removedV1McpKeys(existing: unknown, next: Record<string, unknown>) {
     .map(([k]) => k)
 }
 
+function replaceWholesale(path: string[]) {
+  return (
+    (path.length === 3 && path[0] === "provider" && path[2] === "models") ||
+    (path.length === 4 && path[0] === "provider" && path[2] === "options" && path[3] === "headers")
+  )
+}
+
 function patchJsonc(input: string, patch: unknown, path: string[] = []): string {
-  if (!isRecord(patch)) {
+  if (!isRecord(patch) || replaceWholesale(path)) {
     const edits = modify(input, path, patch, {
       formattingOptions: {
         insertSpaces: true,
@@ -694,6 +702,23 @@ const layer = Layer.effect(
         const existing = ConfigParse.jsonc(before, file)
         ConfigParse.schema(ConfigV1.Info, ConfigV2Compat.lower(normalizeLoadedConfig(existing), file).value, file)
         const merged = mergeDeep(isRecord(existing) ? existing : {}, patch)
+        if ("provider" in patch && isRecord(patch.provider) && isRecord(merged.provider)) {
+          for (const [providerID, nextProvider] of Object.entries(patch.provider)) {
+            if (!isRecord(nextProvider) || !isRecord(merged.provider[providerID])) continue
+            if ("models" in nextProvider && isRecord(nextProvider.models)) {
+              merged.provider[providerID].models = nextProvider.models
+            }
+            if (
+              "options" in nextProvider &&
+              isRecord(nextProvider.options) &&
+              "headers" in nextProvider.options &&
+              isRecord(nextProvider.options.headers) &&
+              isRecord(merged.provider[providerID].options)
+            ) {
+              merged.provider[providerID].options.headers = nextProvider.options.headers
+            }
+          }
+        }
         if ("mcp" in patch && isRecord(patch.mcp) && isRecord(merged.mcp)) {
           for (const key of removedV1McpKeys(existing, patch.mcp)) {
             delete merged.mcp[key]
@@ -714,11 +739,72 @@ const layer = Layer.effect(
       return { info: next, changed }
     })
 
+    const removeGlobalProvider = Effect.fn("Config.removeGlobalProvider")(function* (providerID: string) {
+      const file = globalConfigFile()
+      const before = (yield* readConfigFile(file)) ?? "{}"
+      const parsed = ConfigParse.jsonc(before, file)
+      const existing = isRecord(parsed) ? parsed : {}
+      const hasProvider = isRecord(existing.provider) && providerID in existing.provider
+      const disabledChanged =
+        Array.isArray(existing.disabled_providers) && existing.disabled_providers.includes(providerID)
+      const enabledChanged =
+        Array.isArray(existing.enabled_providers) && existing.enabled_providers.includes(providerID)
+      if (!hasProvider && !disabledChanged && !enabledChanged) {
+        return { info: yield* decodeConfig(existing, file), changed: false }
+      }
+      const disabled = disabledChanged
+        ? (existing.disabled_providers as unknown[]).filter(
+            (id): id is string => typeof id === "string" && id !== providerID,
+          )
+        : undefined
+      const enabled = enabledChanged
+        ? (existing.enabled_providers as unknown[]).filter(
+            (id): id is string => typeof id === "string" && id !== providerID,
+          )
+        : undefined
+
+      let next: Info
+      let changed: boolean
+      if (!file.endsWith(".jsonc")) {
+        const copy: Record<string, unknown> = { ...existing }
+        if (hasProvider && isRecord(copy.provider)) {
+          const rest = Object.fromEntries(Object.entries(copy.provider).filter(([id]) => id !== providerID))
+          if (Object.keys(rest).length > 0) copy.provider = rest
+          else delete copy.provider
+        }
+        if (disabled !== undefined) copy.disabled_providers = disabled
+        if (enabled !== undefined) copy.enabled_providers = enabled
+        const serialized = JSON.stringify(copy, null, 2)
+        next = yield* decodeConfig(copy, file)
+        changed = serialized !== before
+        if (changed) yield* fs.writeFileString(file, serialized).pipe(Effect.orDie)
+      } else {
+        const formattingOptions = { insertSpaces: true, tabSize: 2 }
+        let updated = before
+        if (hasProvider) {
+          updated = applyEdits(updated, modify(updated, ["provider", providerID], undefined, { formattingOptions }))
+        }
+        if (disabled !== undefined) {
+          updated = applyEdits(updated, modify(updated, ["disabled_providers"], disabled, { formattingOptions }))
+        }
+        if (enabled !== undefined) {
+          updated = applyEdits(updated, modify(updated, ["enabled_providers"], enabled, { formattingOptions }))
+        }
+        next = yield* decodeConfig(ConfigParse.jsonc(updated, file), file)
+        changed = updated !== before
+        if (changed) yield* fs.writeFileString(file, updated).pipe(Effect.orDie)
+      }
+
+      if (changed) yield* invalidate()
+      return { info: next, changed }
+    })
+
     return Service.of({
       get,
       getGlobal,
       update,
       updateGlobal,
+      removeGlobalProvider,
       invalidate,
       directories,
       waitForDependencies,

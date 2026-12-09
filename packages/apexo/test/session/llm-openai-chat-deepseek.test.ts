@@ -1,6 +1,13 @@
 import { expect, test } from "bun:test"
-import { Effect } from "effect"
+import { ModelV2 } from "@apexo/core/model"
+import { ProviderV2 } from "@apexo/core/provider"
+import { deepSeekChatVariantBody } from "@apexo/core/provider/deepseek"
+import { SessionRunnerModel } from "@apexo/core/session/runner/model"
+import { SessionSchema } from "@apexo/core/session/schema"
+import { Effect, Layer, Stream } from "effect"
+import { HttpClientResponse } from "effect/unstable/http"
 import { LLM, LLMClient, Model } from "@apexo/llm"
+import { RequestExecutor } from "@apexo/llm/route"
 import { configure } from "@apexo/llm/providers/openai-compatible"
 import type { OpenAIChatBody } from "@apexo/llm/protocols/openai-chat"
 
@@ -94,4 +101,84 @@ test("DeepSeek tokens split by separators are still detected", async () => {
     const assistants = await prepare(provider, id)
     expect(assistants.map((message) => message.reasoning_content)).toEqual(["", ""])
   }
+})
+
+test("DeepSeek Chat Completions sends reasoning_effort for max, thinking disabled for none, and neither for default", async () => {
+  const catalogModel: ModelV2.Info = {
+    id: ModelV2.ID.make("deepseek-v4-pro"),
+    providerID: ProviderV2.ID.make("deepseek"),
+    name: "DeepSeek V4 Pro",
+    status: "active",
+    enabled: true,
+    api: {
+      id: ModelV2.ID.make("deepseek-v4-pro"),
+      type: "aisdk",
+      package: "@ai-sdk/openai-compatible",
+      url: "https://api.deepseek.com",
+    },
+    capabilities: { tools: true, input: ["text"], output: ["text"] },
+    cost: [],
+    limit: { context: 1_000_000, output: 384_000 },
+    time: { released: 0 },
+    request: { headers: {}, body: {} },
+    variants: [
+      { id: ModelV2.VariantID.make("none"), headers: {}, body: deepSeekChatVariantBody("none") },
+      { id: ModelV2.VariantID.make("max"), headers: {}, body: deepSeekChatVariantBody("max") },
+    ],
+  }
+
+  const wireBody = async (variant?: string) => {
+    let captured: Record<string, unknown> | undefined
+    const session = {
+      id: SessionSchema.ID.make("ses_deepseek_test"),
+      model: {
+        providerID: catalogModel.providerID,
+        id: catalogModel.id,
+        ...(variant ? { variant: ModelV2.VariantID.make(variant) } : {}),
+      },
+    } as SessionSchema.Info
+    const resolved = await Effect.runPromise(
+      SessionRunnerModel.resolve(session, catalogModel, { type: "key", key: "sk-fixture" }),
+    )
+    const executor = Layer.succeed(
+      RequestExecutor.Service,
+      RequestExecutor.Service.of({
+        execute: (request) =>
+          Effect.sync(() => {
+            if (request.body._tag === "Uint8Array") {
+              captured = JSON.parse(new TextDecoder().decode(request.body.body)) as Record<string, unknown>
+            }
+            return HttpClientResponse.fromWeb(
+              request,
+              new Response("data: [DONE]\n\n", {
+                status: 200,
+                headers: { "content-type": "text/event-stream" },
+              }),
+            )
+          }),
+      }),
+    )
+    await Effect.runPromise(
+      LLMClient.stream(
+        LLM.request({
+          model: resolved,
+          messages: [{ role: "user", content: "Hello" }],
+        }),
+      ).pipe(Stream.runDrain, Effect.provide(LLMClient.layer.pipe(Layer.provide(executor)))),
+    )
+    if (!captured) throw new Error("Expected captured HTTP JSON body")
+    return captured
+  }
+
+  const maxBody = await wireBody("max")
+  expect(maxBody.reasoning_effort).toBe("max")
+  expect(maxBody.thinking).toBeUndefined()
+
+  const noneBody = await wireBody("none")
+  expect(noneBody.thinking).toEqual({ type: "disabled" })
+  expect(noneBody.reasoning_effort).toBeUndefined()
+
+  const defaultBody = await wireBody()
+  expect(defaultBody.reasoning_effort).toBeUndefined()
+  expect(defaultBody.thinking).toBeUndefined()
 })

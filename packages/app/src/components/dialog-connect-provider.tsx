@@ -176,6 +176,7 @@ function ProviderPicker(props: {
   const note = (id: string) => {
     if (id === "anthropic") return language.t("dialog.provider.anthropic.note")
     if (id === "openai") return language.t("dialog.provider.openai.note")
+    if (id === "deepseek") return language.t("dialog.provider.deepseek.note")
     return undefined
   }
 
@@ -236,7 +237,7 @@ function ProviderPickerV2(props: {
     active: undefined as string | undefined,
     connecting: undefined as string | undefined,
   })
-  const featured = ["xai", "openai", "anthropic", "google"]
+  const featured = popularProviders
   const custom = () => ({ id: CUSTOM_ID, name: language.t("dialog.provider.custom.label") })
   const all = createMemo(() => {
     language.locale()

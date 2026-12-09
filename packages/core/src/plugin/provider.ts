@@ -1,5 +1,6 @@
 import { AnthropicPlugin } from "./provider/anthropic"
 import { AntigravityPlugin } from "./provider/antigravity"
+import { DeepSeekPlugin } from "./provider/deepseek"
 import { DynamicProviderPlugin } from "./provider/dynamic"
 import { GooglePlugin } from "./provider/google"
 import { OpenAIPlugin } from "./provider/openai"
@@ -12,6 +13,7 @@ import type { Scope } from "effect"
 export const ProviderPlugins: PluginInternal.Plugin<PluginInternal.Requirements | Scope.Scope>[] = [
   AntigravityPlugin,
   AnthropicPlugin,
+  DeepSeekPlugin,
   GooglePlugin,
   OpenAICompatiblePlugin,
   OpenAIPlugin,

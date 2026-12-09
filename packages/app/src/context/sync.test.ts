@@ -113,3 +113,50 @@ test("normalizeProviderList keeps active models regardless of name and hides dep
     "gpt-5",
   ])
 })
+
+test("normalizeProviderList includes unconnected official integrations without marking them connected", async () => {
+  const { normalizeProviderList } = await import("./global-sync/utils")
+  const normalized = normalizeProviderList(
+    [
+      {
+        id: "openai",
+        name: "OpenAI",
+        api: { type: "aisdk", package: "@ai-sdk/openai" },
+        request: { headers: {}, body: {} },
+      },
+    ] as never,
+    [
+      {
+        id: "gpt-5",
+        providerID: "openai",
+        name: "GPT-5",
+        status: "active",
+        api: { id: "gpt-5", type: "aisdk", package: "@ai-sdk/openai" },
+        capabilities: { tools: true, input: ["text"], output: ["text"] },
+        cost: [],
+        limit: { context: 128000, output: 16384 },
+        time: { released: 0 },
+        request: { headers: {}, body: {} },
+        variants: [],
+      },
+    ] as never,
+    undefined,
+    [
+      { id: "openai", name: "OpenAI" },
+      { id: "deepseek", name: "DeepSeek" },
+      { id: "custom:my-gateway", name: "My Gateway" },
+    ],
+  )
+
+  expect(normalized.connected).toEqual(["openai"])
+  expect(normalized.all.get("openai")?.models["gpt-5"]).toBeDefined()
+  expect(normalized.all.get("deepseek")).toEqual({
+    id: "deepseek",
+    name: "DeepSeek",
+    source: "custom",
+    env: [],
+    options: {},
+    models: {},
+  })
+  expect(normalized.all.has("custom:my-gateway")).toBe(false)
+})

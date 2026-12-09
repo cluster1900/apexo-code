@@ -7,7 +7,7 @@ import { For, Show } from "solid-js"
 import { useSettingsDialog } from "./settings-dialog"
 import { useLanguage } from "@/context/language"
 import { usePlatform } from "@/context/platform"
-import { showToast } from "@/utils/toast"
+import { runUpdateCheck } from "@/utils/check-updates"
 
 const ISSUES_URL = "https://github.com/cluster1900/apexo-code/issues"
 
@@ -101,40 +101,7 @@ export function DialogHelpV2() {
           variant="outline"
           data-action="help-check-updates"
           onClick={() => {
-            if (!platform.checkUpdate) {
-              showToast({
-                title: language.t("desktop.menu.checkForUpdates"),
-                description: language.t("desktop.updater.unavailable" as never, { version: platform.version ?? "dev" }),
-                actions: [
-                  {
-                    label: language.t("grok.releaseNotes"),
-                    onClick: () => platform.openExternal("https://github.com/cluster1900/apexo-code/releases"),
-                  },
-                ],
-              })
-              return
-            }
-            void platform
-              .checkUpdate()
-              .then((res) => {
-                if (res.updateAvailable && res.version) {
-                  showToast({
-                    title: language.t("toast.update.title"),
-                    description: language.t("toast.update.description", { version: res.version }),
-                  })
-                  return
-                }
-                showToast({
-                  title: language.t("desktop.menu.checkForUpdates"),
-                  description: language.t("desktop.updater.upToDate", { version: platform.version ?? "dev" }),
-                })
-              })
-              .catch(() => {
-                showToast({
-                  title: language.t("desktop.menu.checkForUpdates"),
-                  description: language.t("desktop.updater.unavailable" as never, { version: platform.version ?? "dev" }),
-                })
-              })
+            void runUpdateCheck({ platform, t: language.t })
           }}
         >
           {language.t("desktop.menu.checkForUpdates")}

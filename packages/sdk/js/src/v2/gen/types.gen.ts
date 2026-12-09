@@ -7008,6 +7008,14 @@ export type ProviderCustomDefinition = {
   env?: string
 }
 
+export type ProviderSavedCustom = {
+  id: string
+  definition: ProviderCustomDefinition
+  disconnected: boolean
+  useStoredKey: boolean
+  headerNames?: Array<string>
+}
+
 export type ProviderAisdk = {
   type: "aisdk"
   package: string
@@ -13869,6 +13877,36 @@ export type ProviderOauthCallbackResponses = {
 }
 
 export type ProviderOauthCallbackResponse = ProviderOauthCallbackResponses[keyof ProviderOauthCallbackResponses]
+
+export type ProviderRemoveData = {
+  body?: never
+  path: {
+    providerID: string
+  }
+  query?: {
+    directory?: string
+    workspace?: string
+  }
+  url: "/provider/{providerID}"
+}
+
+export type ProviderRemoveErrors = {
+  /**
+   * Bad request
+   */
+  400: BadRequestError
+}
+
+export type ProviderRemoveError = ProviderRemoveErrors[keyof ProviderRemoveErrors]
+
+export type ProviderRemoveResponses = {
+  /**
+   * Provider configuration removed
+   */
+  200: boolean
+}
+
+export type ProviderRemoveResponse = ProviderRemoveResponses[keyof ProviderRemoveResponses]
 
 export type SessionListData = {
   body?: never
@@ -20805,6 +20843,7 @@ export type V2ProviderImportCustomData = {
   body: {
     definition: ProviderCustomDefinition
     apiKey?: string
+    replace?: boolean
   }
   path: {
     providerID: string
@@ -20847,6 +20886,88 @@ export type V2ProviderImportCustomResponses = {
 }
 
 export type V2ProviderImportCustomResponse = V2ProviderImportCustomResponses[keyof V2ProviderImportCustomResponses]
+
+export type V2ProviderDisconnectCustomData = {
+  body?: never
+  path: {
+    providerID: string
+  }
+  query?: {
+    location?: {
+      directory?: string
+      workspace?: string
+    }
+  }
+  url: "/api/provider/{providerID}/custom/disconnect"
+}
+
+export type V2ProviderDisconnectCustomErrors = {
+  /**
+   * InvalidRequestError
+   */
+  400: InvalidRequestError
+  /**
+   * UnauthorizedError
+   */
+  401: UnauthorizedError
+  /**
+   * ProviderNotFoundError
+   */
+  404: ProviderNotFoundError
+}
+
+export type V2ProviderDisconnectCustomError = V2ProviderDisconnectCustomErrors[keyof V2ProviderDisconnectCustomErrors]
+
+export type V2ProviderDisconnectCustomResponses = {
+  /**
+   * <No Content>
+   */
+  204: void
+}
+
+export type V2ProviderDisconnectCustomResponse =
+  V2ProviderDisconnectCustomResponses[keyof V2ProviderDisconnectCustomResponses]
+
+export type V2ProviderListCustomData = {
+  body?: never
+  path?: never
+  query?: {
+    location?: {
+      directory?: string
+      workspace?: string
+    }
+  }
+  url: "/api/provider/custom"
+}
+
+export type V2ProviderListCustomErrors = {
+  /**
+   * InvalidRequestError
+   */
+  400: InvalidRequestError
+  /**
+   * UnauthorizedError
+   */
+  401: UnauthorizedError
+  /**
+   * ServiceUnavailableError
+   */
+  503: ServiceUnavailableError
+}
+
+export type V2ProviderListCustomError = V2ProviderListCustomErrors[keyof V2ProviderListCustomErrors]
+
+export type V2ProviderListCustomResponses = {
+  /**
+   * Success
+   */
+  200: {
+    location: LocationInfo
+    data: Array<ProviderSavedCustom>
+  }
+}
+
+export type V2ProviderListCustomResponse = V2ProviderListCustomResponses[keyof V2ProviderListCustomResponses]
 
 export type V2ProviderListData = {
   body?: never

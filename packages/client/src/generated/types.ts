@@ -7725,6 +7725,7 @@ export type ProvidersImportCustomInput = {
       readonly env?: string
     }
     readonly apiKey?: string | null
+    readonly replace?: boolean | null
   }["definition"]
   readonly apiKey?: {
     readonly definition: {
@@ -7749,10 +7750,86 @@ export type ProvidersImportCustomInput = {
       readonly env?: string
     }
     readonly apiKey?: string | null
+    readonly replace?: boolean | null
   }["apiKey"]
+  readonly replace?: {
+    readonly definition: {
+      readonly name: string
+      readonly baseURL: string
+      readonly api: "auto" | "chat" | "responses"
+      readonly models: readonly [
+        {
+          readonly id: string
+          readonly name: string
+          readonly reasoningEfforts?: ReadonlyArray<"none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max">
+          readonly reasoningContentFallback?: boolean
+        },
+        ...Array<{
+          readonly id: string
+          readonly name: string
+          readonly reasoningEfforts?: ReadonlyArray<"none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max">
+          readonly reasoningContentFallback?: boolean
+        }>,
+      ]
+      readonly headers?: { readonly [x: string]: string }
+      readonly env?: string
+    }
+    readonly apiKey?: string | null
+    readonly replace?: boolean | null
+  }["replace"]
 }
 
 export type ProvidersImportCustomOutput = void
+
+export type ProvidersDisconnectCustomInput = {
+  readonly providerID: { readonly providerID: string }["providerID"]
+  readonly location?: {
+    readonly location?: { readonly directory?: string | undefined; readonly workspace?: string | undefined } | undefined
+  }["location"]
+}
+
+export type ProvidersDisconnectCustomOutput = void
+
+export type ProvidersListCustomInput = {
+  readonly location?: {
+    readonly location?: { readonly directory?: string | undefined; readonly workspace?: string | undefined } | undefined
+  }["location"]
+}
+
+export type ProvidersListCustomOutput = {
+  readonly location: {
+    readonly directory: string
+    readonly workspaceID?: string
+    readonly project: { readonly id: string; readonly directory: string }
+  }
+  readonly data: ReadonlyArray<{
+    readonly id: string
+    readonly definition: {
+      readonly name: string
+      readonly baseURL: string
+      readonly api: "auto" | "chat" | "responses"
+      readonly models: readonly [
+        {
+          readonly id: string
+          readonly name: string
+          readonly reasoningEfforts?: ReadonlyArray<"none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max">
+          readonly reasoningContentFallback?: boolean
+        },
+        ...Array<{
+          readonly id: string
+          readonly name: string
+          readonly reasoningEfforts?: ReadonlyArray<"none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max">
+          readonly reasoningContentFallback?: boolean
+        }>,
+      ]
+      readonly headers?: { readonly [x: string]: string }
+      readonly env?: string
+    }
+    readonly disconnected: boolean
+    readonly useStoredKey: boolean
+    readonly headerNames?: ReadonlyArray<string>
+  }>
+}
 
 export type ProvidersRemoveCustomInput = {
   readonly providerID: { readonly providerID: string }["providerID"]

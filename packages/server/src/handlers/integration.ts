@@ -93,6 +93,9 @@ export const IntegrationHandler = HttpApiBuilder.group(Api, "server.integration"
               allowCustom: Boolean(provider),
             }),
           )
+          if (ctx.params.integrationID === "deepseek") {
+            yield* catalog.reload()
+          }
           return HttpApiSchema.NoContent.make()
         }),
       )

@@ -14,7 +14,7 @@ const catalog = process.env.MODELS_DEV_API_JSON
 
 // Only embed the built-in providers (keep in sync with ALLOWED_PROVIDERS in
 // packages/core/src/models-dev.ts); the rest of the catalog would be filtered out at runtime anyway.
-const ALLOWED_PROVIDERS = ["xai", "openai", "anthropic", "google"]
+const ALLOWED_PROVIDERS = ["xai", "openai", "anthropic", "google", "deepseek"]
 export const modelsData = JSON.stringify(
   Object.fromEntries(
     Object.entries(JSON.parse(catalog) as Record<string, unknown>).filter(([id]) => ALLOWED_PROVIDERS.includes(id)),

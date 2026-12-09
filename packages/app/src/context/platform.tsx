@@ -123,7 +123,7 @@ type PlatformBase = {
   exportDebugLogs?(): Promise<string>
 
   /** Check for application updates (desktop only) */
-  checkUpdate?(): Promise<{ updateAvailable: boolean; version?: string }>
+  checkUpdate?(): Promise<{ updateAvailable: boolean; version?: string; url?: string }>
 
   /** Force focus styles on interactive elements through desktop devtools (desktop only) */
   setForceFocus?(enabled: boolean): Promise<void>

@@ -9,7 +9,12 @@ import { useProviders } from "@/hooks/use-providers"
 import { resolveDefaultModel } from "@/hooks/provider-catalog"
 import { Persist, persisted } from "@/utils/persist"
 import { hasCustomAgent, resolveAgent } from "./local-agent"
-import { cycleModelVariant, getConfiguredAgentVariant, resolveModelVariant } from "./model-variant"
+import {
+  cycleModelVariant,
+  getConfiguredAgentVariant,
+  resolveModelVariant,
+  selectVariantOnModelChange,
+} from "./model-variant"
 import { useSDK } from "./sdk"
 import { useSync } from "./sync"
 import { useServerSDK } from "./server-sdk"
@@ -312,13 +317,21 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
       set(item: ModelKey | undefined, options?: { recent?: boolean }) {
         startTransition(() =>
           batch(() => {
+            const prev = current()
+            const previous = prev ? { providerID: prev.provider.id, modelID: prev.id } : undefined
+            const variant = selectVariantOnModelChange({
+              previous,
+              next: item,
+              variant: selected(),
+            })
+            const sameModel = !!item && !!previous && previous.providerID === item.providerID && previous.modelID === item.modelID
             setStore("last", {
               type: "model",
               agent: agent.current()?.name,
               model: item ?? null,
-              variant: selected(),
+              variant,
             })
-            write({ model: item })
+            write(sameModel ? { model: item } : { model: item, variant: undefined })
             if (!item) return
             models.setVisibility(item, true)
             if (!options?.recent) return

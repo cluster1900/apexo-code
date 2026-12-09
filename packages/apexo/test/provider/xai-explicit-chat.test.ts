@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { Effect } from "effect"
 import { OpenAIChat } from "@apexo/llm/protocols/openai-chat"
 import { OpenAIResponses } from "@apexo/llm/protocols/openai-responses"
+import { Config } from "@apexo/core/config"
 import { ConfigMigrateV1 } from "@apexo/core/v1/config/migrate"
 import { ModelV2 } from "@apexo/core/model"
 import { ProviderV2 } from "@apexo/core/provider"
@@ -62,13 +63,18 @@ const importedModels = (api: "auto" | "chat" | "responses", id = "xai") =>
               },
             },
           ]),
-        save: () => Effect.succeed(true),
+        save: () => Effect.succeed("saved" as const),
+        saveDisconnected: () => Effect.succeed(true),
+        disconnect: () => Effect.succeed(true),
         remove: () => Effect.succeed(true),
       })
       yield* ImportedProviderPlugin.effect({
         integration: { transform: () => Effect.void },
         catalog: { transform: (fn: (typeof transforms)[number]) => Effect.sync(() => transforms.push(fn)) },
-      } as never).pipe(Effect.provideService(CustomProviders.Service, store))
+      } as never).pipe(
+        Effect.provideService(CustomProviders.Service, store),
+        Effect.provideService(Config.Service, Config.Service.of({ entries: () => Effect.succeed([]) })),
+      )
       const catalog = {
         provider: {
           get: () => undefined,

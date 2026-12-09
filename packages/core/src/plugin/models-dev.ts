@@ -4,6 +4,7 @@ import { Effect, Stream } from "effect"
 import { EventV2 } from "../event"
 import { ModelsDev } from "../models-dev"
 import { ProviderV2 } from "../provider"
+import { DEEPSEEK_PROVIDER_ID, deepSeekChatVariantBody } from "../provider/deepseek"
 import { reasoningContentFallback } from "../provider/openai-responses-models"
 
 function released(date: string) {
@@ -87,20 +88,29 @@ const REASONING_EFFORT_PACKAGES = new Set([
 ])
 
 /** Builds effort variants from models.dev `reasoning_options`, matching V1 `ProviderTransform.reasoningVariants`. */
-export function reasoningVariants(model: ModelsDev.Model, npm?: string): ModelV2Info["variants"] {
+export function reasoningVariants(model: ModelsDev.Model, npm?: string, providerID?: string): ModelV2Info["variants"] {
   const packageID = model.provider?.npm ?? npm
   if (!packageID || !REASONING_EFFORT_PACKAGES.has(packageID)) return []
   const effort = model.reasoning_options?.find((option) => option.type === "effort")
-  if (effort?.type !== "effort") return []
-  return [
-    ...new Set(
-      effort.values.flatMap((value) => {
-        // `null` is how models.dev declares that reasoning can be turned off.
-        if (value === null) return ["none"]
-        return typeof value === "string" ? [value] : []
-      }),
-    ),
-  ].map((id) => ({ id, headers: {}, body: { reasoning_effort: id } }))
+  const hasToggle = model.reasoning_options?.some((option) => option.type === "toggle") ?? false
+  const isDeepSeek = providerID === DEEPSEEK_PROVIDER_ID && packageID === "@ai-sdk/openai-compatible"
+  const effortValues =
+    effort?.type === "effort"
+      ? effort.values.flatMap((value) => {
+          // `null` is how models.dev declares that reasoning can be turned off.
+          if (value === null) return ["none"]
+          return typeof value === "string" ? [value] : []
+        })
+      : []
+  const levels = [
+    ...new Set([...(isDeepSeek && hasToggle ? ["none"] : []), ...effortValues]),
+  ]
+  if (levels.length === 0) return []
+  return levels.map((id) => ({
+    id,
+    headers: {},
+    body: isDeepSeek ? deepSeekChatVariantBody(id) : { reasoning_effort: id },
+  }))
 }
 
 function modeName(model: ModelsDev.Model, mode: string) {
@@ -113,6 +123,7 @@ function applyModel(
   input: {
     readonly name?: string
     readonly npm?: string
+    readonly providerID?: string
     readonly cost?: ModelV2Info["cost"]
     readonly request?: NonNullable<NonNullable<ModelsDev.Model["experimental"]>["modes"]>[string]["provider"]
   } = {},
@@ -137,7 +148,7 @@ function applyModel(
     input: [...(model.modalities?.input ?? [])],
     output: [...(model.modalities?.output ?? [])],
   }
-  draft.variants = reasoningVariants(model, input.npm)
+  draft.variants = reasoningVariants(model, input.npm, input.providerID)
   if (reasoningContentFallback(model.interleaved) === true) draft.compatibility = { reasoningContentFallback: true }
   draft.time.released = released(model.release_date)
   draft.cost = input.cost ?? cost(model.cost)
@@ -198,13 +209,14 @@ export const ModelsDevPlugin = define({
           for (const model of Object.values(item.models)) {
             const baseCost = cost(model.cost)
             catalog.model.update(providerID, model.id, (draft) =>
-              applyModel(draft, model, { cost: baseCost, npm: item.npm }),
+              applyModel(draft, model, { cost: baseCost, npm: item.npm, providerID }),
             )
             for (const [mode, options] of Object.entries(model.experimental?.modes ?? {})) {
               catalog.model.update(providerID, `${model.id}-${mode}`, (draft) =>
                 applyModel(draft, model, {
                   name: modeName(model, mode),
                   npm: item.npm,
+                  providerID,
                   cost: mergeCost(baseCost, options.cost),
                   request: options.provider,
                 }),

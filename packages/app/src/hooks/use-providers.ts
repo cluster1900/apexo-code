@@ -5,7 +5,7 @@ import { Iterable, pipe } from "effect"
 import { createEffect, createMemo, type Accessor } from "solid-js"
 import { selectProviderCatalog } from "./provider-catalog"
 
-export const popularProviders = ["xai", "openai", "anthropic", "google"]
+export const popularProviders = ["xai", "openai", "anthropic", "google", "deepseek"]
 const popularProviderSet = new Set(popularProviders)
 
 export function useProviders(directory?: Accessor<string | undefined>) {
