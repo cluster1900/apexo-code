@@ -4,6 +4,8 @@
 <p align="center"><b>An open-source, general-purpose coding agent</b> for the terminal, the browser, and the desktop.</p>
 <p align="center">
   <a href="https://cluster1900.github.io/apexo-code/">Website</a> |
+  <a href="docs/manual/README.md">User Manual</a> |
+  <a href="docs/manual/README.zh.md">中文手册</a> |
   <a href="README.md">English</a> |
   <a href="README.zh.md">简体中文</a>
 </p>
@@ -43,6 +45,22 @@ Apexo supports **local OAuth / native CLI login** for **Google Antigravity (`agy
 - **Command Sandbox (`/sandbox`):** Enforce OS-level sandboxing (`seatbelt` on macOS, `bubblewrap` on Linux) for native shell commands (`workspace` or `read-only` profiles).
 - **Lifecycle Hooks (`/hooks`):** Inspect and govern repository and user hooks with explicit per-repository trust controls.
 - **Side Questions (`/btw`):** Ask a quick side question (even mid-prompt) in a modal without polluting or interrupting the active session turn.
+
+## User Manual
+
+Step-by-step documentation covering installation, connecting models, the Desktop App, the Terminal UI (TUI), autonomous features, safety sandboxes, and extensions:
+
+- **[Read the Full User Manual (English)](docs/manual/README.md)**
+- **[阅读完整功能使用手册（简体中文）](docs/manual/README.zh.md)**
+
+Quick links:
+- [01. Getting Started](docs/manual/en/01-getting-started.md) — Desktop App vs. Terminal UI (TUI), installation & first task
+- [02. Connecting AI Models](docs/manual/en/02-providers-and-models.md) — Antigravity, xAI SuperGrok, Gemini, OpenAI, Anthropic, DeepSeek, Ollama & custom endpoints
+- [03. Desktop App Guide](docs/manual/en/03-desktop-and-web-guide.md) — Languages, tabs, attachments, diff review, integrated terminal & WSL
+- [04. Terminal UI (TUI) & Everyday Workflows](docs/manual/en/04-terminal-and-daily-workflow.md) — `@` mentions, `!` shell mode, `/diff`, shortcuts & themes
+- [06. Autonomous Features](docs/manual/en/06-autonomous-features.md) — `/goal`, `/workflow`, `/deep-research`, `/review`, `/tasks`, `/loop`, `/btw`
+- [08. Safety, Permissions & Command Sandbox](docs/manual/en/08-safety-permissions-and-sandbox.md) — `/auto`, `/sandbox`, and Repository Hook Trust
+- [10. Configuration, Command Reference, FAQ & Glossary](docs/manual/en/10-configuration-cli-and-troubleshooting.md)
 
 ## Install
 
