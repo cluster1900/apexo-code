@@ -4,6 +4,8 @@
 <p align="center"><b>开源的通用编程智能体（General-Purpose Coding Agent）</b>，同时支持终端（TUI）、浏览器（Web）与桌面端（Desktop）。</p>
 <p align="center">
   <a href="https://cluster1900.github.io/apexo-code/">项目主页 (Website)</a> |
+  <a href="docs/manual/README.zh.md">使用手册</a> |
+  <a href="docs/manual/README.md">English Manual</a> |
   <a href="README.md">English</a> |
   <a href="README.zh.md">简体中文</a>
 </p>
@@ -43,6 +45,22 @@ Apexo 对 **Google Antigravity（`agy`）** 与 **xAI Grok** 提供**本地 OAut
 - **原生命令沙盒（`/sandbox`）：** 基于操作系统原生机制（macOS `seatbelt`、Linux `bubblewrap`）限制命令的文件写入与网络访问（支持 `workspace` 与 `read-only` 模式）。
 - **生命周期钩子（`/hooks`）：** 查看会话钩子快照，并提供仓库级显式信任授权管理。
 - **旁路提问（`/btw`）：** 在不打断当前主线任务、不污染主上下文的前提下，随时弹窗进行旁路问答。
+
+## 功能使用手册
+
+涵盖安装、模型接入、桌面端（Desktop）与终端界面（TUI）操作、自动化能力、权限沙盒及插件扩展的完整中文与英文文档：
+
+- **[阅读完整功能使用手册（简体中文）](docs/manual/README.zh.md)**
+- **[Read the Full User Manual (English)](docs/manual/README.md)**
+
+常用入口：
+- [第 1 章：快速入门](docs/manual/zh/01-getting-started.md) —— 桌面端 / 终端（TUI）选择、安装与首个任务
+- [第 2 章：连接 AI 模型](docs/manual/zh/02-providers-and-models.md) —— Antigravity、xAI SuperGrok、Gemini、OpenAI、Anthropic、DeepSeek、Ollama 与自定义服务
+- [第 3 章：桌面端使用指南](docs/manual/zh/03-desktop-and-web-guide.md) —— 语言与主题、附件、差异批注、内置终端与 WSL
+- [第 4 章：终端界面（TUI）与日常工作流](docs/manual/zh/04-terminal-and-daily-workflow.md) —— `@` 文件与行号、`!` Shell 模式、`/diff`、快捷键与主题
+- [第 6 章：进阶自动化功能](docs/manual/zh/06-autonomous-features.md) —— `/goal`、`/workflow`、`/deep-research`、`/review`、`/tasks`、`/loop`、`/btw`
+- [第 8 章：安全、权限与原生沙盒](docs/manual/zh/08-safety-permissions-and-sandbox.md) —— `/auto` 智能审查、`/sandbox` 沙盒与仓库钩子信任
+- [第 10 章：配置、命令速查、排错与术语表](docs/manual/zh/10-configuration-cli-and-troubleshooting.md)
 
 ## 安装
 
