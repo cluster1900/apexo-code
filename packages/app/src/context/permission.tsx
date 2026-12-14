@@ -1,6 +1,6 @@
 import { PermissionReview } from "@apexo/schema/permission-review"
 import { Option, Schema } from "effect"
-import { isNativeSession, markNativeSession } from "@/utils/server-compat"
+import { isNativeSession, restoreNativeSession } from "@/utils/server-compat"
 import { createEffect, createMemo, createRoot, getOwner, onCleanup } from "solid-js"
 import { createStore, produce } from "solid-js/store"
 import { createSimpleContext } from "@apexo/ui/context"
@@ -392,12 +392,7 @@ function createServerPermissionState(input: { sdk: ServerSDK; sync: ServerSync }
     const existing = modeReads.get(sessionID)
     if (existing) return existing
     const reading = (async () => {
-      // Compatibility and native Sessions share storage; a mode endpoint alone is not native identity.
-      if (!nativeSession(sessionID)) {
-        const history = await input.sdk.client.v2.session.history({ sessionID, limit: 1 }, { throwOnError: true })
-        if (!history.data.data.length) return
-        markNativeSession(sessionID)
-      }
+      if (!nativeSession(sessionID) && !(await restoreNativeSession(input.sdk.client, sessionID))) return
       const result = await input.sdk.client.v2.session.permissionReview.get({ sessionID }, { throwOnError: true })
       updateMode(sessionID, result.data.data)
       return result.data.data

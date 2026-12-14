@@ -1,7 +1,9 @@
 import { createServer } from "node:http"
 import { expect, test } from "bun:test"
+import { createApexoClient } from "@apexo/sdk/v2/client"
+import { createServerSession } from "@/context/server-session"
 import { createApiForServer, createSdkForServer } from "./server"
-import { createCompatibleApi, markNativeSession } from "./server-compat"
+import { createCompatibleApi, isNativeSession, isNativeSessionEvent, restoreNativeSession } from "./server-compat"
 import { adaptLegacySyncEvent } from "./server-event"
 
 test("native prompt adapts the current wire contract and preserves admission controls", async () => {
@@ -263,7 +265,8 @@ test("v1 compatible api routes sandboxed and forked native sessions to v2 prompt
       commandSandbox: "npm-only",
     })
     expect(created.id).toBe("ses_sandbox")
-    markNativeSession(created.id)
+    expect(isNativeSession(created.id)).toBe(true)
+    expect(await restoreNativeSession(createApexoClient({ baseUrl: connection.url }), created.id)).toBe(true)
     await api.session.prompt({ sessionID: created.id, id: "msg_1", text: "first message" })
     const forked = await api.session.fork({ sessionID: created.id })
     expect(forked.id).toBe("ses_forked")
@@ -435,4 +438,220 @@ test("v2 session reducer projects session.next.* turn and history copy events wi
       synthetic: undefined,
     },
   ])
+})
+
+test("isNativeSessionEvent ignores shared session.next metadata/revert/move events", () => {
+  for (const shared of [
+    "session.next.moved",
+    "session.next.revert.staged",
+    "session.next.revert.cleared",
+    "session.next.revert.committed",
+    "session.next.agent.switched",
+    "session.next.model.switched",
+  ]) {
+    expect(isNativeSessionEvent(shared)).toBe(false)
+  }
+
+  for (const native of [
+    "session.next.prompted",
+    "session.next.prompt.admitted",
+    "session.next.step.started",
+    "session.next.history.copy.started",
+    "permission.v2.asked",
+    "question.v2.asked",
+  ]) {
+    expect(isNativeSessionEvent(native)).toBe(true)
+  }
+})
+
+test("v1 session revert commit and shared session.next events do not hijack legacy prompt, permission, or abort routing", async () => {
+  const requests: { method: string; path: string }[] = []
+  const server = createServer(async (request, response) => {
+    response.setHeader("access-control-allow-origin", "*")
+    response.setHeader("access-control-allow-headers", "authorization, content-type, x-apexo-directory")
+    response.setHeader("access-control-allow-methods", "GET, POST, DELETE, OPTIONS")
+    if (request.method === "OPTIONS") {
+      response.writeHead(204).end()
+      return
+    }
+    const url = new URL(request.url!, "http://localhost")
+    for await (const _ of request) {
+      // Drain incoming body before replying (AGENTS.md Bun 1.3.14 server.close guard).
+    }
+    requests.push({ method: request.method!, path: url.pathname })
+    response.setHeader("content-type", "application/json")
+    if (url.pathname === "/session/ses_v1_revert" && request.method === "GET") {
+      response.end(JSON.stringify({ id: "ses_v1_revert", revert: { messageID: "msg_1" } }))
+      return
+    }
+    if (url.pathname === "/session/ses_v1_revert/message" && request.method === "GET") {
+      response.end(JSON.stringify([{ info: { id: "msg_1" }, parts: [] }]))
+      return
+    }
+    if (url.pathname === "/session/ses_v1_revert/prompt_async") {
+      response.writeHead(204).end()
+      return
+    }
+    if (url.pathname.endsWith("/history")) {
+      const sessionID = url.pathname.split("/")[3]
+      const prompted = url.searchParams.get("after") === "7"
+      response.end(
+        JSON.stringify({
+          data: [
+            {
+              id: prompted ? "evt_prompt" : "evt_revert",
+              type: prompted ? "session.next.prompted" : "session.next.revert.committed",
+              durable: { aggregateID: sessionID, seq: prompted ? 8 : 7, version: 1 },
+              data: {
+                sessionID,
+                timestamp: 100,
+                messageID: "msg_1",
+                ...(prompted ? { prompt: { text: "hello" } } : {}),
+              },
+            },
+          ],
+          hasMore: sessionID === "ses_native_revert" && !prompted,
+        }),
+      )
+      return
+    }
+    if (url.pathname === "/api/session/ses_native_revert/revert/stage" && request.method === "POST") {
+      response.end(JSON.stringify({ data: { messageID: "msg_9" } }))
+      return
+    }
+    if (url.pathname.startsWith("/api/session/")) {
+      response.writeHead(204).end()
+      return
+    }
+    response.end(JSON.stringify(true))
+  })
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve))
+  const address = server.address()
+  if (!address || typeof address === "string") throw new Error("Missing fixture listener")
+  const connection = { url: `http://127.0.0.1:${address.port}` }
+  const api = createCompatibleApi({
+    protocol: Promise.resolve("v1"),
+    current: createApiForServer({ server: connection }),
+    legacy: (directory) => createSdkForServer({ server: connection, directory, throwOnError: true }),
+    directory: "/work",
+  })
+  const client = createApexoClient({ baseUrl: connection.url })
+  const sessionStore = createServerSession(client)
+  try {
+    await api.session.revert.commit({ sessionID: "ses_v1_revert" })
+    expect(requests.map((item) => `${item.method} ${item.path}`)).toEqual([
+      "GET /session/ses_v1_revert",
+      "GET /session/ses_v1_revert/message",
+      "DELETE /session/ses_v1_revert/message/msg_1",
+      "POST /api/session/ses_v1_revert/revert/commit",
+    ])
+
+    sessionStore.applyV2({
+      id: "evt_revert_commit",
+      type: "session.next.revert.committed",
+      created: 100,
+      data: { sessionID: "ses_v1_revert", messageID: "msg_1", timestamp: 100 },
+    } as never)
+    sessionStore.applyV2({
+      id: "evt_moved",
+      type: "session.next.moved",
+      created: 101,
+      data: { sessionID: "ses_v1_revert", location: { directory: "/work" }, timestamp: 101 },
+    } as never)
+
+    expect(isNativeSession("ses_v1_revert")).toBe(false)
+    expect(await restoreNativeSession(client, "ses_v1_revert")).toBe(false)
+    expect(isNativeSession("ses_v1_revert")).toBe(false)
+
+    requests.length = 0
+    await api.session.prompt({ sessionID: "ses_v1_revert", id: "msg_2", text: "follow up" })
+    await api.permission.reply({ sessionID: "ses_v1_revert", requestID: "per_v1", reply: "once" })
+    await api.session.interrupt({ sessionID: "ses_v1_revert" })
+
+    const mutations = requests.filter((item) => item.method !== "GET").map((item) => `${item.method} ${item.path}`)
+    expect(mutations.slice(0, 2)).toEqual([
+      "POST /session/ses_v1_revert/prompt_async",
+      "POST /session/ses_v1_revert/permissions/per_v1",
+    ])
+    expect(mutations.slice(2).sort()).toEqual([
+      "POST /api/session/ses_v1_revert/interrupt",
+      "POST /session/ses_v1_revert/abort",
+    ])
+
+    // A shared first event must not hide native execution on the next page.
+    expect(await restoreNativeSession(client, "ses_native_revert")).toBe(true)
+    requests.length = 0
+    await api.session.revert.stage({ sessionID: "ses_native_revert", messageID: "msg_9" })
+    await api.session.revert.clear({ sessionID: "ses_native_revert" })
+    await api.session.revert.commit({ sessionID: "ses_native_revert" })
+    expect(requests.map((item) => `${item.method} ${item.path}`)).toEqual([
+      "POST /api/session/ses_native_revert/revert/stage",
+      "POST /api/session/ses_native_revert/revert/clear",
+      "POST /api/session/ses_native_revert/revert/commit",
+    ])
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()))
+  }
+})
+
+test("prefetch needs more than switch metadata to route a compatibility session to V2", async () => {
+  const requests: string[] = []
+  const server = createServer(async (request, response) => {
+    response.setHeader("access-control-allow-origin", "*")
+    response.setHeader("access-control-allow-headers", "authorization, content-type")
+    response.setHeader("access-control-allow-methods", "GET, POST, OPTIONS")
+    if (request.method === "OPTIONS") {
+      response.writeHead(204).end()
+      return
+    }
+    const url = new URL(request.url!, "http://localhost")
+    requests.push(url.pathname)
+    response.setHeader("content-type", "application/json")
+    if (request.method === "POST") {
+      request.resume()
+      response.writeHead(204).end()
+      return
+    }
+    if (url.pathname.startsWith("/session/")) {
+      response.writeHead(url.pathname.includes("ses_legacy_error") ? 404 : 200).end("[]")
+      return
+    }
+    if (url.searchParams.get("cursor") === "older") {
+      response.end(
+        JSON.stringify({ data: [{ id: "msg_user", type: "user", text: "hello", time: { created: 1 } }], cursor: {} }),
+      )
+      return
+    }
+    response.end(
+      JSON.stringify({
+        data: [
+          { id: "msg_agent", type: "agent-switched", agent: "plan", time: { created: 3 } },
+          { id: "msg_model", type: "model-switched", model: { providerID: "test", id: "model" }, time: { created: 2 } },
+        ],
+        cursor: url.pathname.includes("ses_native_older") ? { next: "older" } : {},
+      }),
+    )
+  })
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve))
+  const address = server.address()
+  if (!address || typeof address === "string") throw new Error("Missing fixture listener")
+  const connection = { url: `http://127.0.0.1:${address.port}` }
+  const protocol = Promise.resolve("v1" as const)
+  const legacy = (directory?: string) => createSdkForServer({ server: connection, directory, throwOnError: true })
+  const api = createCompatibleApi({ protocol, current: createApiForServer({ server: connection }), legacy })
+  const store = createServerSession(legacy(), api.session, api.message, { protocol })
+  try {
+    for (const sessionID of ["ses_legacy_empty", "ses_legacy_error"]) {
+      await store.prefetch(sessionID, 20)
+      expect(requests).toContain(`/api/session/${sessionID}/message`)
+      expect(isNativeSession(sessionID)).toBe(false)
+      await api.session.interrupt({ sessionID })
+      expect(requests).toContain(`/session/${sessionID}/abort`)
+    }
+    await store.prefetch("ses_native_older", 20)
+    expect(isNativeSession("ses_native_older")).toBe(true)
+    expect(store.data.message.ses_native_older.map((message) => message.id)).toEqual(["msg_user"])
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()))
+  }
 })

@@ -108,6 +108,40 @@ function sessionInfo(session: Session): SessionInfo {
 
 const nativeSessions = new Set<string>()
 
+// V1 sessions also emit these durable events through the shared session endpoints.
+const sharedSessionEvents = new Set([
+  "session.next.moved",
+  "session.next.revert.staged",
+  "session.next.revert.cleared",
+  "session.next.revert.committed",
+  "session.next.agent.switched",
+  "session.next.model.switched",
+])
+
+export function isNativeSessionEvent(type: string) {
+  if (type.startsWith("permission.v2.") || type.startsWith("question.v2.")) return true
+  return type.startsWith("session.next.") && !sharedSessionEvents.has(type)
+}
+
+export async function restoreNativeSession(client: ApexoClient, sessionID: string) {
+  let after: number | undefined
+  while (!isNativeSession(sessionID)) {
+    // A native session can start with shared metadata before its first admission.
+    const page = await client.v2.session.history(
+      after === undefined ? { sessionID, limit: 1 } : { sessionID, after, limit: 16 },
+      { throwOnError: true },
+    )
+    if (page.data.data.some((event) => isNativeSessionEvent(event.type))) {
+      markNativeSession(sessionID)
+      return true
+    }
+    const next = page.data.data.at(-1)?.durable?.seq
+    if (!page.data.hasMore || next === undefined || next <= (after ?? -1)) break
+    after = next
+  }
+  return isNativeSession(sessionID)
+}
+
 export function markNativeSession(sessionID: string) {
   nativeSessions.add(sessionID)
 }
@@ -554,13 +588,16 @@ function createV1Api(input: CompatibleInput, current: CompatibleApi): Compatible
       },
       revert: {
         stage: async (value: Parameters<ServerApi["session"]["revert"]["stage"]>[0]) => {
+          if (isNativeSession(value.sessionID)) return input.current.session.revert.stage(value)
           await legacy().session.revert(value)
           return { messageID: value.messageID }
         },
         clear: async (value: Parameters<ServerApi["session"]["revert"]["clear"]>[0]) => {
+          if (isNativeSession(value.sessionID)) return input.current.session.revert.clear(value)
           await legacy().session.unrevert(value)
         },
         commit: async (value: Parameters<ServerApi["session"]["revert"]["commit"]>[0]) => {
+          if (isNativeSession(value.sessionID)) return input.current.session.revert.commit(value)
           const session = await legacy()
             .session.get({ sessionID: value.sessionID })
             .then((res) => res.data)

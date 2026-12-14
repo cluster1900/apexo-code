@@ -163,21 +163,68 @@ describe("pty HttpApi bridge", () => {
     expect(await list.json()).toEqual([])
   })
 
-  testPty("disposes PTY sessions with their legacy instance", async () => {
+  testPty("disposes only the terminals created by the legacy instance", async () => {
     await using tmp = await tmpdir({ git: true, config: { formatter: false, lsp: false } })
     const headers = { "x-apexo-directory": tmp.path }
     const created = await app().request(PtyPaths.create, {
       method: "POST",
       headers: { ...headers, "content-type": "application/json" },
-      body: JSON.stringify({ command: "/usr/bin/env", args: ["sh", "-c", "sleep 5"] }),
+      body: JSON.stringify({ command: "/bin/cat" }),
     })
     expect(created.status).toBe(200)
+    const legacy = await created.json()
+    const native = await app().request("/api/pty", {
+      method: "POST",
+      headers: { ...headers, "content-type": "application/json" },
+      body: JSON.stringify({ command: "/bin/cat" }),
+    })
+    expect(native.status).toBe(200)
+    const id = (await native.json()).data.id
 
-    await disposeAllInstances()
+    try {
+      await disposeAllInstances()
 
-    const list = await app().request(PtyPaths.list, { headers })
-    expect(list.status).toBe(200)
-    expect(await list.json()).toEqual([])
+      const list = await app().request("/api/pty", { headers })
+      expect(list.status).toBe(200)
+      expect((await list.json()).data).toEqual([expect.objectContaining({ id, status: "running" })])
+      const missing = await app().request(PtyPaths.get.replace(":ptyID", legacy.id), { headers })
+      expect(missing.status).toBe(404)
+    } finally {
+      await app().request(`/api/pty/${id}`, { method: "DELETE", headers })
+    }
+  })
+
+  test("updating legacy config preserves pending permissions in the shared Location", async () => {
+    await using tmp = await tmpdir({ git: true, config: { formatter: false, lsp: false } })
+    const headers = { "x-apexo-directory": tmp.path, "content-type": "application/json" }
+    const created = await app().request("/api/session", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ location: { directory: tmp.path } }),
+    })
+    expect(created.status).toBe(200)
+    const path = `/api/session/${(await created.json()).data.id}/permission`
+    const asked = await app().request(path, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ action: "read", resources: [".env"] }),
+    })
+    expect(asked.status).toBe(200)
+    const permission = (await asked.json()).data
+    expect(permission.effect).toBe("ask")
+
+    const updated = await app().request("/config", {
+      method: "PATCH",
+      headers,
+      body: JSON.stringify({ formatter: false }),
+    })
+    expect(updated.status).toBe(200)
+    const reply = await app().request(`${path}/${permission.id}/reply`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ reply: "reject" }),
+    })
+    expect(reply.status).toBe(204)
   })
 
   test("returns 404 for missing PTY websocket before upgrade", async () => {
