@@ -4,6 +4,7 @@ import fs from "node:fs/promises"
 import path from "node:path"
 import { Schema } from "effect"
 import { PluginStore } from "./plugin-store"
+import { ConfigHooks } from "./config/hooks"
 import { ConfigMarkdown } from "./config/markdown"
 import { ConfigV1 } from "./v1/config/config"
 import { ConfigMCPV1 } from "./v1/config/mcp"
@@ -163,21 +164,59 @@ export async function read(root: string, namespace?: string, options?: { native?
   return { config, skills, hooks: await component(root, inspected.manifest.hooks, "hooks/hooks.json", "hooks") }
 }
 
-export async function configuration(plugins: Awaited<ReturnType<typeof PluginStore.capture>>["plugins"]) {
-  const bundles = await Promise.all(plugins.map((plugin) => read(plugin.root, plugin.item.name, { data: plugin.data })))
-  return bundles.reduce<ConfigV1.Info>(
-    (out, bundle) => ({
-      ...out,
-      command: { ...out.command, ...bundle.config.command },
-      agent: { ...out.agent, ...bundle.config.agent },
-      mcp: { ...out.mcp, ...bundle.config.mcp },
-      lsp: {
-        ...(typeof out.lsp === "object" ? out.lsp : {}),
-        ...(typeof bundle.config.lsp === "object" ? bundle.config.lsp : {}),
+export async function capture(root: string, options?: { native: boolean }) {
+  const captured = await PluginStore.capture(root)
+  try {
+    const bundles = await Promise.all(
+      captured.plugins.map(async (plugin) => {
+        const bundle = await read(plugin.root, plugin.item.name, { ...options, data: plugin.data })
+        const hooks = ConfigHooks.normalize(bundle.hooks)
+        if (options?.native) {
+          for (const groups of Object.values(hooks)) {
+            for (const group of Schema.decodeUnknownSync(Schema.Array(ConfigHooks.Group))(groups))
+              for (const hook of group.hooks)
+                if (hook.type === "command" ? !hook.command?.trim() : !hook.url?.trim())
+                  throw new PluginStore.Error("invalid", "Plugin hook handler is missing its command or URL")
+          }
+        }
+        return {
+          config: bundle.config,
+          skills: bundle.skills,
+          source: {
+            name: plugin.item.name,
+            pluginID: plugin.item.id,
+            root: plugin.root,
+            data: plugin.data,
+            host: false,
+            hooks,
+          },
+        }
+      }),
+    )
+    const config = bundles.reduce<ConfigV1.Info>(
+      (out, bundle) => ({
+        command: { ...out.command, ...bundle.config.command },
+        agent: { ...out.agent, ...bundle.config.agent },
+        mcp: { ...out.mcp, ...bundle.config.mcp },
+        lsp: {
+          ...(typeof out.lsp === "object" ? out.lsp : {}),
+          ...(typeof bundle.config.lsp === "object" ? bundle.config.lsp : {}),
+        },
+      }),
+      {},
+    )
+    return {
+      value: {
+        config: options?.native ? (Schema.decodeUnknownSync(ConfigV1.Info)(config) as ConfigV1.Info) : config,
+        skills: bundles.flatMap((bundle) => bundle.skills),
+        sources: bundles.map((bundle) => bundle.source),
       },
-    }),
-    {},
-  )
+      release: captured.release,
+    }
+  } catch (error) {
+    await captured.release()
+    throw error
+  }
 }
 
 async function component(root: string, declared: unknown, fallback: string, key: string) {

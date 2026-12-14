@@ -1,6 +1,7 @@
 export * as PluginStore from "./plugin-store"
 
 import fs from "node:fs/promises"
+import type { BigIntStats } from "node:fs"
 import path from "node:path"
 import os from "node:os"
 import { createHash, randomUUID } from "node:crypto"
@@ -393,7 +394,10 @@ function isMarketplaceAllowed(policy: Policy, location: string) {
 export async function active(root: string) {
   const [value, policy] = await Promise.all([state(root), loadPolicy(root)])
   return value.installed.filter(
-    (entry) => entry.item.status === "enabled" && !isPluginDisabledByPolicy(policy, entry.item.id, entry.item.name),
+    (entry) =>
+      entry.trusted &&
+      entry.item.status === "enabled" &&
+      !isPluginDisabledByPolicy(policy, entry.item.id, entry.item.name),
   )
 }
 
@@ -410,18 +414,21 @@ export async function capture(root: string) {
   const records = [...(await cleanData(root, value.data ?? []))]
   const token = randomUUID()
   const plugins = []
+  await using rollback = new AsyncDisposableStack()
   for (const plugin of entries) {
     const existing = records.find((entry) => entry.id === plugin.item.id && !entry.retired)
-    const epoch = existing?.epoch ?? randomUUID()
+    const parent = await safeDataParent(root)
+    const current = existing && (await dataStat(dataPath(root, existing.id, existing.epoch)))
+    const reused = current && existing
+    const epoch = reused?.epoch ?? randomUUID()
     const directory = dataPath(root, plugin.item.id, epoch)
-    await safeDataParent(root)
-    if (!existing) await fs.mkdir(directory, { mode: 0o700 })
-    const info = await fs.lstat(directory, { bigint: true })
-    if (
-      !info.isDirectory() ||
-      info.isSymbolicLink() ||
-      (existing && (existing.device !== String(info.dev) || existing.inode !== String(info.ino)))
-    )
+    if (!current) {
+      await fs.mkdir(directory, { mode: 0o700 })
+      // A later plugin can fail validation before the registry is saved. Only remove empty directories.
+      rollback.defer(() => fs.rmdir(directory).catch(() => {}))
+    }
+    const info = current ?? (await fs.lstat(directory, { bigint: true }))
+    if (!(await isOwnedDataDirectory(root, parent, info, reused)))
       throw new Error("invalid", "Plugin data ownership changed")
     const record = {
       id: plugin.item.id,
@@ -429,13 +436,15 @@ export async function capture(root: string) {
       device: String(info.dev),
       inode: String(info.ino),
       retired: false,
-      readers: [...(existing?.readers ?? []), { token, pid: process.pid, host: os.hostname() }],
+      readers: [...(reused?.readers ?? []), { token, pid: process.pid, host: os.hostname() }],
     }
-    if (existing) records.splice(records.indexOf(existing), 1, record)
+    if (existing && !reused && existing.readers.length) records.push({ ...existing, retired: true })
+    if (existing) records[records.indexOf(existing)] = record
     else records.push(record)
     plugins.push({ ...plugin, data: directory })
   }
   await save(root, { ...value, data: records })
+  rollback.move()
   const ownedRoot = root
   return {
     plugins,
@@ -464,6 +473,27 @@ function isReaderAlive(reader: { pid: number; host: string }) {
   }
 }
 
+function isOwnedByCurrentUser(info: BigIntStats) {
+  const uid = process.geteuid?.() ?? process.getuid?.()
+  return uid === undefined || info.uid === BigInt(uid)
+}
+
+async function isOwnedDataDirectory(root: string, parent: BigIntStats, info: BigIntStats, expected?: typeof Data.Type) {
+  if (!info.isDirectory() || info.isSymbolicLink() || !isOwnedByCurrentUser(info)) return false
+  if (info.dev !== parent.dev) return false
+  if (!expected) return true
+  if (String(info.ino) !== expected.inode) return false
+  // APFS can renumber devices at boot. Never accept a device change on a separately mounted data tree.
+  return String(info.dev) === expected.device || info.dev === (await fs.lstat(root, { bigint: true })).dev
+}
+
+function dataStat(directory: string) {
+  return fs.lstat(directory, { bigint: true }).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === "ENOENT") return undefined
+    throw error
+  })
+}
+
 function dataPath(root: string, id: string, epoch: string) {
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(epoch))
     throw new Error("invalid", "Invalid plugin data epoch")
@@ -473,9 +503,15 @@ function dataPath(root: string, id: string, epoch: string) {
 async function safeDataParent(root: string) {
   const directory = path.join(root, "data")
   await fs.mkdir(directory, { recursive: true, mode: 0o700 })
-  const info = await fs.lstat(directory)
-  if (!info.isDirectory() || info.isSymbolicLink() || (await fs.realpath(directory)) !== directory)
+  const info = await fs.lstat(directory, { bigint: true })
+  if (
+    !info.isDirectory() ||
+    info.isSymbolicLink() ||
+    (await fs.realpath(directory)) !== directory ||
+    !isOwnedByCurrentUser(info)
+  )
     throw new Error("invalid", "Plugin data parent ownership changed")
+  return info
 }
 
 async function cleanData(root: string, records: readonly (typeof Data.Type)[]) {
@@ -485,19 +521,11 @@ async function cleanData(root: string, records: readonly (typeof Data.Type)[]) {
       retained.push(entry)
       continue
     }
-    await safeDataParent(root)
+    const parent = await safeDataParent(root)
     const directory = dataPath(root, entry.id, entry.epoch)
-    const info = await fs.lstat(directory, { bigint: true }).catch((error: NodeJS.ErrnoException) => {
-      if (error.code === "ENOENT") return undefined
-      throw error
-    })
+    const info = await dataStat(directory)
     if (!info) continue
-    if (
-      !info.isDirectory() ||
-      info.isSymbolicLink() ||
-      String(info.dev) !== entry.device ||
-      String(info.ino) !== entry.inode
-    ) {
+    if (!(await isOwnedDataDirectory(root, parent, info, entry))) {
       retained.push(entry)
       continue
     }

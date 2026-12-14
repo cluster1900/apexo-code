@@ -1,5 +1,4 @@
 import { PluginBundle } from "@apexo/core/plugin-bundle"
-import { PluginStore } from "@apexo/core/plugin-store"
 import { LayerNode } from "@apexo/core/effect/layer-node"
 import { httpClient } from "@apexo/core/effect/app-node-platform"
 import { serviceUse } from "@apexo/core/effect/service-use"
@@ -118,12 +117,14 @@ type Info = ConfigV1.Info & {
 
 type State = {
   config: Info
+  bundles: Awaited<ReturnType<typeof PluginBundle.capture>>["value"] | undefined
   directories: string[]
   deps: Fiber.Fiber<void>[]
 }
 
 export interface Interface {
   readonly get: () => Effect.Effect<Info>
+  readonly bundles: () => Effect.Effect<State["bundles"]>
   readonly getGlobal: () => Effect.Effect<Info>
   readonly update: (config: Info) => Effect.Effect<void>
   readonly updateGlobal: (config: Info) => Effect.Effect<{ info: Info; changed: boolean }>
@@ -379,14 +380,21 @@ const layer = Layer.effect(
       function* (ctx: InstanceContext) {
         const auth = yield* authSvc.all().pipe(Effect.orDie)
 
-        let result: Info = {}
-        if (!Flag.APEXO_PURE) {
-          const captured = yield* Effect.acquireRelease(
-            Effect.promise(() => PluginStore.capture(path.join(Global.Path.data, "plugins"))),
-            (capture) => Effect.promise(capture.release),
-          )
-          result = yield* Effect.promise(() => PluginBundle.configuration(captured.plugins))
-        }
+        // Commands, hooks and skills must all use the same trusted capture, including on failure.
+        const bundles = Flag.APEXO_PURE
+          ? undefined
+          : yield* Effect.acquireRelease(
+              Effect.tryPromise(() => PluginBundle.capture(path.join(Global.Path.data, "plugins"))),
+              (capture) => Effect.promise(capture.release),
+            ).pipe(
+              Effect.map((capture) => capture.value),
+              Effect.catch((error) =>
+                Effect.logError("failed to load installed plugin bundles", {
+                  error: error.cause instanceof Error ? error.cause.message : String(error.cause),
+                }).pipe(Effect.as(undefined)),
+              ),
+            )
+        let result: Info = bundles?.config ?? {}
         const authEnv: Record<string, string> = {}
 
         const pluginScopeForSource = Effect.fnUntraced(function* (source: string) {
@@ -637,6 +645,7 @@ const layer = Layer.effect(
 
         return {
           config: result,
+          bundles,
           directories,
           deps,
         }
@@ -801,6 +810,7 @@ const layer = Layer.effect(
 
     return Service.of({
       get,
+      bundles: () => InstanceState.use(state, (s) => s.bundles),
       getGlobal,
       update,
       updateGlobal,

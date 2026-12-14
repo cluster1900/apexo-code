@@ -30,3 +30,15 @@ The first terminal probe timed out after reapply. Its readiness predicate could 
 ## UI optional-field settlement
 
 Solid catalog updates originally merged nested objects, which could retain a previously displayed `retainedData` field after the next response omitted it. App and terminal catalog publication now use the existing `reconcile` operation. A real independent native process holds a reader while uninstall publishes the notice, then explicitly releases it; the next native catalog omits the field. The final terminal probe verifies that the previously visible notice disappears after refresh. The Desktop probe includes the same transition for the composed-build acceptance.
+
+## BUG-20261214-001 — Plugin data recovery and failed captures
+
+Changing only the recorded device number made an existing epoch unusable and blocked uninstall cleanup. Removing the epoch also blocked startup. During review, removing one plugin's directory and replacing a second plugin's directory left another unregistered directory on every retry.
+
+Capture and cleanup now accept device renumbering only when the current user owns the directory and its parent, the inode matches, and the epoch, data parent and plugin store share a device. A missing epoch gets a fresh path. Outstanding readers keep their old record. A failed capture rolls back only new empty directories. The regression simulates device drift in the registry. It does not exercise an actual reboot or volume swap.
+
+## BUG-20261214-002 — Rejected bundles remained visible
+
+With an enabled plugin marked untrusted, compatibility startup could skip its configuration but still register its hooks and list its skills. A malformed bundle could also fail startup on the second read. Native `doctor --pure` still activated installed plugins. Compatibility commands, skills and hooks now share a single validated capture. A failed load releases its readers. Native pure mode skips capture, and Doctor reports activation errors outside pure mode.
+
+From `packages/apexo`, `bun test --timeout 30000 test/v2/plugin-data-native.test.ts test/v2/plugin-bundle-runtime.test.ts test/v2/doctor-and-v2-hardening.test.ts test/plugin/store.test.ts test/plugin/plugin-admin-policy.test.ts test/plugin/host-hook-snapshot.test.ts test/mcp/lifecycle.test.ts test/skill/skill.test.ts test/skill/command-reload.test.ts test/plugin/trigger.test.ts` passed 81 tests and 350 assertions. Isolated CLI checks also covered valid skill expansion, replaced directories, malformed MCP metadata, reader release and a corrupt registry. The initial compatibility skill probe rejected the native Doctor fixture's V2 permissions before reaching the assertion. It now runs in a clean directory with the same isolated store. Workspace typechecking passed all 21 tasks after preserving the mutable V1 config type at the decoding boundary.

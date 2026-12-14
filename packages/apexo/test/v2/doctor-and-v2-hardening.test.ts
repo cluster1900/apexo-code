@@ -15,6 +15,7 @@ import { Location } from "@apexo/core/location"
 import { LocationServiceMap, buildLocationServiceMap } from "@apexo/core/location-services"
 import { ModelV2 } from "@apexo/core/model"
 import { PermissionSaved } from "@apexo/core/permission/saved"
+import { PluginStore } from "@apexo/core/plugin-store"
 import { ProjectTable } from "@apexo/core/project/sql"
 import { ProviderV2 } from "@apexo/core/provider"
 import { SessionV2 } from "@apexo/core/session"
@@ -237,6 +238,7 @@ it.live(
         expect(report.checks.find((item) => item.id === "git")?.status).toBe("ok")
         expect(report.checks.find((item) => item.id === "config")?.status).toBe("ok")
         expect(report.checks.find((item) => item.id === "providers")?.status).toBe("ok")
+        expect(report.checks.find((item) => item.id === "plugins")?.status).toBe("ok")
         expect(report.checks.find((item) => item.id === "mcp")?.status).toBe("ok")
         if (process.platform === "darwin" || process.platform === "linux") {
           expect(["ok", "warn"]).toContain(report.checks.find((item) => item.id === "sandbox")?.status ?? "")
@@ -299,6 +301,31 @@ it.live(
         XDG_CACHE_HOME: path.join(root, "xdg-cache"),
       }
 
+      const store = path.join(cliEnv.XDG_DATA_HOME, "apexo", "plugins")
+      const source = path.join(root, "plugin")
+      yield* Effect.promise(async () => {
+        await Bun.write(path.join(source, "plugin.json"), JSON.stringify({ name: "rejected" }))
+        await Bun.write(path.join(source, "skills/demo/SKILL.md"), "---\nname: demo\n---\nDemo")
+        await PluginStore.mutate(store, { action: "install", source, trust: true })
+        const file = Bun.file(path.join(store, "registry.json"))
+        const registry = await file.json()
+        registry.installed[0].trusted = false
+        await Bun.write(file, JSON.stringify(registry))
+        expect(await PluginStore.active(store)).toEqual([])
+      })
+      const normal = { cwd: root, env: { ...cliEnv, APEXO_PURE: "0" } }
+      const entry = path.join(apexoRoot, "src/index.ts")
+      const rejected = Bun.spawnSync(["bun", entry, "doctor", "--json"], normal)
+      expect(rejected.exitCode).toBe(1)
+      const report = JSON.parse(rejected.stdout.toString()) as DoctorReport
+      expect(report.checks.find((item) => item.id === "plugins")).toMatchObject({
+        status: "error",
+        details: { active: [], failure: { message: "Enabled plugin is not trusted" } },
+      })
+      const skills = Bun.spawnSync(["bun", entry, "debug", "skill"], normal)
+      expect(skills.exitCode, skills.stderr.toString()).toBe(0)
+      expect(skills.stdout.toString()).not.toContain("rejected:demo")
+
       const badProc = Bun.spawnSync(["bun", "src/index.ts", "doctor", "--dir", badDir, "--json"], {
         cwd: apexoRoot,
         env: cliEnv,
@@ -309,6 +336,7 @@ it.live(
       expect(badProc.exitCode).toBe(1)
       const badReport = JSON.parse(new TextDecoder().decode(badProc.stdout)) as DoctorReport
       expect(badReport.status).toBe("error")
+      expect(badReport.checks.find((item) => item.id === "plugins")?.status).toBe("ok")
       expect(badReport.checks.find((item) => item.id === "config")?.status).toBe("error")
       expect(badReport.checks.find((item) => item.id === "config")?.summary).toContain("JSONC syntax error")
 

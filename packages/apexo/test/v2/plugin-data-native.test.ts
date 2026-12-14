@@ -264,3 +264,89 @@ test("Location disposal releases retired data only after captured native work ha
   )
   expect(await Bun.file(captured.file).exists()).toBe(false)
 })
+
+test("data capture and cleanup tolerate APFS-style device renumbering when parent volume and inode match", async () => {
+  const fs = await import("node:fs/promises")
+  await using tmp = await tmpdir()
+  const input = await installed(tmp.path)
+  const first = await PluginStore.capture(input.store)
+  const directory = first.plugins[0].data
+  await Bun.write(path.join(directory, "state"), "across-reboot")
+  await first.release()
+
+  const registryPath = path.join(input.store, "registry.json")
+  const actualStat = await fs.lstat(directory, { bigint: true })
+  const staleDevice = String(actualStat.dev + 1n)
+  const beforeReboot = await Bun.file(registryPath).json()
+  beforeReboot.data[0].device = staleDevice
+  await Bun.write(registryPath, JSON.stringify(beforeReboot, null, 2))
+
+  const reopened = await PluginStore.capture(input.store)
+  expect(reopened.plugins[0].data).toBe(directory)
+  expect(await Bun.file(path.join(directory, "state")).text()).toBe("across-reboot")
+  const healed = await Bun.file(registryPath).json()
+  expect(healed.data[0].device).toBe(String(actualStat.dev))
+  await reopened.release()
+
+  // Retired cleanup after a reboot device change should also remove the directory instead of leaking retainedData.
+  const beforeUninstall = await Bun.file(registryPath).json()
+  beforeUninstall.data[0].device = staleDevice
+  await Bun.write(registryPath, JSON.stringify(beforeUninstall, null, 2))
+  const removed = await PluginStore.mutate(input.store, { action: "uninstall", id: input.id })
+  expect(removed.retainedData).toBeUndefined()
+  expect(await Bun.file(path.join(directory, "state")).exists()).toBe(false)
+})
+
+test("data capture still rejects a directory replaced with a different inode, and rotates when missing", async () => {
+  const fs = await import("node:fs/promises")
+  await using tmp = await tmpdir()
+  const input = await installed(tmp.path)
+  const first = await PluginStore.capture(input.store)
+  const directory = first.plugins[0].data
+  await first.release()
+
+  // Replacing the epoch directory with a different directory changes its inode and must still fail.
+  // Create the replacement before removing the original so no filesystem can reuse the freed inode.
+  const replacement = `${directory}-replacement`
+  await fs.mkdir(replacement, { mode: 0o700 })
+  await fs.rm(directory, { recursive: true })
+  await fs.rename(replacement, directory)
+  await expect(PluginStore.capture(input.store)).rejects.toThrow("Plugin data ownership changed")
+
+  // Deleting the epoch directory completely (ENOENT) rotates cleanly to a fresh epoch.
+  await fs.rm(directory, { recursive: true })
+  const recovered = await PluginStore.capture(input.store)
+  expect(recovered.plugins[0].data).not.toBe(directory)
+  await Bun.write(path.join(recovered.plugins[0].data, "state"), "fresh")
+  expect(await Bun.file(path.join(recovered.plugins[0].data, "state")).text()).toBe("fresh")
+  await recovered.release()
+})
+
+test("a failed capture rolls back fresh epochs and preserves existing readers", async () => {
+  const fs = await import("node:fs/promises")
+  await using tmp = await tmpdir()
+  const input = await installed(tmp.path)
+  const source = path.join(tmp.path, "second")
+  await Bun.write(path.join(source, "plugin.json"), JSON.stringify({ name: "second" }))
+  await Bun.write(path.join(source, "commands/state.md"), "Read state")
+  await PluginStore.mutate(input.store, { action: "install", source, trust: true })
+  const first = await PluginStore.capture(input.store)
+  const missing = first.plugins[0].data
+  const replaced = first.plugins[1].data
+  await fs.rmdir(missing)
+  await fs.rename(replaced, replaced + ".old")
+  await fs.mkdir(replaced)
+  const before = await fs.readdir(path.dirname(missing))
+  await expect(PluginStore.capture(input.store)).rejects.toThrow("Plugin data ownership changed")
+  expect(await fs.readdir(path.dirname(missing))).toEqual(before)
+
+  await fs.rmdir(replaced)
+  await fs.rename(replaced + ".old", replaced)
+  const next = await PluginStore.capture(input.store)
+  expect(next.plugins[0].data).not.toBe(missing)
+  expect((await PluginStore.catalog(input.store)).retainedData).toEqual([{ id: input.id, reason: "readers" }])
+  await first.release()
+  expect((await PluginStore.catalog(input.store)).retainedData).toBeUndefined()
+  expect((await fs.stat(next.plugins[0].data)).isDirectory()).toBe(true)
+  await next.release()
+})
