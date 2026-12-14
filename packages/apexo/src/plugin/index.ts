@@ -4,7 +4,7 @@ import { SessionSchema } from "@apexo/core/session/schema"
 import { SessionLifecycle } from "@apexo/core/session/lifecycle"
 import { InstanceRef } from "@/effect/instance-ref"
 import { HostHookSnapshot } from "./host-hook-snapshot"
-import { loadBundleHooks, usesSelection, withSelection } from "./bundle-hooks"
+import { hooksFromSources, usesSelection, withSelection } from "./bundle-hooks"
 import { LayerNode } from "@apexo/core/effect/layer-node"
 import type {
   Hooks,
@@ -249,8 +249,8 @@ const layer = Layer.effect(
           )
         }
 
-        if (!flags.pure)
-          hooks.push(...(yield* Effect.promise(() => loadBundleHooks(ctx.directory, undefined, undefined, false))))
+        const bundles = flags.pure ? undefined : yield* config.bundles()
+        if (bundles) hooks.push(...(yield* Effect.promise(() => hooksFromSources(ctx.directory, bundles.sources))))
 
         // Notify plugins of current config
         for (const hook of hooks) {

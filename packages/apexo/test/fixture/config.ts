@@ -4,6 +4,7 @@ import { Effect, Layer } from "effect"
 export function make(overrides: Partial<Config.Interface> = {}) {
   return Config.Service.of({
     get: () => Effect.succeed({}),
+    bundles: () => Effect.succeed(undefined),
     getGlobal: () => Effect.succeed({}),
     update: () => Effect.void,
     updateGlobal: (config) => Effect.succeed({ info: config, changed: false }),

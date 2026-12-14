@@ -13,6 +13,7 @@ import { Location } from "@apexo/core/location"
 import { LocationServiceMap, locationServiceMapLayer } from "@apexo/core/location-services"
 import { MCP } from "@apexo/core/mcp"
 import { PermissionV2 } from "@apexo/core/permission"
+import { PluginBundleRuntime } from "@apexo/core/plugin-bundle-runtime"
 import { AbsolutePath } from "@apexo/core/schema"
 import { BashApproval } from "@apexo/core/tool/bash-approval"
 import { ConfigV1 } from "@apexo/core/v1/config/config"
@@ -22,7 +23,7 @@ import { CliError, effectCmd, fail } from "../effect-cmd"
 export type DoctorCheckStatus = "ok" | "warn" | "error"
 
 export interface DoctorCheckItem {
-  readonly id: "git" | "ripgrep" | "sandbox" | "config" | "providers" | "mcp"
+  readonly id: "git" | "ripgrep" | "sandbox" | "config" | "providers" | "plugins" | "mcp"
   readonly status: DoctorCheckStatus
   readonly summary: string
   readonly details?: Record<string, unknown>
@@ -245,6 +246,19 @@ export const collectDoctorReport = Effect.fn("Cli.doctor.collect")(function* () 
           details: { providers: [] },
         }
 
+  const plugins = yield* PluginBundleRuntime.Service
+  const pluginStatus = yield* plugins.status
+  const pluginCheck: DoctorCheckItem = {
+    id: "plugins",
+    status: pluginStatus.failure ? "error" : "ok",
+    summary: pluginStatus.failure
+      ? `${pluginStatus.failure.message} (inspect with 'apexo plugins list' or run 'apexo --pure')`
+      : pluginStatus.active.length
+        ? `${pluginStatus.active.length} plugin(s) active`
+        : "No plugins enabled",
+    details: { active: pluginStatus.active, ...(pluginStatus.failure && { failure: pluginStatus.failure }) },
+  }
+
   const mcpStatus = yield* mcp.status
   const mcpCatalog = yield* mcp.toolCatalog
   const mcpEntries = Object.entries(mcpStatus)
@@ -282,6 +296,7 @@ export const collectDoctorReport = Effect.fn("Cli.doctor.collect")(function* () 
     sandboxCheck,
     configCheck,
     providerCheck,
+    pluginCheck,
     mcpCheck,
   ]
   const status: DoctorCheckStatus = checks.some((item) => item.status === "error")
