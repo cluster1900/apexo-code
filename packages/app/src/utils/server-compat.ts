@@ -108,6 +108,40 @@ function sessionInfo(session: Session): SessionInfo {
 
 const nativeSessions = new Set<string>()
 
+// V1 sessions also emit these durable events through the shared session endpoints.
+const sharedSessionEvents = new Set([
+  "session.next.moved",
+  "session.next.revert.staged",
+  "session.next.revert.cleared",
+  "session.next.revert.committed",
+  "session.next.agent.switched",
+  "session.next.model.switched",
+])
+
+export function isNativeSessionEvent(type: string) {
+  if (type.startsWith("permission.v2.") || type.startsWith("question.v2.")) return true
+  return type.startsWith("session.next.") && !sharedSessionEvents.has(type)
+}
+
+export async function restoreNativeSession(client: ApexoClient, sessionID: string) {
+  let after: number | undefined
+  while (!isNativeSession(sessionID)) {
+    // A native session can start with shared metadata before its first admission.
+    const page = await client.v2.session.history(
+      after === undefined ? { sessionID, limit: 1 } : { sessionID, after, limit: 16 },
+      { throwOnError: true },
+    )
+    if (page.data.data.some((event) => isNativeSessionEvent(event.type))) {
+      markNativeSession(sessionID)
+      return true
+    }
+    const next = page.data.data.at(-1)?.durable?.seq
+    if (!page.data.hasMore || next === undefined || next <= (after ?? -1)) break
+    after = next
+  }
+  return isNativeSession(sessionID)
+}
+
 export function markNativeSession(sessionID: string) {
   nativeSessions.add(sessionID)
 }

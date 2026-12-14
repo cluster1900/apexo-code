@@ -23,7 +23,7 @@ import { normalizeSessionInfo } from "@/utils/session"
 import { compareMessages, messageKey, normalizeSessionMessages } from "@/utils/session-message"
 import { dropSessionCaches, pickSessionCacheEvictions, SESSION_CACHE_LIMIT } from "./global-sync/session-cache"
 import { createV2SessionReducer, type V2SessionReduction } from "./server-session-v2-reducer"
-import { isNativeSession, markNativeSession } from "@/utils/server-compat"
+import { isNativeSession, isNativeSessionEvent, markNativeSession } from "@/utils/server-compat"
 import type { ServerApi } from "@/utils/server"
 
 type MessageApi = ServerApi["message"]
@@ -42,27 +42,17 @@ const decodeReview = Schema.decodeUnknownOption(
   ]),
 )
 const SKIP_PARTS = new Set(["patch", "step-start", "step-finish"])
-// Shared V2 endpoints (move, revert, agent/model switches) emit these events on V1 sessions too;
-// they must not flip a V1 session into native V2 prompt/permission routing.
-const SHARED_SESSION_NEXT_EVENTS = new Set([
-  "session.next.moved",
-  "session.next.revert.staged",
-  "session.next.revert.cleared",
-  "session.next.revert.committed",
-  "session.next.agent.switched",
-  "session.next.model.switched",
-])
-
-export function isNativeSessionEvent(type: string) {
-  if (type.startsWith("permission.v2.") || type.startsWith("question.v2.")) return true
-  return type.startsWith("session.next.") && !SHARED_SESSION_NEXT_EVENTS.has(type)
-}
 const initialMessagePageSize = 20
 const historyMessagePageSize = 200
 const sessionInfoLimit = 2_048
 const emptyIDs: ReadonlySet<string> = new Set()
 
+function isNativeMessage(message: SessionMessageInfo) {
+  return message.type !== "agent-switched" && message.type !== "model-switched"
+}
+
 function needsOlderTurnRoot(source: readonly SessionMessageInfo[]) {
+  if (source.length > 0 && !source.some(isNativeMessage)) return true
   const boundary = source.find(
     (message) =>
       message.type === "user" ||
@@ -584,14 +574,18 @@ export function createServerSession(
       })
     const first = await request(before)
     const pages = [first]
-    while (pages.at(-1)?.cursor.next && needsOlderTurnRoot(pages.flatMap((page) => page.data).toReversed())) {
-      const response = await request(pages.at(-1)!.cursor.next ?? undefined)
-      pages.push(response)
-      if (!response.data.length) break
+    const cursors = new Set([before])
+    while (needsOlderTurnRoot(pages.flatMap((page) => page.data).toReversed())) {
+      const cursor = pages.at(-1)?.cursor.next
+      if (!cursor || cursors.has(cursor)) break
+      cursors.add(cursor)
+      const page = await request(cursor)
+      pages.push(page)
+      if (!page.data.length) break
     }
     const response = pages.at(-1)!
     const source = pages.flatMap((page) => page.data).toReversed()
-    if (source.length > 0) markNativeSession(sessionID)
+    if (source.some(isNativeMessage)) markNativeSession(sessionID)
     const normalized = normalizeSessionMessages(sessionID, source)
     return {
       session: normalized.messages.sort(compareMessages),
@@ -637,7 +631,6 @@ export function createServerSession(
       if (!messageApi) throw error
       const v2Page = await fetchV2Messages(sessionID, limit, before, onAttempt).catch(() => undefined)
       if (!v2Page) throw error
-      if (v2Page.source.length > 0) markNativeSession(sessionID)
       return { v2Page }
     })
     if ("v2Page" in response) return response.v2Page
