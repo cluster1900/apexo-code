@@ -6,7 +6,7 @@ import { Pty } from "@apexo/core/pty"
 import { PtyProtocol } from "@apexo/core/pty/protocol"
 import { PtyID } from "@apexo/core/pty/schema"
 import { PtyTicket } from "@apexo/core/pty/ticket"
-import { LocationServiceMap, locationServiceMapLayer } from "@apexo/core/location-services"
+import { LocationServiceMap } from "@apexo/core/location-service-map"
 import { Location } from "@apexo/core/location"
 import { AbsolutePath } from "@apexo/core/schema"
 import { Shell } from "@apexo/core/shell"
@@ -16,7 +16,7 @@ import {
   PTY_CONNECT_TOKEN_HEADER,
   PTY_CONNECT_TOKEN_HEADER_VALUE,
 } from "@/server/shared/pty-ticket"
-import { Effect, Layer, Option, Queue, Schema } from "effect"
+import { Effect, Option, Queue, Schema } from "effect"
 import { HttpServerRequest, HttpServerResponse } from "effect/unstable/http"
 import { HttpApiBuilder } from "effect/unstable/httpapi"
 import * as Socket from "effect/unstable/socket/Socket"
@@ -158,7 +158,7 @@ export const ptyHandlers = HttpApiBuilder.group(InstanceHttpApi, "pty", (handler
       .handle("remove", remove)
       .handle("connectToken", connectToken)
   }),
-).pipe(Layer.provide(locationServiceMapLayer))
+)
 
 export const ptyConnectHandlers = HttpApiBuilder.group(PtyConnectApi, "pty-connect", (handlers) =>
   Effect.gen(function* () {
@@ -270,4 +270,4 @@ export const ptyConnectHandlers = HttpApiBuilder.group(PtyConnectApi, "pty-conne
       }),
     )
   }),
-).pipe(Layer.provide(locationServiceMapLayer))
+)

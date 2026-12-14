@@ -42,6 +42,21 @@ const decodeReview = Schema.decodeUnknownOption(
   ]),
 )
 const SKIP_PARTS = new Set(["patch", "step-start", "step-finish"])
+// Shared V2 endpoints (move, revert, agent/model switches) emit these events on V1 sessions too;
+// they must not flip a V1 session into native V2 prompt/permission routing.
+const SHARED_SESSION_NEXT_EVENTS = new Set([
+  "session.next.moved",
+  "session.next.revert.staged",
+  "session.next.revert.cleared",
+  "session.next.revert.committed",
+  "session.next.agent.switched",
+  "session.next.model.switched",
+])
+
+export function isNativeSessionEvent(type: string) {
+  if (type.startsWith("permission.v2.") || type.startsWith("question.v2.")) return true
+  return type.startsWith("session.next.") && !SHARED_SESSION_NEXT_EVENTS.has(type)
+}
 const initialMessagePageSize = 20
 const historyMessagePageSize = 200
 const sessionInfoLimit = 2_048
@@ -622,7 +637,7 @@ export function createServerSession(
       if (!messageApi) throw error
       const v2Page = await fetchV2Messages(sessionID, limit, before, onAttempt).catch(() => undefined)
       if (!v2Page) throw error
-      markNativeSession(sessionID)
+      if (v2Page.source.length > 0) markNativeSession(sessionID)
       return { v2Page }
     })
     if ("v2Page" in response) return response.v2Page
@@ -1020,12 +1035,7 @@ export function createServerSession(
     const dataPayload = event.data
     const sessionID = dataPayload?.sessionID
     if (!dataPayload || typeof sessionID !== "string") return
-    if (
-      event.type.startsWith("session.next.") ||
-      event.type.startsWith("permission.v2.") ||
-      event.type.startsWith("question.v2.")
-    )
-      markNativeSession(sessionID)
+    if (isNativeSessionEvent(event.type)) markNativeSession(sessionID)
     const timestamp = typeof dataPayload.timestamp === "number" ? dataPayload.timestamp : (event.created ?? Date.now())
     const reduction = v2.reduce(data.session_message[sessionID] ?? [], rawEvent)
     if (reduction) {

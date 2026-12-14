@@ -1,11 +1,11 @@
 import * as InstanceState from "@/effect/instance-state"
 import { FileSystem } from "@apexo/core/filesystem"
-import { LocationServiceMap, locationServiceMapLayer } from "@apexo/core/location-services"
+import { LocationServiceMap } from "@apexo/core/location-service-map"
 import { Ripgrep } from "@apexo/core/ripgrep"
 import { FSUtil } from "@apexo/core/fs-util"
 import { Location } from "@apexo/core/location"
 import { AbsolutePath, RelativePath } from "@apexo/core/schema"
-import { Effect, Layer, Option } from "effect"
+import { Effect, Option } from "effect"
 import ignore from "ignore"
 import path from "path"
 import { HttpApiBuilder } from "effect/unstable/httpapi"
@@ -136,4 +136,4 @@ export const fileHandlers = HttpApiBuilder.group(InstanceHttpApi, "file", (handl
       .handle("content", content)
       .handle("status", status)
   }),
-).pipe(Layer.provide(locationServiceMapLayer))
+)

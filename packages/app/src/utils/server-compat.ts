@@ -554,13 +554,16 @@ function createV1Api(input: CompatibleInput, current: CompatibleApi): Compatible
       },
       revert: {
         stage: async (value: Parameters<ServerApi["session"]["revert"]["stage"]>[0]) => {
+          if (isNativeSession(value.sessionID)) return input.current.session.revert.stage(value)
           await legacy().session.revert(value)
           return { messageID: value.messageID }
         },
         clear: async (value: Parameters<ServerApi["session"]["revert"]["clear"]>[0]) => {
+          if (isNativeSession(value.sessionID)) return input.current.session.revert.clear(value)
           await legacy().session.unrevert(value)
         },
         commit: async (value: Parameters<ServerApi["session"]["revert"]["commit"]>[0]) => {
+          if (isNativeSession(value.sessionID)) return input.current.session.revert.commit(value)
           const session = await legacy()
             .session.get({ sessionID: value.sessionID })
             .then((res) => res.data)
