@@ -2,7 +2,7 @@
 
 ## BUG-20261215-007 — Help dialog body clips tutorial topics and cannot scroll
 
-- **Affected scope**: `packages/ui/src/v2/components/dialog-v2.css`, `packages/app/src/components/dialog-help-v2.tsx`, `packages/app/src/components/dialog-help-v2.test.tsx`
+- **Affected scope**: `packages/ui/src/v2/components/dialog-v2.css`, `packages/app/src/components/dialog-help-v2.tsx`, `packages/app/src/components/dialog-help-v2.test.tsx`, `packages/app/e2e/help-dialog.test.ts`
 - **Status**: Fixed and verified
 - **Verified occurrences**: 1
 - **Linked constraints**: None
@@ -32,12 +32,14 @@
    - Moved `&[data-fit]` after `&[data-size="large"]` and `&[data-size="x-large"]`, added `max-height: calc(100vh - 32px);` on `[data-fit] [data-slot="dialog-container"]`, and constrained `[data-size="large"]` width to `min(calc(100vw - 32px), 640px)`.
 2. In `packages/app/src/components/dialog-help-v2.tsx`:
    - Added `min-h-0` and `overscroll-contain` to `DialogBody` and `shrink-0` to the two inner content sections so neither section collapses inside the scroll container.
-3. Added regression tests in `packages/app/src/components/dialog-help-v2.test.tsx`.
+3. Render the real `DialogHelpV2` in the unit test. The previous hand-written dialog could keep passing if the scroll class moved to a different element in the application.
+4. Exercise the sidebar Help action in Playwright at 960×640. The responsive home page has two Help buttons, so the test selects the one in the projects sidebar. Check that a wheel event advances the body, brings the last topic fully into view, and leaves the title and update button in place.
 
 ### Verification
 
-- `cd packages/app && bun test --conditions=browser --preload ./happydom.ts ./src/components/dialog-help-v2.test.tsx` — 2/2 pass (18 assertions).
-- `cd packages/app && bun run test:unit` — 145/145 pass across 31 files (1287 assertions).
+- `cd packages/app && bun test --conditions=browser --preload ./happydom.ts ./src/components/dialog-help-v2.test.tsx` — 2/2 pass (15 assertions).
+- `cd packages/app && bun run test:unit` — 145/145 pass across 31 files (1284 assertions).
+- `cd packages/app && bun run typecheck:e2e` and `bun run test:e2e:local --repeat-each=2 --workers=2` with a local backend — typecheck passed and both Playwright tests passed twice in Chromium (4/4).
 - `cd packages/ui && bun run typecheck`, `cd packages/app && bun run typecheck`, and `cd packages/desktop && bun run typecheck` — all pass with 0 errors.
 - `cd packages/app && bun run build` — production Vite build passes.
 - Real Chrome verification (Playwright) against both the production Vite CSS bundle (at 960×640, 1280×900, and 520×420 viewports) and the live `vite dev` SolidJS + Kobalte modal app (clicking the sidebar **Help** button): confirmed `DialogBody` computes `overflow-x: hidden; overflow-y: auto` (while a plain `DialogBody` without `overflow-y-auto` still computes `overflow: hidden`), mouse wheel scrolling advances `scrollTop` from `0` to `538` (`maxScrollTop: 538`) reaching tutorial topic 8 (**8. Switching from another tool**) completely inside the scroll viewport while header and footer stay pinned.
