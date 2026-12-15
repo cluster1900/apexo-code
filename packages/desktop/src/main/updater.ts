@@ -403,6 +403,7 @@ export function createUpdaterController(options: UpdaterControllerOptions): Upda
       emit({ status: "checking", autoUpdateEnabled, checkedAt })
     }
 
+    let available: ParsedRelease | undefined
     try {
       const fetched = await fetchLatestRelease({
         currentVersion: options.currentVersion,
@@ -438,6 +439,7 @@ export function createUpdaterController(options: UpdaterControllerOptions): Upda
         return state
       }
 
+      available = release
       const target = await resolveTarget()
       const selected = selectReleaseAsset(release.assets, target)
       if (!selected) {
@@ -598,7 +600,7 @@ export function createUpdaterController(options: UpdaterControllerOptions): Upda
 
       return state
     } catch (error) {
-      return handleCheckFailure(error, previousState, checkedAt)
+      return handleCheckFailure(error, previousState, checkedAt, available)
     }
   }
 
@@ -606,23 +608,26 @@ export function createUpdaterController(options: UpdaterControllerOptions): Upda
     error: unknown,
     previousState: UpdateState,
     checkedAt: number,
+    available?: ParsedRelease,
   ): UpdateState => {
     const silent = inflightSilent
     const normalized = toUpdaterError(error, "network")
+    // Checksum and filesystem errors may carry no metadata even after discovery.
+    const version = normalized.version ?? available?.version
     const securityError = normalized.code === "hash-mismatch" || normalized.code === "tampered"
     const transientError = normalized.code === "network" || normalized.code === "download-failed"
     if (securityError) {
       logger.error("desktop update verification failed", {
         code: normalized.code,
         message: normalized.message,
-        version: normalized.version,
+        version,
       })
     }
     if (!securityError) {
       logger.warn("desktop update check failed", {
         code: normalized.code,
         message: normalized.message,
-        version: normalized.version,
+        version,
         silent,
       })
     }
@@ -635,7 +640,7 @@ export function createUpdaterController(options: UpdaterControllerOptions): Upda
         emit({ ...previousState, autoUpdateEnabled })
         return state
       }
-      if (previousState.status === "up-to-date" && !normalized.version) {
+      if (previousState.status === "up-to-date" && !version) {
         emit({ ...previousState, autoUpdateEnabled })
         return state
       }
@@ -648,8 +653,8 @@ export function createUpdaterController(options: UpdaterControllerOptions): Upda
       autoUpdateEnabled,
       code: normalized.code,
       message: normalized.message,
-      version: normalized.version,
-      releaseUrl: normalized.releaseUrl ?? RELEASES_PAGE_URL,
+      version,
+      releaseUrl: normalized.releaseUrl ?? available?.releaseUrl ?? RELEASES_PAGE_URL,
       checkedAt,
     })
     return state

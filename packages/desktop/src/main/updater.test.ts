@@ -1106,6 +1106,49 @@ describe("createUpdaterController multi-pass hash verification & anti-poisoning"
     })
   })
 
+  test("does not report up-to-date when a newer release's checksum download fails", async () => {
+    await withTempDir(async (dir) => {
+      const fixture = buildReleaseFixture({
+        assetName: "apexo-desktop-win-x64.exe",
+        payload: new TextEncoder().encode("installer"),
+      })
+      let checks = 0
+      const controller = createUpdaterController({
+        currentVersion: "1.3.0",
+        updatesDir: dir,
+        enabled: true,
+        detectTarget: async () => ({ platform: "win32", arch: "x64", installMode: "auto" }),
+        stopSidecars: async () => undefined,
+        quitApp: () => undefined,
+        openPath: async () => "",
+        showItemInFolder: () => undefined,
+        fetch: async (url) => {
+          if (url === fixture.sumsUrl) return new Response(null, { status: 503 })
+          if (url !== LATEST_RELEASE_API_URL) throw new Error("Unexpected asset request")
+          checks += 1
+          if (checks === 1) return Response.json({ tag_name: "v1.3.0" })
+          if (checks === 2) return new Response(null, { status: 503 })
+          return Response.json(fixture.releaseJson)
+        },
+      })
+
+      try {
+        const current = await controller.checkAndDownload({ silent: true })
+        expect(current.status).toBe("up-to-date")
+        expect(await controller.checkAndDownload({ silent: true })).toEqual(current)
+        expect((await controller.checkAndDownload({ silent: true })).status).toBe("idle")
+        expect(await controller.checkAndDownload()).toMatchObject({
+          status: "error",
+          code: "network",
+          version: "1.4.0",
+          releaseUrl: fixture.releaseJson.html_url,
+        })
+      } finally {
+        controller.stopBackgroundLoop()
+      }
+    })
+  })
+
   test("does not revert to up-to-date on silent download failure, retries in background, and honors focus cooldown", async () => {
     await withTempDir(async (dir) => {
       const payload = new TextEncoder().encode("resilient-background-update-v1.4.0")
