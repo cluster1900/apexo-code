@@ -1,6 +1,6 @@
 import { expect } from "bun:test"
 import path from "node:path"
-import { ConfigProvider, Effect, Layer, Schedule } from "effect"
+import { ConfigProvider, Effect, Layer } from "effect"
 import { AppNodeBuilder } from "@apexo/core/effect/app-node-builder"
 import { LayerNode } from "@apexo/core/effect/layer-node"
 import { CrossSpawnSpawner } from "@apexo/core/cross-spawn-spawner"
@@ -18,7 +18,7 @@ import { SessionExecutionLocal } from "@apexo/core/session/execution/local"
 import { SessionProcessStore } from "@apexo/core/session/process-store"
 import { SessionProcessControl } from "@apexo/core/session/process-control"
 import { tmpdirScoped } from "../fixture/fixture"
-import { testEffect } from "../lib/effect"
+import { pollWithTimeout, testEffect } from "../lib/effect"
 import { reply, TestLLMServer } from "../lib/llm-server"
 
 const it = testEffect(Layer.mergeAll(AppNodeBuilder.build(CrossSpawnSpawner.node), TestLLMServer.layer))
@@ -121,21 +121,29 @@ for (const item of cases)
             expect(listed).toHaveLength(1)
             expect((yield* records.owned(parent.id, listed[0].id)).request.timeoutMs).toBe(expected)
           }
+          const readPid = Effect.promise(async () => {
+            const file = Bun.file(path.join(directory, "started"))
+            if (!(await file.exists())) return
+            // Redirection creates the file before echo writes the PID. The deadline can fall between them.
+            const text = (await file.text()).trim()
+            if (!text) return
+            const pid = Number(text)
+            if (!Number.isInteger(pid) || pid <= 0) throw new Error(`Invalid shell PID: ${text}`)
+            return pid
+          })
           if (item.expires) {
             if (item.foreground) expect(listed).toEqual([])
-            else expect((yield* processes.wait(parent.id, listed[0].id, 5000)).process.status).toBe("failed")
-            // A short deadline includes shell startup, so it can expire before the shell writes this file.
-            if (yield* Effect.promise(() => Bun.file(path.join(directory, "started")).exists())) {
-              const pid = Number(yield* Effect.promise(() => Bun.file(path.join(directory, "started")).text()))
-              expect(() => process.kill(pid, 0)).toThrow()
+            if (!item.foreground) {
+              const settled = yield* processes.wait(parent.id, listed[0].id, 5000)
+              expect(settled.timedOut).toBe(false)
+              expect(settled.process.status).toBe("failed")
             }
+            const pid = yield* readPid
+            if (pid !== undefined)
+              expect(() => process.kill(pid, 0), `Shell PID ${pid} survived its deadline`).toThrow()
             return
           }
-          yield* Effect.gen(function* () {
-            if (!(yield* Effect.promise(() => Bun.file(path.join(directory, "started")).exists())))
-              return yield* Effect.fail("pending")
-          }).pipe(Effect.retry({ times: 100, schedule: Schedule.spaced("10 millis") }))
-          const pid = Number(yield* Effect.promise(() => Bun.file(path.join(directory, "started")).text()))
+          const pid = yield* pollWithTimeout(readPid, "Shell did not publish a PID", "1 second")
           yield* Effect.sleep("150 millis")
           process.kill(pid, 0)
           expect((yield* processes.output(parent.id, listed[0].id)).status).toBe("running")

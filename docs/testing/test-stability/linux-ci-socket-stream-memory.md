@@ -72,3 +72,14 @@ bun test test/v2/lsp-socket-native.test.ts test/v2/memory-legacy-native.test.ts 
 ## Verification
 
 - Verified focused test execution and `bun typecheck` in `packages/apexo`.
+
+## Shell lifetime PID publication on Linux
+
+- **Bug ID** follows BUG-20261017-001, the shell PID publication race covered by [RULE-20261023-001](../../rules/pid-file-polling.md).
+- **Scope** covers the deadline and long-lived cases in `packages/apexo/test/v2/shell-lifetime.test.ts`.
+- **Observation** on [Linux shard 1/6 at d1d20d10](https://github.com/cluster1900/apexo-code/actions/runs/49461447832/job/152259253150) was a successful signal-zero check after an owned 40 ms deadline. The log did not include the PID. It cannot distinguish PID zero from a positive PID that was still present.
+- **Expected behavior** requires a settled failed receipt for an expired owned process and an unsuccessful liveness check for every published shell PID. A deadline can interrupt startup before PID publication. Long-lived cases must publish a valid live PID before cancellation.
+- **Reproduction** from `packages/apexo` uses `bun test --timeout 30000 ./test/v2/shell-lifetime.test.ts -t 'positive deadline'`. To force the race in an isolated probe, replace the command prefix `echo $$ > started` with `{ sleep 0.3; echo $$; } > started` and record the parsed PID before probing it. Both previous deadline cases produced zero. The diagnostic stopped before checking the process group.
+- **Confirmed fixture defect** was converting an empty file to zero. Shell redirection opens the file before writing the digits, and the shell can exit in between. This reproduces a mechanism for the CI symptom. The precise PID in the original run remains unknown.
+- **Fix** reads the trimmed value, treats absent or empty content as unpublished, and rejects malformed or nonpositive PIDs. Long-lived cases poll for a published PID. The owned deadline also checks that the wait completed without timing out. A positive PID must still be gone immediately after settlement. Future failures include its value.
+- **Verification** with the delayed writer passed both deadline cases. The unmodified command passed `bun test --timeout 30000 ./test/v2/shell-lifetime.test.ts ./test/v2/monitor-execution.test.ts ./test/v2/process-execution.test.ts` with 14 tests and 125 assertions. `bun typecheck` passed. Neither production code nor the 40 ms deadline changed.
