@@ -41,8 +41,8 @@ export function DialogHelpV2() {
         <DialogTitle>{language.t("sidebar.help")}</DialogTitle>
       </DialogHeader>
       <DividerV2 />
-      <DialogBody class="flex max-h-[min(560px,calc(100vh-160px))] w-full flex-col gap-5 overflow-y-auto px-4 pt-4 pb-2">
-        <div class="flex flex-col gap-2">
+      <DialogBody class="flex max-h-[min(560px,calc(100vh-160px))] min-h-0 w-full flex-col gap-5 overflow-y-auto overscroll-contain px-4 pt-4 pb-2">
+        <div class="flex shrink-0 flex-col gap-2">
           <div class="flex items-center justify-between gap-2">
             <div class="text-[13px] font-[530] text-v2-text-text-base">{language.t("grok.docs")}</div>
             <ButtonV2
@@ -74,7 +74,7 @@ export function DialogHelpV2() {
           </div>
         </div>
 
-        <div class="flex flex-col gap-2">
+        <div class="flex shrink-0 flex-col gap-2">
           <div class="text-[13px] font-[530] text-v2-text-text-base">{language.t("grok.tutorial")}</div>
           <div class="flex flex-col gap-2">
             <For each={tutorialTopics}>
