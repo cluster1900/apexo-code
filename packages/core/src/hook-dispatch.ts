@@ -35,7 +35,7 @@ export async function run(
     CLAUDE_PLUGIN_ROOT: root,
     GROK_PLUGIN_ROOT: root,
     PLUGIN_ROOT: root,
-    ...(data ? { GROK_PLUGIN_DATA: data, CLAUDE_PLUGIN_DATA: data } : {}),
+    ...(data ? { GROK_PLUGIN_DATA: data, CLAUDE_PLUGIN_DATA: data, PLUGIN_DATA: data } : {}),
     ...(host
       ? {
           GROK_HOOK_EVENT: event.replace(/[A-Z]/g, (letter, index) => `${index ? "_" : ""}${letter.toLowerCase()}`),

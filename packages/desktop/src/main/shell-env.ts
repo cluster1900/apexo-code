@@ -1,12 +1,20 @@
 import { spawnSync } from "node:child_process"
-import { userInfo } from "node:os"
-import { basename } from "node:path"
+import { existsSync } from "node:fs"
+import { homedir, userInfo } from "node:os"
+import { basename, join } from "node:path"
 
 const TIMEOUT = 5_000
+const POSIX_SYSTEM_PATHS = new Set(["/usr/bin", "/bin", "/usr/sbin", "/sbin"])
 
 type Probe = { type: "Loaded"; value: Record<string, string> } | { type: "Timeout" } | { type: "Unavailable" }
 type ShellEnvLogger = {
   log: (message: string) => void
+}
+
+export type MergePathOptions = {
+  platform?: NodeJS.Platform
+  homeDir?: string
+  dirExists?: (dir: string) => boolean
 }
 
 export function resolveUserShell(envShell: string | undefined, loginShell: string | null | undefined) {
@@ -79,8 +87,7 @@ export function loadShellEnv(shell: string, logger: ShellEnvLogger) {
     return interactive.value
   }
   if (interactive.type === "Timeout") {
-    logger.log(`[server] Interactive shell env probe timed out: ${shell}`)
-    return null
+    logger.log(`[server] Interactive shell env probe timed out, retrying login shell: ${shell}`)
   }
 
   const login = probe(shell, "-l")
@@ -93,9 +100,74 @@ export function loadShellEnv(shell: string, logger: ShellEnvLogger) {
   return null
 }
 
-export function mergeShellEnv(shell: Record<string, string> | null, env: Record<string, string>) {
-  return {
+export function mergePath(
+  shellPath: string | undefined,
+  explicitPath: string | undefined,
+  options: MergePathOptions = {},
+): string {
+  const platform = options.platform ?? process.platform
+  if (platform === "win32") {
+    const entries = [...splitPath(explicitPath, ";"), ...splitPath(shellPath, ";")]
+    return dedupe(entries, true).join(";")
+  }
+
+  const explicitEntries = splitPath(explicitPath, ":")
+  const explicitCustom = explicitEntries.filter((dir) => !POSIX_SYSTEM_PATHS.has(dir))
+  const explicitSystem = explicitEntries.filter((dir) => POSIX_SYSTEM_PATHS.has(dir))
+  const shellEntries = splitPath(shellPath, ":")
+  const dirExists = options.dirExists ?? existsSync
+  const home = options.homeDir ?? homedir()
+  const fallbackCandidates =
+    platform === "darwin"
+      ? [
+          join(home, ".local", "bin"),
+          "/opt/homebrew/bin",
+          "/opt/homebrew/sbin",
+          "/usr/local/bin",
+          join(home, ".bun", "bin"),
+          join(home, ".cargo", "bin"),
+        ]
+      : [join(home, ".local", "bin"), "/usr/local/bin", join(home, ".bun", "bin"), join(home, ".cargo", "bin")]
+  const fallbacks = fallbackCandidates.filter((dir) => dirExists(dir))
+
+  // Preserve custom caller-injected directories first, then the user's shell PATH,
+  // before macOS/Linux LaunchServices's bare system PATH and existing tool fallbacks.
+  return dedupe([...explicitCustom, ...shellEntries, ...explicitSystem, ...fallbacks], false).join(":")
+}
+
+export function mergeShellEnv(
+  shell: Record<string, string> | null,
+  env: Record<string, string>,
+  options: MergePathOptions = {},
+) {
+  const merged: Record<string, string> = {
     ...shell,
     ...env,
   }
+  const platform = options.platform ?? process.platform
+  if (platform !== "win32") {
+    const pathValue = mergePath(shell?.PATH, env.PATH, options)
+    if (pathValue) merged.PATH = pathValue
+  }
+  return merged
+}
+
+function splitPath(value: string | undefined, delimiter: ":" | ";"): string[] {
+  if (!value) return []
+  return value
+    .split(delimiter)
+    .map((entry) => entry.trim())
+    .filter((entry) => entry.length > 0)
+}
+
+function dedupe(entries: readonly string[], ignoreCase: boolean): string[] {
+  const seen = new Set<string>()
+  const result: string[] = []
+  for (const entry of entries) {
+    const key = ignoreCase ? entry.toLowerCase() : entry
+    if (seen.has(key)) continue
+    seen.add(key)
+    result.push(entry)
+  }
+  return result
 }

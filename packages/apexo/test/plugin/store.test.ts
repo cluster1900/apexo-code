@@ -398,3 +398,39 @@ test("strict marketplace policy prevents the built-in Apexo Skills catalog from 
   )
   expect((await PluginStore.catalog(tmp.path)).sources.some((entry) => entry.id === source.id)).toBe(true)
 })
+
+test("loads fallback mcp.json and expands PLUGIN_DATA alongside CLAUDE_PLUGIN_DATA", async () => {
+  await using tmp = await tmpdir()
+  const pluginDir = path.join(tmp.path, "fallback-mcp-plugin")
+  await Bun.write(path.join(pluginDir, "plugin.json"), JSON.stringify({ name: "fallback-mcp" }))
+  await Bun.write(
+    path.join(pluginDir, "mcp.json"),
+    JSON.stringify({
+      mcpServers: {
+        devtools: {
+          command: "npx",
+          args: ["--prefix", "${PLUGIN_DATA}", "chrome-devtools-mcp@1.16.0"],
+          env: {
+            DATA_DIR: "${PLUGIN_DATA}",
+            ROOT_DIR: "${PLUGIN_ROOT}",
+          },
+        },
+      },
+    }),
+  )
+
+  const inspected = await PluginStore.inspect(pluginDir)
+  expect(inspected.components).toEqual([{ kind: "mcpServers", name: "devtools" }])
+
+  const bundle = await PluginBundle.read(pluginDir, "fallback-mcp", { data: "/tmp/plugin-data" })
+  const server = bundle.config.mcp?.["fallback-mcp:devtools"]
+  expect(server).toEqual({
+    type: "local",
+    command: ["npx", "--prefix", "/tmp/plugin-data", "chrome-devtools-mcp@1.16.0"],
+    cwd: pluginDir,
+    environment: {
+      DATA_DIR: "/tmp/plugin-data",
+      ROOT_DIR: pluginDir,
+    },
+  })
+})

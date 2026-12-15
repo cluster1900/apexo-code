@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url"
 import { app, utilityProcess } from "electron"
 import type { Details } from "electron"
 import { getLogger } from "./logging"
-import { getUserShell, loadShellEnv } from "./shell-env"
+import { getUserShell, loadShellEnv, mergeShellEnv } from "./shell-env"
 import { getStore } from "./store"
 import { DEFAULT_SERVER_URL_KEY } from "./store-keys"
 
@@ -48,8 +48,7 @@ export function preferAppEnv(userDataPath: string) {
     Object.entries(process.env).filter((entry): entry is [string, string] => typeof entry[1] === "string"),
   )
   Object.assign(process.env, {
-    ...shellEnv,
-    ...explicitEnv,
+    ...mergeShellEnv(shellEnv, explicitEnv),
     APEXO_EXPERIMENTAL_ICON_DISCOVERY: "true",
     APEXO_EXPERIMENTAL_FILEWATCHER: "true",
     APEXO_CLIENT: "desktop",

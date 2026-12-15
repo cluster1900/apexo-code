@@ -6,6 +6,46 @@ import { ReadBuffer, serializeMessage } from "@modelcontextprotocol/sdk/shared/s
 import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js"
 import type { JSONRPCMessage } from "@modelcontextprotocol/sdk/types.js"
 
+const LOCAL_STARTUP_TIMEOUT_MS = 30_000
+const PACKAGE_RUNNER_STARTUP_TIMEOUT_MS = 120_000
+const PACKAGE_RUNNER_BINARIES = new Set(["uvx", "npx", "bunx", "pnpx", "pipx"])
+
+function commandBaseName(raw: string | undefined): string {
+  if (!raw) return ""
+  const base = raw.split(/[\\/]/).pop() ?? ""
+  return base.toLowerCase().replace(/\.(exe|cmd|bat|ps1)$/, "")
+}
+
+export function isPackageRunnerCommand(command: readonly string[]): boolean {
+  const binary = commandBaseName(command[0])
+  if (!binary) return false
+  if (PACKAGE_RUNNER_BINARIES.has(binary)) return true
+  const sub = command[1]?.toLowerCase()
+  const sub2 = command[2]?.toLowerCase()
+  if (binary === "uv" && sub === "tool" && sub2 === "run") return true
+  if (binary === "npm" && sub === "exec") return true
+  if (binary === "pnpm" && sub === "dlx") return true
+  if (binary === "yarn" && sub === "dlx") return true
+  if (binary === "bun" && sub === "x") return true
+  return false
+}
+
+export function defaultStartupTimeout(command: readonly string[], fallbackMs = LOCAL_STARTUP_TIMEOUT_MS): number {
+  if (isPackageRunnerCommand(command)) return PACKAGE_RUNNER_STARTUP_TIMEOUT_MS
+  return fallbackMs
+}
+
+export function defaultEnvironment(command: readonly string[]): Record<string, string> {
+  const binary = commandBaseName(command[0])
+  if (binary === "npx" || binary === "npm") {
+    return {
+      npm_config_yes: "true",
+      npm_config_update_notifier: "false",
+    }
+  }
+  return {}
+}
+
 /** SDK protocol framing with an Apexo-owned process group and bounded shutdown. */
 export function make(input: { command: string[]; cwd: string; environment?: Record<string, string> }): Transport {
   const state: { process?: ReturnType<typeof spawn>; closed?: Promise<void>; closing?: Promise<void> } = {}
@@ -16,7 +56,11 @@ export function make(input: { command: string[]; cwd: string; environment?: Reco
         if (state.process) return reject(new Error("MCP transport already started"))
         const child = spawn(input.command[0]!, input.command.slice(1), {
           cwd: input.cwd,
-          env: { ...process.env, ...input.environment },
+          env: {
+            ...defaultEnvironment(input.command),
+            ...process.env,
+            ...input.environment,
+          },
           stdio: ["pipe", "pipe", "pipe"],
           detached: process.platform !== "win32",
           windowsHide: true,

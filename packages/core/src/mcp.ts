@@ -318,7 +318,7 @@ const make = Effect.gen(function* () {
       const registration = yield* Scope.fork(connection, "sequential")
       const alive = { value: true }
       const connected = yield* Effect.gen(function* () {
-        const create = (transport: Transport) =>
+        const create = (transport: Transport, defaultStartupTimeout = 10_000) =>
           Effect.gen(function* () {
             const client = new Client(
               { name: "apexo", version: InstallationVersion },
@@ -374,19 +374,30 @@ const make = Effect.gen(function* () {
                 Effect.orDie,
               ),
             )
+            let connectError: string | undefined
             yield* Effect.tryPromise({
               try: (signal) =>
                 client.connect(transport, {
                   signal,
-                  timeout: server.timeout?.startup ?? defaults.startup ?? 10_000,
+                  timeout: server.timeout?.startup ?? defaults.startup ?? defaultStartupTimeout,
                 }),
-              catch: (error) =>
-                new Failure({
+              catch: (error) => {
+                connectError = error instanceof Error ? error.message : String(error)
+                return new Failure({
                   code: needsAuth(error) ? "auth" : "load",
                   server: name,
                   message: needsAuth(error) ? "MCP server requires authentication" : "Could not connect to MCP server",
-                }),
+                })
+              },
             }).pipe(
+              Effect.tapError((failure) =>
+                Effect.logWarning("MCP server connect failed", {
+                  server: name,
+                  type: server.type,
+                  code: failure.code,
+                  error: connectError ?? failure.message,
+                }),
+              ),
               Effect.onExit((exit) =>
                 Exit.isFailure(exit)
                   ? Effect.tryPromise(() => client.close()).pipe(Effect.timeout("5 seconds"), Effect.ignore)
@@ -409,6 +420,7 @@ const make = Effect.gen(function* () {
               cwd: path.resolve(location.directory, server.cwd ?? "."),
               environment: server.environment,
             }),
+            McpStdio.defaultStartupTimeout(server.command),
           )
         }
         const url = URL.canParse(server.url) ? new URL(server.url) : undefined
