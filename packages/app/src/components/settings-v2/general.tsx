@@ -326,6 +326,9 @@ const DesktopUpdatesSection: Component = () => {
       if (current.code === "hash-mismatch" || current.code === "tampered") {
         return language.t("desktop.updater.verificationFailed.description")
       }
+      if (current.code === "download-failed" && current.version) {
+        return language.t("desktop.updater.downloadFailed.description", { version: current.version })
+      }
       return language.t("desktop.updater.failed")
     }
     return language.t("settings.general.row.updateStatus.idle")

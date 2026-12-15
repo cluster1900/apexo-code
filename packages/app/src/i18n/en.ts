@@ -2112,6 +2112,9 @@ export const dict = {
   "desktop.updater.verificationFailed.title": "Update verification failed",
   "desktop.updater.verificationFailed.description":
     "The downloaded update failed SHA-256 integrity verification and was discarded for your safety.",
+  "desktop.updater.downloadFailed.title": "Update download interrupted",
+  "desktop.updater.downloadFailed.description":
+    "Downloading Apexo {{version}} was interrupted by a network error. Partial progress is saved for retry, or download it from GitHub Releases.",
   "desktop.updater.installFailed.title": "Update installation failed",
   "desktop.updater.installFailed.description":
     "Could not start the update installer. You can retry or download directly from GitHub Releases.",

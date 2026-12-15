@@ -2051,6 +2051,9 @@ export const dict = {
   "desktop.updater.installing": "正在复核 SHA-256 哈希并启动 Apexo {{version}} 安装程序...",
   "desktop.updater.verificationFailed.title": "更新哈希校验失败",
   "desktop.updater.verificationFailed.description": "下载的更新包未通过 SHA-256 完整性校验，出于安全考虑已自动丢弃。",
+  "desktop.updater.downloadFailed.title": "更新下载中断",
+  "desktop.updater.downloadFailed.description":
+    "下载 Apexo {{version}} 时网络中断，已保留断点进度，稍后会自动重试，也可以前往 GitHub Releases 手动下载。",
   "desktop.updater.installFailed.title": "安装更新失败",
   "desktop.updater.installFailed.description": "无法启动更新安装程序，请重试或前往 GitHub Releases 手动下载。",
   "settings.general.section.updates": "更新",

@@ -2,6 +2,7 @@ export type UpdateInstallMode = "auto" | "manual"
 
 export type UpdateErrorCode =
   | "network"
+  | "download-failed"
   | "release-invalid"
   | "asset-missing"
   | "checksum-missing"
