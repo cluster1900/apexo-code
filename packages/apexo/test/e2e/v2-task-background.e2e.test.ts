@@ -188,8 +188,14 @@ for (const cancel of [false, true])
         const instance = yield* TestInstance
         const llm = yield* TestLLMServer
         yield* configure(instance.directory, llm.url)
+        const childStarted = Promise.withResolvers<void>()
         const gate = Promise.withResolvers<void>()
-        yield* Effect.addFinalizer(() => Effect.sync(() => gate.resolve()))
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => {
+            childStarted.resolve()
+            gate.resolve()
+          }),
+        )
         const parent = yield* create(instance.directory)
         yield* llm.respond(
           () =>
@@ -204,15 +210,19 @@ for (const cancel of [false, true])
           parentRequest,
         )
         yield* llm.respond(
-          () => reply().text("OBSERVED_RESULT").wait(gate.promise).stop().item(),
+          () => {
+            childStarted.resolve()
+            return reply().text("OBSERVED_RESULT").wait(gate.promise).stop().item()
+          },
           (hit) => !parentRequest(hit),
         )
         yield* llm.respond((hit) => {
           const child = JSON.stringify(hit.body.messages).match(/ses_[a-f0-9]{64}/)?.[0]
           expect(child).toBeDefined()
-          return reply()
-            .tool(cancel ? "task_cancel" : "task_wait", { task_id: child, timeout_ms: 10000 })
-            .item()
+          // A running Task can still be cancelled before its first provider call.
+          const action = reply().tool(cancel ? "task_cancel" : "task_wait", { task_id: child, timeout_ms: 10000 })
+          if (cancel) action.wait(childStarted.promise)
+          return action.item()
         }, parentRequest)
         yield* llm.respond((hit) => {
           const text = JSON.stringify(hit.body.messages)
@@ -310,6 +320,9 @@ it.instance("deleting an idle parent joins its independent child and fences reus
     yield* llm.respond(() => reply().text("PARENT_ALREADY_IDLE").stop().item(), parentRequest)
     yield* post(`/api/session/${parent}/prompt`, { prompt: { text: "Start independently" } })
     yield* finished(parent, "PARENT_ALREADY_IDLE")
+    // Parent idleness alone does not guarantee the child has reached the provider.
+    yield* llm.wait(3).pipe(Effect.timeout("8 seconds"))
+    expect((yield* llm.hits).filter((hit) => !parentRequest(hit))).toHaveLength(1)
     const child = (yield* list(parent))[0].id
     expect((yield* HttpClient.del(`/api/session/${parent}`)).status).toBe(204)
     expect((yield* HttpClient.get(`/api/session/${child}`)).status).toBe(404)

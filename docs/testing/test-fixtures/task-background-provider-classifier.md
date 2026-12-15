@@ -1,9 +1,9 @@
 # Background Task provider fixture classified only the latest wire user message
 
 - **Bug ID:** BUG-20261015-099
-- **Scope:** Native background Task CLI provider fixture and native Monitor cancellation acceptance.
-- **Status:** Original Task correction and shared Monitor correction verified.
-- **Independent occurrences:** The provider-classification mistake has two independent authoring episodes. The cancellation-before-readiness mistake has two independent episodes, Task and Monitor; no constraint is promoted at two.
+- **Scope:** Native background Task CLI and HTTP provider fixtures and native Monitor cancellation acceptance.
+- **Status:** Task and Monitor corrections verified. The HTTP regression passed local repetition and focused tests.
+- **Independent occurrences:** The provider-classification mistake has two independent authoring episodes. Cancellation before readiness has three independent episodes across the Task CLI, Monitor and Task HTTP fixtures. See [RULE-20261215-001](../../rules/cancellation-readiness.md).
 
 ## Observation and cause
 
@@ -32,3 +32,18 @@ Reproduce with `bun script/grok-native-monitor.mjs desktop` from `packages/apexo
 A new native Task delivery CLI fixture used the shared helper's `finished` flag to decide whether to spawn its initial child. That flag describes tool output after the latest wire user item. Actual retained requests showed a later SystemContext reconciliation item, so the flag became false and the fixture authored another Task after the first child had already received its correction and completed. Two failed diagnosis runs belong to this one authoring episode. The changed parent/child classifier alone did not solve it; the retained request sequence established the repeated authored launch as the cause.
 
 The correction keeps explicit per-scenario parent launch state. Provider classification first excludes actual title/dashboard calls; child delivery checks select exact ordinary user content and require the correction exactly once. The corrected `bun script/grok-native-task-delivery.mjs cli` passed steer, queue and interject with two child provider requests per scenario. Final packaged verification is recorded in the native Task delivery implementation document. This is the second independent provider-phase/classification episode; the separate cancellation-readiness occurrence count above is unchanged.
+
+## Task HTTP cancellation before the child request
+
+On commit `42ae2f2e`, [Linux shard 4/6](https://github.com/cluster1900/apexo-code/actions/runs/49457700766/job/152246754985) reached the completed `PARENT_OBSERVED` reply but counted three provider calls instead of four in `native background Task cancel suppresses duplicate completion`. The launch, cancellation and final answer require three parent requests. The fixture expected one additional child request.
+
+The parent could issue `task_cancel` as soon as it received the running Task ID. The test driver waited for three calls after submitting the prompt, but that wait did not hold back the cancellation tool call. All three calls could be parent requests if the child was cancelled before reaching the provider. The earlier green PR run did not exclude this ordering.
+
+To reproduce, run the cancellation test repeatedly from `packages/apexo` on the affected commit with a fast parent and a slower child startup. The failure depends on scheduling. The corrected provider fixture holds the cancellation response until its child request handler runs. Teardown releases both promises. The deletion case also waits for the child request before deleting the idle parent. The four-call total, terminal state, single user message, and duplicate-notice assertions are unchanged. Production scheduling and cancellation are unchanged.
+
+Verification from `packages/apexo`
+
+- `bun typecheck` passed.
+- `bun test --timeout 30000 --rerun-each 10 ./test/e2e/v2-task-background.e2e.test.ts -t 'cancel suppresses duplicate|deleting an idle parent'` passed all 20 runs with 160 assertions. Repeating the same command without `--rerun-each 10` in ten fresh Bun processes also passed 20/20, with separate fixture initialization and teardown.
+- `bun test --timeout 30000 ./test/e2e/v2-task-background.e2e.test.ts ./test/e2e/v2-plan-task-completion.e2e.test.ts ./test/v2/task-completion.test.ts ./test/v2/task-background-ownership.test.ts` passed 12 tests with 113 assertions.
+- `bun script/grok-native-task-background.mjs cli` passed 8 lifecycle checks with 32 provider requests.

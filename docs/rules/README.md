@@ -2,7 +2,7 @@
 
 This directory stores actionable constraints distilled from bugs that have recurred **3 to 5 times** across independent runs. **Before changing code, read this index first (do not read `docs/testing/` before coding)**, and open a specific rule file only when your change touches its scope. Only inspect or update `docs/testing/` when running tests or recording a bug fix. See [AGENTS.md](../../AGENTS.md#bug-records-and-recurring-constraints) for the full workflow.
 
-**Active constraints: 30.** Count only verified independent occurrences; never invent historical counts or merge timeouts with unconfirmed root causes.
+**Active constraints: 31.** Count only verified independent occurrences; never invent historical counts or merge timeouts with unconfirmed root causes.
 
 Each constraint uses a stable `RULE-` ID, states a one-line `MUST / NEVER` summary in the table below, and documents its scope, required behavior, verification steps, and source bug record (with at least 3 occurrences). The corresponding bug record in `docs/testing/` must link back to the rule.
 
@@ -38,6 +38,7 @@ Each constraint uses a stable `RULE-` ID, states a one-line `MUST / NEVER` summa
 | RULE-20261025-001 | [Nonblocking macOS PTY reaping](macos-pty-runtime.md) | Bun runtime pins, CI and PTY adapter | **MUST** retain a runtime with the macOS nonblocking reap fix and verify the concurrent PTY adapter regression; **NEVER** rely on an in-process timer to recover a native blocking wait | [BUG-20261025-013](../testing/test-stability/2026-10-25-acceptance-gates.md#bug-20261025-013--local-batch-reaches-its-watchdog-without-a-test-failure-report) |
 | RULE-20261112-001 | [Current event inventory expectations](event-manifest-inventory.md) | Canonical event manifests and their integration tests | **MUST** update counts and canonical membership assertions with new events; **NEVER** remove legitimate events to satisfy stale expectations | [BUG-20261015-264](../testing/test-fixtures/headless-event-manifest-count.md) |
 | RULE-20261203-001 | [Inherited Git config in permission review tests](permission-review-test-environment.md) | Local permission review unit and HTTP verification | **MUST** clear shell-injected Git config overrides in the test subprocess before exercising automatic review | [BUG-20261202-013](../testing/test-stability/permission-review-git-environment.md) |
+| RULE-20261215-001 | [Cancellation readiness](cancellation-readiness.md) | Tests cancelling or deleting work that must already have started | **MUST** observe the child's provider or process signal before issuing cancellation. **NEVER** infer startup from a running receipt, parent state or elapsed time. | [BUG-20261015-099](../testing/test-fixtures/task-background-provider-classifier.md) |
 
 Keep this index and the active count in sync whenever adding or consolidating rules. If the active count exceeds 300, consolidate similar constraints by behavior and scope until at most 300 active rules remain. Preserve all effective requirements, exceptions, source links, and an old-ID-to-new-ID mapping below; merged IDs do not count toward the active total.
 
