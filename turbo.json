@@ -21,6 +21,9 @@
       "outputs": ["target/release/apexo-workflow-script", "target/release/apexo-workflow-script.exe"],
       "cache": false
     },
+    "@apexo/desktop#test": {
+      "outputs": []
+    },
     "@apexo/workflow-script#test": {
       "outputs": [],
       "cache": false

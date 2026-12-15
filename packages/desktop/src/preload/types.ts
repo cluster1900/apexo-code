@@ -1,8 +1,16 @@
 export type RuntimeProfile = "apexo" | "grok-build"
 export type RuntimeProfileState = { active: RuntimeProfile | null; preferred: RuntimeProfile; supported: boolean }
 import type { DesktopMenuAction } from "@apexo/app/desktop-menu"
+import type { DesktopUpdaterPlatform } from "@apexo/app/updater/types"
 import type { WslServersPlatform } from "@apexo/app/wsl/types"
 import type { DesktopNativeBundle } from "@apexo/app/i18n/desktop-native"
+export type {
+  DesktopUpdaterPlatform,
+  UpdateErrorCode,
+  UpdateInstallMode,
+  UpdateState,
+  UpdateVerificationSource,
+} from "@apexo/app/updater/types"
 export type {
   WslDistroProbe,
   WslInstalledDistro,
@@ -114,6 +122,7 @@ export type ElectronAPI = {
   setBackgroundColor: (color: string) => Promise<void>
   exportDebugLogs: () => Promise<string>
   checkUpdate: () => Promise<UpdateCheckResult>
+  updater: DesktopUpdaterPlatform
   setForceFocus: (enabled: boolean) => Promise<void>
   recordFatalRendererError: (error: FatalRendererError) => Promise<void>
   setNativeTranslations: (bundle: DesktopNativeBundle) => Promise<void>

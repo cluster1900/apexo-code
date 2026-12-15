@@ -4,6 +4,7 @@ import type { Accessor } from "solid-js"
 import type { DesktopMenuAction } from "../desktop-menu"
 import { ServerConnection } from "./server"
 import type { WslServersPlatform } from "../wsl/types"
+import type { DesktopUpdaterPlatform } from "../updater/types"
 import type { DraftStore } from "@/utils/draft-store"
 
 type PickerPaths = string | string[] | null
@@ -124,6 +125,9 @@ type PlatformBase = {
 
   /** Check for application updates (desktop only) */
   checkUpdate?(): Promise<{ updateAvailable: boolean; version?: string; url?: string }>
+
+  /** Verified silent background updater and installer (desktop only) */
+  updater?: DesktopUpdaterPlatform
 
   /** Force focus styles on interactive elements through desktop devtools (desktop only) */
   setForceFocus?(enabled: boolean): Promise<void>

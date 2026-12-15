@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, webUtils } from "electron"
-import type { ElectronAPI, WslServersEvent } from "./types"
+import type { ElectronAPI, UpdateState, WslServersEvent } from "./types"
 
 const api: ElectronAPI = {
   killSidecar: () => ipcRenderer.invoke("kill-sidecar"),
@@ -105,6 +105,22 @@ const api: ElectronAPI = {
   setBackgroundColor: (color: string) => ipcRenderer.invoke("set-background-color", color),
   exportDebugLogs: () => ipcRenderer.invoke("export-debug-logs"),
   checkUpdate: () => ipcRenderer.invoke("check-update"),
+  updater: {
+    getState: () => ipcRenderer.invoke("updater-get-state"),
+    subscribe: (cb) => {
+      const handler = (_: unknown, state: UpdateState) => cb(state)
+      ipcRenderer.on("updater-state", handler)
+      void ipcRenderer.invoke("updater-subscribe")
+      return () => {
+        ipcRenderer.removeListener("updater-state", handler)
+        void ipcRenderer.invoke("updater-unsubscribe")
+      }
+    },
+    checkAndDownload: () => ipcRenderer.invoke("updater-check-and-download"),
+    installUpdate: () => ipcRenderer.invoke("updater-install"),
+    setAutoUpdateEnabled: (enabled) => ipcRenderer.invoke("updater-set-auto-enabled", enabled),
+    dismissVersion: (version) => ipcRenderer.invoke("updater-dismiss-version", version),
+  },
   setForceFocus: (enabled) => ipcRenderer.invoke("set-force-focus", enabled),
   recordFatalRendererError: (error) => ipcRenderer.invoke("record-fatal-renderer-error", error),
   setNativeTranslations: (bundle) => ipcRenderer.invoke("set-native-translations", bundle),
