@@ -184,8 +184,11 @@ system trust prompts using the source repository and checksums above. For
 macOS, use the system's **Privacy & Security** controls if the app is blocked.
 
 Desktop includes its own runtime; installing npm or the CLI separately is not
-required. There is no automatic Desktop updater: download and install the newer
-version when upgrading.
+required. Packaged Desktop releases automatically check GitHub Releases in the
+background, download the matching installer, verify its SHA-256 hash against
+`SHA256SUMS` (and GitHub release asset digests) during download and again before
+installation, and prompt before installing. You can also check manually from the
+app menu, Help dialog, or Settings → Updates.
 
 ## First run, updates, and removal
 

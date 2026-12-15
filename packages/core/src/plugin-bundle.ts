@@ -58,7 +58,7 @@ export async function read(root: string, namespace?: string, options?: { native?
       config.agent![id] = { description: text(data.description), prompt: content, mode: "subagent" }
     }
   }
-  const mcp = await component(root, inspected.manifest.mcpServers, ".mcp.json", "mcpServers")
+  const mcp = await component(root, inspected.manifest.mcpServers, [".mcp.json", "mcp.json"], "mcpServers")
   for (const [key, value] of Object.entries(mcp)) {
     const item = record(value)
     const env = Object.fromEntries(
@@ -219,21 +219,34 @@ export async function capture(root: string, options?: { native: boolean }) {
   }
 }
 
-async function component(root: string, declared: unknown, fallback: string, key: string) {
+async function component(root: string, declared: unknown, fallback: string | readonly string[], key: string) {
   if (declared && typeof declared === "object" && !Array.isArray(declared))
     return record(record(declared)[key] ?? declared)
-  const file = typeof declared === "string" ? await PluginStore.contained(root, declared) : path.join(root, fallback)
-  const raw = await fs.readFile(file, "utf8").catch((error: NodeJS.ErrnoException) => {
-    if (error.code === "ENOENT") return "{}"
-    throw error
-  })
-  const data = record(Schema.decodeUnknownSync(Schema.UnknownFromJsonString)(raw))
+  const candidates =
+    typeof declared === "string"
+      ? [await PluginStore.contained(root, declared)]
+      : (typeof fallback === "string" ? [fallback] : fallback).map((file) => path.join(root, file))
+  let raw: string | undefined
+  for (const file of candidates) {
+    const content = await fs.readFile(file, "utf8").catch((error: NodeJS.ErrnoException) => {
+      if (error.code === "ENOENT") return undefined
+      throw error
+    })
+    if (content !== undefined) {
+      raw = content
+      break
+    }
+  }
+  const data = record(Schema.decodeUnknownSync(Schema.UnknownFromJsonString)(raw ?? "{}"))
   return record(data[key] ?? data)
 }
 
 function expand(value: string, root: string, data?: string) {
   const expanded = data
-    ? value.replaceAll("${GROK_PLUGIN_DATA}", data).replaceAll("${CLAUDE_PLUGIN_DATA}", data)
+    ? value
+        .replaceAll("${GROK_PLUGIN_DATA}", data)
+        .replaceAll("${CLAUDE_PLUGIN_DATA}", data)
+        .replaceAll("${PLUGIN_DATA}", data)
     : value
   return expanded
     .replaceAll("${CLAUDE_PLUGIN_ROOT}", root)

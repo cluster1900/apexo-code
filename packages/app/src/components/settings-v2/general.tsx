@@ -1,7 +1,8 @@
 import { SettingsRuntimeProfile } from "../settings-runtime-profile"
 import { SettingsStatusLine } from "../settings-status-line"
-import { Component, Show, createMemo, createResource } from "solid-js"
+import { Component, Show, createMemo, createResource, createSignal, onCleanup, onMount } from "solid-js"
 import { createMediaQuery } from "@solid-primitives/media"
+import { ButtonV2 } from "@apexo/ui/v2/button-v2"
 import { SelectV2 } from "@apexo/ui/v2/select-v2"
 import { Switch } from "@apexo/ui/v2/switch-v2"
 import { TextInputV2 } from "@apexo/ui/v2/text-input-v2"
@@ -9,6 +10,8 @@ import { useDialog } from "@apexo/ui/context/dialog"
 import { useLanguage } from "@/context/language"
 import { usePlatform } from "@/context/platform"
 import { useSettings } from "@/context/settings"
+import type { UpdateState } from "@/updater/types"
+import { runUpdateCheck, showUpdateErrorToast } from "@/utils/check-updates"
 import { ExternalLink } from "../external-link"
 import { SettingsListV2 } from "./parts/list"
 import { SettingsRowV2 } from "./parts/row"
@@ -270,6 +273,140 @@ const LanguageSetting = () => {
         onSelect={(option) => option && language.setLocale(option.value)}
       />
     </SettingsRowV2>
+  )
+}
+
+const DesktopUpdatesSection: Component = () => {
+  const language = useLanguage()
+  const platform = usePlatform()
+  const [state, setState] = createSignal<UpdateState>({ status: "idle", autoUpdateEnabled: true })
+
+  onMount(() => {
+    const updater = platform.updater
+    if (!updater) return
+    void updater
+      .getState()
+      .then((initial) => setState(initial))
+      .catch(() => undefined)
+    onCleanup(updater.subscribe((next) => setState(next)))
+  })
+
+  const currentVersion = createMemo(() => platform.version ?? "dev")
+  const readyState = createMemo(() => {
+    const current = state()
+    return current.status === "ready" ? current : null
+  })
+  const busy = createMemo(() => {
+    const status = state().status
+    return status === "checking" || status === "downloading" || status === "verifying" || status === "installing"
+  })
+
+  const statusDescription = createMemo(() => {
+    const current = state()
+    if (current.status === "checking") return language.t("desktop.updater.checking")
+    if (current.status === "downloading") {
+      if (current.totalBytes && current.totalBytes > 0) {
+        const percent = Math.min(100, Math.round((current.downloadedBytes / current.totalBytes) * 100))
+        return language.t("desktop.updater.downloading.progress", { version: current.version, percent })
+      }
+      return language.t("desktop.updater.downloading.description", { version: current.version })
+    }
+    if (current.status === "verifying") return language.t("desktop.updater.verifying", { version: current.version })
+    if (current.status === "installing") return language.t("desktop.updater.installing", { version: current.version })
+    if (current.status === "ready") {
+      return language.t("settings.general.row.updateStatus.readySummary", {
+        version: current.version,
+        hash: current.sha256.slice(0, 12),
+      })
+    }
+    if (current.status === "up-to-date") {
+      return language.t("desktop.updater.upToDate", { version: currentVersion() })
+    }
+    if (current.status === "error") {
+      if (current.code === "hash-mismatch" || current.code === "tampered") {
+        return language.t("desktop.updater.verificationFailed.description")
+      }
+      return language.t("desktop.updater.failed")
+    }
+    return language.t("settings.general.row.updateStatus.idle")
+  })
+
+  const onToggleAutoUpdate = (checked: boolean) => {
+    const updater = platform.updater
+    if (!updater) return
+    void updater
+      .setAutoUpdateEnabled(checked)
+      .then((next) => setState(next))
+      .catch(() => undefined)
+  }
+
+  const onInstall = (version: string) => {
+    const updater = platform.updater
+    if (!updater) return
+    void updater.installUpdate(version).catch(() => {
+      void updater.getState().then((latest) => {
+        setState(latest)
+        if (latest.status !== "error") return
+        showUpdateErrorToast({ state: latest, platform, t: language.t })
+      })
+    })
+  }
+
+  return (
+    <Show when={platform.platform === "desktop" && platform.updater}>
+      <div class="settings-v2-section">
+        <h3 class="settings-v2-section-title">{language.t("settings.general.section.updates")}</h3>
+
+        <SettingsListV2>
+          <SettingsRowV2
+            title={language.t("settings.general.row.autoUpdate.title")}
+            description={language.t("settings.general.row.autoUpdate.description")}
+          >
+            <div data-action="settings-auto-update">
+              <Switch checked={state().autoUpdateEnabled} onChange={onToggleAutoUpdate} />
+            </div>
+          </SettingsRowV2>
+
+          <SettingsRowV2
+            title={language.t("settings.general.row.updateStatus.title", { version: currentVersion() })}
+            description={statusDescription()}
+          >
+            <Show
+              when={readyState()}
+              keyed
+              fallback={
+                <ButtonV2
+                  type="button"
+                  size="small"
+                  variant="neutral"
+                  data-action="settings-check-updates"
+                  disabled={busy()}
+                  onClick={() => void runUpdateCheck({ platform, t: language.t })}
+                >
+                  {language.t("settings.general.row.updateStatus.checkNow")}
+                </ButtonV2>
+              }
+            >
+              {(ready) => (
+                <ButtonV2
+                  type="button"
+                  size="small"
+                  variant="contrast"
+                  data-action="settings-install-update"
+                  onClick={() => onInstall(ready.version)}
+                >
+                  {language.t(
+                    ready.installMode === "auto"
+                      ? "desktop.updater.ready.action.auto"
+                      : "desktop.updater.ready.action.manual",
+                  )}
+                </ButtonV2>
+              )}
+            </Show>
+          </SettingsRowV2>
+        </SettingsListV2>
+      </div>
+    </Show>
   )
 }
 
@@ -546,6 +683,8 @@ export const SettingsGeneralV2: Component = () => {
         <SoundsSection controller={sounds} />
 
         <DisplaySection />
+
+        <DesktopUpdatesSection />
 
         <AdvancedSection />
       </div>

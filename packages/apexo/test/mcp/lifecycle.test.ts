@@ -15,6 +15,7 @@ import {
 } from "@modelcontextprotocol/sdk/types.js"
 import { LayerNode } from "@apexo/core/effect/layer-node"
 import { Global } from "@apexo/core/global"
+import { McpStdio } from "@apexo/core/mcp-stdio"
 import { McpPreferences } from "@apexo/core/mcp-preferences"
 import { PluginStore } from "@apexo/core/plugin-store"
 import { Flock } from "@apexo/core/util/flock"
@@ -725,4 +726,22 @@ it.live("McpOAuthCallback.cancelPending rejects the pending callback", () =>
       }),
     () => Effect.promise(() => McpOAuthCallback.stop()).pipe(Effect.ignore),
   ),
+)
+
+it.live("McpStdio selects extended startup timeouts and non-interactive npx defaults for package runners", () =>
+  Effect.sync(() => {
+    expect(McpStdio.defaultStartupTimeout(["uvx", "--python", "3.12", "browser-use@latest", "--cli-mcp"])).toBe(120_000)
+    expect(McpStdio.defaultStartupTimeout(["/opt/homebrew/bin/uvx", "browser-use@latest"])).toBe(120_000)
+    expect(McpStdio.defaultStartupTimeout(["npx", "chrome-devtools-mcp@1.16.0"])).toBe(120_000)
+    expect(McpStdio.defaultStartupTimeout(["npx.cmd", "chrome-devtools-mcp@1.16.0"])).toBe(120_000)
+    expect(McpStdio.defaultStartupTimeout(["uv", "tool", "run", "browser-use"])).toBe(120_000)
+    expect(McpStdio.defaultStartupTimeout(["pnpm", "dlx", "some-mcp"])).toBe(120_000)
+    expect(McpStdio.defaultStartupTimeout(["/usr/local/bin/my-mcp"])).toBe(30_000)
+
+    expect(McpStdio.defaultEnvironment(["npx", "chrome-devtools-mcp@1.16.0"])).toEqual({
+      npm_config_yes: "true",
+      npm_config_update_notifier: "false",
+    })
+    expect(McpStdio.defaultEnvironment(["uvx", "browser-use@latest"])).toEqual({})
+  }),
 )

@@ -60,6 +60,7 @@ import { SessionPage, SessionRouteErrorBoundary, TargetSessionRouteContent } fro
 import { NewHome } from "@/pages/home"
 import { LegacyHome } from "@/pages/home/legacy-home"
 import { useHelpDialog } from "@/components/dialog-help-v2"
+import { DesktopUpdaterWatcher } from "@/components/desktop-updater-watcher"
 
 const NewSession = lazy(() => import("@/pages/new-session"))
 
@@ -306,6 +307,7 @@ function SharedProviders(props: ParentProps) {
   return (
     <>
       <BodyDesignClass />
+      <DesktopUpdaterWatcher />
       <CommandProvider>
         <DesktopCommands />
         {props.children}

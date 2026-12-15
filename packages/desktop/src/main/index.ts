@@ -1,5 +1,5 @@
 import { createRuntimeProfile } from "./runtime-profile"
-import { RUNTIME_PROFILE_KEY } from "./store-keys"
+import { AUTO_UPDATE_ENABLED_KEY, DISMISSED_UPDATE_VERSION_KEY, RUNTIME_PROFILE_KEY } from "./store-keys"
 import { getStore } from "./store"
 import { randomUUID } from "node:crypto"
 import { mkdirSync, rmSync } from "node:fs"
@@ -11,7 +11,7 @@ import { homedir, tmpdir } from "node:os"
 import { join } from "node:path"
 import { getCACertificates, setDefaultCACertificates } from "node:tls"
 import type { Event } from "electron"
-import { app, BrowserWindow, net, session } from "electron"
+import { app, BrowserWindow, session, shell } from "electron"
 
 import { Deferred, Effect, Fiber } from "effect"
 import contextMenu from "electron-context-menu"
@@ -53,7 +53,7 @@ import { cleanupStoreFiles } from "./store-cleanup"
 import { startBackgroundCli } from "./background-cli"
 import { setNativeTranslations } from "./native-translations"
 import { migrateRendererStorage } from "./renderer-storage"
-import { checkForUpdates } from "./updater"
+import { checkForUpdates, createUpdaterController } from "./updater"
 
 const APP_NAMES: Record<string, string> = {
   dev: "Apexo Dev",
@@ -270,7 +270,42 @@ const main = Effect.gen(function* () {
     void stopSidecars()
   })
 
+  // Use Node's fetch. Electron net.fetch cancels manual redirects before the
+  // updater can validate GitHub's Location header for each release asset.
+  const updater = createUpdaterController({
+    currentVersion: app.getVersion(),
+    updatesDir: join(app.getPath("userData"), "updates"),
+    enabled: (app.isPackaged && CHANNEL !== "dev") || process.env.APEXO_ENABLE_AUTO_UPDATE === "1",
+    readAutoUpdateEnabled: () => getStore().get(AUTO_UPDATE_ENABLED_KEY) !== false,
+    writeAutoUpdateEnabled: (enabled) => getStore().set(AUTO_UPDATE_ENABLED_KEY, enabled),
+    readDismissedVersion: () => {
+      const value = getStore().get(DISMISSED_UPDATE_VERSION_KEY)
+      return typeof value === "string" ? value : null
+    },
+    writeDismissedVersion: (version) => {
+      if (version) {
+        getStore().set(DISMISSED_UPDATE_VERSION_KEY, version)
+        return
+      }
+      getStore().delete(DISMISSED_UPDATE_VERSION_KEY)
+    },
+    installContextOptions: { bundleId: appId },
+    stopSidecars,
+    quitApp: () => {
+      setAppQuitting()
+      app.quit()
+    },
+    openPath: (targetPath) => shell.openPath(targetPath),
+    showItemInFolder: (targetPath) => shell.showItemInFolder(targetPath),
+    logger: {
+      log: (message, meta) => logger.log(message, meta),
+      warn: (message, meta) => logger.warn(message, meta),
+      error: (message, meta) => logger.error(message, meta),
+    },
+  })
+
   app.on("will-quit", () => {
+    updater.stopBackgroundLoop()
     setAppQuitting()
     void stopSidecars()
   })
@@ -360,11 +395,11 @@ const main = Effect.gen(function* () {
     checkUpdate: () =>
       checkForUpdates({
         currentVersion: app.getVersion(),
-        fetch: (url, init) => net.fetch(url, init),
       }).catch((error) => {
         logger.warn("failed to check for updates", error)
         throw error
       }),
+    updater,
     recordFatalRendererError: (error) => writeLog("renderer", "fatal renderer error", { ...error }, "error"),
     setNativeTranslations: (bundle) => {
       if (setNativeTranslations(bundle)) createMenu(menuDeps)
@@ -483,6 +518,7 @@ const main = Effect.gen(function* () {
 
   const windows = restoreMainWindows()
   if (windows.length) createMenu(menuDeps)
+  updater.startBackgroundLoop()
 })
 
 Effect.runFork(main)

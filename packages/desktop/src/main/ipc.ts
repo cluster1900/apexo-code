@@ -8,6 +8,7 @@ import type { DesktopMenuAction } from "@apexo/app/desktop-menu"
 import { parseDesktopNativeBundle, type DesktopNativeBundle } from "@apexo/app/i18n/desktop-native"
 
 import type { FatalRendererError, ServerReadyData, TitlebarTheme, UpdateCheckResult } from "../preload/types"
+import type { UpdaterController } from "./updater"
 import { runDesktopMenuAction } from "./desktop-menu-actions"
 import { setForceFocus } from "./debug"
 import { assertAttachmentBudget, createPickedFileAuthorizations } from "./attachment-picker"
@@ -50,14 +51,26 @@ type Deps = {
   setBackgroundColor: (color: string) => void
   exportDebugLogs: () => Promise<string>
   checkUpdate: () => Promise<UpdateCheckResult>
+  updater: UpdaterController
   recordFatalRendererError: (error: FatalRendererError) => Promise<void> | void
   setNativeTranslations: (bundle: DesktopNativeBundle) => void
 }
 
 export function registerIpcHandlers(deps: Deps) {
   const drafts = createDesktopDraftStore(join(app.getPath("userData"), "drafts.sqlite"))
+  const updaterSubscriptions = new Map<number, () => void>()
+  const unsubscribeUpdater = (id: number) => {
+    const off = updaterSubscriptions.get(id)
+    if (!off) return
+    off()
+    updaterSubscriptions.delete(id)
+  }
   app.on("before-quit", () => drafts.flush())
-  app.once("will-quit", () => drafts.close())
+  app.once("will-quit", () => {
+    updaterSubscriptions.forEach((off) => off())
+    updaterSubscriptions.clear()
+    drafts.close()
+  })
   app.on("browser-window-created", (_event, win) => win.on("session-end", () => drafts.flush()))
 
   ipcMain.handle("get-runtime-profile", () => deps.getRuntimeProfile())
@@ -83,6 +96,38 @@ export function registerIpcHandlers(deps: Deps) {
   ipcMain.handle("set-background-color", (_event: IpcMainInvokeEvent, color: string) => deps.setBackgroundColor(color))
   ipcMain.handle("export-debug-logs", () => deps.exportDebugLogs())
   ipcMain.handle("check-update", () => deps.checkUpdate())
+  ipcMain.handle("updater-get-state", () => deps.updater.getState())
+  ipcMain.handle("updater-subscribe", (event: IpcMainInvokeEvent) => {
+    const id = event.sender.id
+    if (updaterSubscriptions.has(id)) {
+      event.sender.send("updater-state", deps.updater.getState())
+      return
+    }
+    updaterSubscriptions.set(
+      id,
+      deps.updater.subscribe((state) => {
+        if (event.sender.isDestroyed()) {
+          unsubscribeUpdater(id)
+          return
+        }
+        event.sender.send("updater-state", state)
+      }),
+    )
+    event.sender.once("destroyed", () => unsubscribeUpdater(id))
+  })
+  ipcMain.handle("updater-unsubscribe", (event: IpcMainInvokeEvent) => unsubscribeUpdater(event.sender.id))
+  ipcMain.handle("updater-check-and-download", () => deps.updater.checkAndDownload({ silent: false }))
+  ipcMain.handle("updater-install", (_event: IpcMainInvokeEvent, version: string) => deps.updater.installUpdate(version))
+  ipcMain.handle("updater-set-auto-enabled", (_event: IpcMainInvokeEvent, enabled: unknown) => {
+    if (typeof enabled !== "boolean") throw new Error("Invalid autoUpdateEnabled value")
+    return deps.updater.setAutoUpdateEnabled(enabled)
+  })
+  ipcMain.handle("updater-dismiss-version", (_event: IpcMainInvokeEvent, version: unknown) => {
+    if (typeof version !== "string" || version.trim().length === 0 || version.length > 64) {
+      throw new Error("Invalid update version")
+    }
+    return deps.updater.dismissVersion(version.trim())
+  })
   ipcMain.handle("set-force-focus", (event: IpcMainInvokeEvent, enabled: boolean) =>
     setForceFocus(event.sender, enabled),
   )

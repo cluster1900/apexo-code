@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer, webUtils } from "electron"
 import type { ElectronAPI, WslServersEvent } from "./types"
+import { subscribeToUpdates } from "./updater"
 
 const api: ElectronAPI = {
   killSidecar: () => ipcRenderer.invoke("kill-sidecar"),
@@ -105,6 +106,14 @@ const api: ElectronAPI = {
   setBackgroundColor: (color: string) => ipcRenderer.invoke("set-background-color", color),
   exportDebugLogs: () => ipcRenderer.invoke("export-debug-logs"),
   checkUpdate: () => ipcRenderer.invoke("check-update"),
+  updater: {
+    getState: () => ipcRenderer.invoke("updater-get-state"),
+    subscribe: (cb) => subscribeToUpdates(ipcRenderer, cb),
+    checkAndDownload: () => ipcRenderer.invoke("updater-check-and-download"),
+    installUpdate: (version) => ipcRenderer.invoke("updater-install", version),
+    setAutoUpdateEnabled: (enabled) => ipcRenderer.invoke("updater-set-auto-enabled", enabled),
+    dismissVersion: (version) => ipcRenderer.invoke("updater-dismiss-version", version),
+  },
   setForceFocus: (enabled) => ipcRenderer.invoke("set-force-focus", enabled),
   recordFatalRendererError: (error) => ipcRenderer.invoke("record-fatal-renderer-error", error),
   setNativeTranslations: (bundle) => ipcRenderer.invoke("set-native-translations", bundle),

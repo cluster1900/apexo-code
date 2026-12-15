@@ -230,6 +230,7 @@ const createPlatform = (windowState: DesktopWindowState): Platform => {
     exportDebugLogs: () => window.api.exportDebugLogs(),
 
     checkUpdate: () => window.api.checkUpdate(),
+    updater: window.api.updater,
 
     setForceFocus: (enabled) => window.api.setForceFocus(enabled),
 

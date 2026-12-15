@@ -32,5 +32,12 @@ export {
   type WslServersPlatform,
   type WslServersState,
 } from "./wsl/types"
+export {
+  type DesktopUpdaterPlatform,
+  type UpdateErrorCode,
+  type UpdateInstallMode,
+  type UpdateState,
+  type UpdateVerificationSource,
+} from "./updater/types"
 export { ServerConnection } from "./context/server"
 export { createDraftStore, type DraftStore } from "./utils/draft-store"

@@ -903,6 +903,18 @@ export async function walk(root: string, count = { value: 0 }, depth = 0): Promi
   ).flat()
 }
 
+async function loadComponentConfig(root: string, declared: unknown, fallbacks: readonly string[]) {
+  if (declared && typeof declared === "object" && !Array.isArray(declared)) return record(declared)
+  if (typeof declared === "string") {
+    return record(await json(path.join(root, path.relative(root, await contained(root, declared)))))
+  }
+  for (const fallback of fallbacks) {
+    const loaded = await json(path.join(root, fallback))
+    if (loaded !== undefined) return record(loaded)
+  }
+  return {}
+}
+
 export async function inspect(root: string, fallbackName = path.basename(root)) {
   const files = await walk(root)
   const manifests = await Promise.all(
@@ -930,23 +942,12 @@ export async function inspect(root: string, fallbackName = path.basename(root)) 
       })
     }
   }
-  for (const [kind, fallback] of [
-    ["mcpServers", ".mcp.json"],
-    ["lspServers", ".lsp.json"],
-    ["hooks", "hooks/hooks.json"],
+  for (const [kind, fallbacks] of [
+    ["mcpServers", [".mcp.json", "mcp.json"]],
+    ["lspServers", [".lsp.json"]],
+    ["hooks", ["hooks/hooks.json"]],
   ] as const) {
-    const declared = manifest[kind]
-    const config =
-      typeof declared === "object"
-        ? record(declared)
-        : record(
-            await json(
-              path.join(
-                root,
-                typeof declared === "string" ? path.relative(root, await contained(root, declared)) : fallback,
-              ),
-            ),
-          )
+    const config = await loadComponentConfig(root, manifest[kind], fallbacks)
     const entries = record(config[kind] ?? config)
     components.push(...Object.keys(entries).map((name) => ({ kind, name })))
   }

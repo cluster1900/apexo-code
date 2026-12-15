@@ -2094,6 +2094,35 @@ export const dict = {
   "desktop.updater.failed": "Could not check for updates right now. Check GitHub Releases directly.",
   "desktop.updater.unavailable":
     "Automatic updates are not configured for {{version}}. Check GitHub Releases for new versions.",
+  "desktop.updater.checking": "Checking for updates...",
+  "desktop.updater.downloading.title": "Downloading update",
+  "desktop.updater.downloading.description":
+    "Downloading Apexo {{version}} in the background. You will be prompted when it is ready to install.",
+  "desktop.updater.downloading.progress": "Downloading Apexo {{version}} ({{percent}}%)...",
+  "desktop.updater.verifying": "Verifying SHA-256 checksum for Apexo {{version}}...",
+  "desktop.updater.ready.title": "Update ready to install",
+  "desktop.updater.ready.description.auto":
+    "Apexo {{version}} has been downloaded and SHA-256 verified. Restart to install it now.",
+  "desktop.updater.ready.description.manual":
+    "Apexo {{version}} has been downloaded and SHA-256 verified. Open the installer to update.",
+  "desktop.updater.ready.action.auto": "Install and restart",
+  "desktop.updater.ready.action.manual": "Open installer",
+  "desktop.updater.ready.later": "Later",
+  "desktop.updater.installing": "Re-verifying SHA-256 checksum and launching installer for Apexo {{version}}...",
+  "desktop.updater.verificationFailed.title": "Update verification failed",
+  "desktop.updater.verificationFailed.description":
+    "The downloaded update failed SHA-256 integrity verification and was discarded for your safety.",
+  "desktop.updater.installFailed.title": "Update installation failed",
+  "desktop.updater.installFailed.description":
+    "Could not start the update installer. You can retry or download directly from GitHub Releases.",
+  "settings.general.section.updates": "Updates",
+  "settings.general.row.autoUpdate.title": "Automatic background updates",
+  "settings.general.row.autoUpdate.description":
+    "Silently check, download, and SHA-256 verify GitHub releases in the background, then prompt before installing.",
+  "settings.general.row.updateStatus.title": "Version {{version}}",
+  "settings.general.row.updateStatus.readySummary": "Apexo {{version}} verified (SHA-256: {{hash}}…) and ready to install.",
+  "settings.general.row.updateStatus.idle": "Installers are verified against GitHub SHA256SUMS before installation.",
+  "settings.general.row.updateStatus.checkNow": "Check for updates",
   "grok.docs.guide.gettingStarted": "Getting Started",
   "grok.docs.guide.goals": "Goals",
   "grok.docs.guide.plugins": "Plugins",
