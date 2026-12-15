@@ -1,5 +1,6 @@
 import { execFile, spawn, type ChildProcess, type SpawnOptions } from "node:child_process"
 import { randomUUID } from "node:crypto"
+import { once } from "node:events"
 import { constants } from "node:fs"
 import { access, lstat, mkdir, open } from "node:fs/promises"
 import path from "node:path"
@@ -57,7 +58,7 @@ export type InstallHandoffInput = {
   quitApp: () => void
   openPath: (targetPath: string) => Promise<string>
   showItemInFolder: (targetPath: string) => void
-  spawnProcess?: (command: string, args: readonly string[], options: SpawnOptions) => Pick<ChildProcess, "unref">
+  spawnProcess?: (command: string, args: readonly string[], options: SpawnOptions) => ChildProcess
 }
 
 export type InstallContextOptions = {
@@ -97,6 +98,7 @@ while [ "$attempts" -lt 300 ]; do
   sleep 0.2 2>/dev/null || sleep 1
   attempts=$((attempts + 1))
 done
+if kill -0 "$APEXO_UPDATE_PID" 2>/dev/null; then exit 10; fi
 
 if [ -L "$APEXO_UPDATE_ARCHIVE" ] || [ ! -f "$APEXO_UPDATE_ARCHIVE" ]; then
   exit 11
@@ -194,6 +196,7 @@ while [ "$attempts" -lt 300 ]; do
   sleep 0.2 2>/dev/null || sleep 1
   attempts=$((attempts + 1))
 done
+if kill -0 "$APEXO_UPDATE_PID" 2>/dev/null; then exit 10; fi
 
 if [ -L "$APEXO_UPDATE_FILE" ] || [ ! -f "$APEXO_UPDATE_FILE" ]; then
   exit 21
@@ -248,6 +251,7 @@ try {
     try {
       Wait-Process -Id $targetPid -Timeout 60 -ErrorAction SilentlyContinue
     } catch {}
+    if (Get-Process -Id $targetPid -ErrorAction SilentlyContinue) { exit 30 }
   }
 
   if ([string]::IsNullOrWhiteSpace($installer) -or -not (Test-Path -LiteralPath $installer -PathType Leaf)) {
@@ -424,7 +428,15 @@ export async function runPlatformInstall(input: InstallHandoffInput): Promise<vo
     throw new Error(`Invalid process ID for installer handoff: ${pid}`)
   }
 
-  const spawnProcess = input.spawnProcess ?? spawn
+  const launch = async (command: string, args: string[], options: SpawnOptions) => {
+    const child = (input.spawnProcess ?? spawn)(command, args, options)
+    // A missing helper (for example PowerShell) fails asynchronously. Keep the
+    // app and its sidecars running until the OS confirms a successful spawn.
+    await once(child, "spawn")
+    child.unref()
+    await input.stopSidecars()
+    input.quitApp()
+  }
   const relaunch = input.relaunch === false ? "0" : "1"
 
   if (
@@ -434,8 +446,7 @@ export async function runPlatformInstall(input: InstallHandoffInput): Promise<vo
     input.filePath.endsWith(".zip")
   ) {
     const scriptPath = await writeHelperScript(input.updatesDir, "sh", MACOS_ZIP_INSTALLER_SCRIPT)
-    await input.stopSidecars()
-    const child = spawnProcess("/bin/sh", [scriptPath], {
+    return launch("/bin/sh", [scriptPath], {
       detached: true,
       stdio: "ignore",
       env: {
@@ -450,9 +461,6 @@ export async function runPlatformInstall(input: InstallHandoffInput): Promise<vo
         APEXO_UPDATE_RELAUNCH: relaunch,
       },
     })
-    child.unref()
-    input.quitApp()
-    return
   }
 
   if (
@@ -462,8 +470,7 @@ export async function runPlatformInstall(input: InstallHandoffInput): Promise<vo
     input.filePath.endsWith(".AppImage")
   ) {
     const scriptPath = await writeHelperScript(input.updatesDir, "sh", LINUX_APPIMAGE_INSTALLER_SCRIPT)
-    await input.stopSidecars()
-    const child = spawnProcess("/bin/sh", [scriptPath], {
+    return launch("/bin/sh", [scriptPath], {
       detached: true,
       stdio: "ignore",
       env: {
@@ -476,15 +483,11 @@ export async function runPlatformInstall(input: InstallHandoffInput): Promise<vo
         APEXO_UPDATE_RELAUNCH: relaunch,
       },
     })
-    child.unref()
-    input.quitApp()
-    return
   }
 
   if (input.target.platform === "win32" && input.target.installMode === "auto" && input.filePath.endsWith(".exe")) {
     const scriptPath = await writeHelperScript(input.updatesDir, "ps1", WINDOWS_NSIS_INSTALLER_SCRIPT)
-    await input.stopSidecars()
-    const child = spawnProcess(
+    return launch(
       "powershell.exe",
       ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", scriptPath],
       {
@@ -501,9 +504,6 @@ export async function runPlatformInstall(input: InstallHandoffInput): Promise<vo
         },
       },
     )
-    child.unref()
-    input.quitApp()
-    return
   }
 
   const openError = await input.openPath(input.filePath)

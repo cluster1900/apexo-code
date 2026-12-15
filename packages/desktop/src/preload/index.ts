@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer, webUtils } from "electron"
-import type { ElectronAPI, UpdateState, WslServersEvent } from "./types"
+import type { ElectronAPI, WslServersEvent } from "./types"
+import { subscribeToUpdates } from "./updater"
 
 const api: ElectronAPI = {
   killSidecar: () => ipcRenderer.invoke("kill-sidecar"),
@@ -107,17 +108,9 @@ const api: ElectronAPI = {
   checkUpdate: () => ipcRenderer.invoke("check-update"),
   updater: {
     getState: () => ipcRenderer.invoke("updater-get-state"),
-    subscribe: (cb) => {
-      const handler = (_: unknown, state: UpdateState) => cb(state)
-      ipcRenderer.on("updater-state", handler)
-      void ipcRenderer.invoke("updater-subscribe")
-      return () => {
-        ipcRenderer.removeListener("updater-state", handler)
-        void ipcRenderer.invoke("updater-unsubscribe")
-      }
-    },
+    subscribe: (cb) => subscribeToUpdates(ipcRenderer, cb),
     checkAndDownload: () => ipcRenderer.invoke("updater-check-and-download"),
-    installUpdate: () => ipcRenderer.invoke("updater-install"),
+    installUpdate: (version) => ipcRenderer.invoke("updater-install", version),
     setAutoUpdateEnabled: (enabled) => ipcRenderer.invoke("updater-set-auto-enabled", enabled),
     dismissVersion: (version) => ipcRenderer.invoke("updater-dismiss-version", version),
   },

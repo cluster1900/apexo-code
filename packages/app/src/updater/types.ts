@@ -81,7 +81,7 @@ export type DesktopUpdaterPlatform = {
   getState: () => Promise<UpdateState>
   subscribe: (cb: (state: UpdateState) => void) => () => void
   checkAndDownload: () => Promise<UpdateState>
-  installUpdate: () => Promise<void>
+  installUpdate: (version: string) => Promise<void>
   setAutoUpdateEnabled: (enabled: boolean) => Promise<UpdateState>
   dismissVersion: (version: string) => Promise<UpdateState>
 }

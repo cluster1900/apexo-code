@@ -62,4 +62,13 @@ describe("mergePath & mergeShellEnv", () => {
     })
     expect(merged).toBe("C:\\Custom;c:\\tools;C:\\Windows\\System32")
   })
+
+  test("merges mixed-case Windows Path keys without leaving competing values", () => {
+    const merged = mergeShellEnv(
+      { PATH: "C:\\Tools;C:\\Windows\\System32", CUSTOM: "shell" },
+      { Path: "C:\\Custom;c:\\tools", CUSTOM: "app" },
+      { platform: "win32" },
+    )
+    expect(merged).toEqual({ Path: "C:\\Custom;c:\\tools;C:\\Windows\\System32", CUSTOM: "app" })
+  })
 })

@@ -340,10 +340,10 @@ const DesktopUpdatesSection: Component = () => {
       .catch(() => undefined)
   }
 
-  const onInstall = () => {
+  const onInstall = (version: string) => {
     const updater = platform.updater
     if (!updater) return
-    void updater.installUpdate().catch(() => {
+    void updater.installUpdate(version).catch(() => {
       void updater.getState().then((latest) => {
         setState(latest)
         if (latest.status !== "error") return
@@ -393,7 +393,7 @@ const DesktopUpdatesSection: Component = () => {
                   size="small"
                   variant="contrast"
                   data-action="settings-install-update"
-                  onClick={onInstall}
+                  onClick={() => onInstall(ready.version)}
                 >
                   {language.t(
                     ready.installMode === "auto"

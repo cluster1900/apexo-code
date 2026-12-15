@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
-import { execFile } from "node:child_process"
-import { chmod, mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises"
+import { execFile, spawn } from "node:child_process"
+import { chmod, mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import path from "node:path"
 import { promisify } from "node:util"
@@ -127,6 +127,24 @@ describe("compareSemver", () => {
 })
 
 describe("checkForUpdates", () => {
+  test("the default transport exposes redirects for validation before following them", async () => {
+    const paths: string[] = []
+    using server = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      fetch(request) {
+        const url = new URL(request.url)
+        paths.push(url.pathname)
+        if (url.pathname === "/latest") return Response.redirect(new URL("/asset", url), 302)
+        return Response.json({ tag_name: "v1.4.0" })
+      },
+    })
+    await expect(
+      checkForUpdates({ currentVersion: "1.3.0", url: new URL("/latest", server.url).href }),
+    ).rejects.toThrow("non-HTTPS")
+    expect(paths).toEqual(["/latest"])
+  })
+
   test("reports an available update when latest release tag is newer", async () => {
     let seenUrl = ""
     let seenHeaders: Headers | null = null
@@ -358,6 +376,7 @@ describe("createUpdaterController multi-pass hash verification & anti-poisoning"
 
       let assetDownloadCount = 0
       let sumsFetchCount = 0
+      let redirectsClosed = 0
       const observedStates: UpdateState["status"][] = []
       const handoffCalls: { filePath: string; expectedSha256: string }[] = []
 
@@ -386,7 +405,12 @@ describe("createUpdaterController multi-pass hash verification & anti-poisoning"
           }
           if (url === fixture.assetUrl) {
             assetDownloadCount += 1
-            return new Response(null, { status: 302, headers: { location: fixture.cdnAssetUrl } })
+            const body = new ReadableStream({
+              cancel() {
+                redirectsClosed++
+              },
+            })
+            return new Response(body, { status: 302, headers: { location: fixture.cdnAssetUrl } })
           }
           if (url === fixture.cdnAssetUrl) {
             return new Response(payload, {
@@ -412,6 +436,7 @@ describe("createUpdaterController multi-pass hash verification & anti-poisoning"
       expect(observedStates).toContain("downloading")
       expect(observedStates).toContain("verifying")
       expect(assetDownloadCount).toBe(1)
+      expect(redirectsClosed).toBe(1)
 
       // Second check re-hashes the cached file against fresh SHA256SUMS without re-downloading.
       const reused = await controller.checkAndDownload({ silent: false })
@@ -419,11 +444,45 @@ describe("createUpdaterController multi-pass hash verification & anti-poisoning"
       expect(assetDownloadCount).toBe(1)
       expect(sumsFetchCount).toBe(2)
 
+      // An older toast cannot authorize a different release.
+      await expect(controller.installUpdate("1.3.9")).rejects.toThrow("No verified update")
+      expect(handoffCalls).toHaveLength(0)
+
       // Install performs Pass 4a (local disk re-hash) + Pass 4b (live remote SHA256SUMS recheck).
-      await controller.installUpdate()
+      await controller.installUpdate("1.4.0")
       expect(sumsFetchCount).toBe(3)
       expect(handoffCalls).toHaveLength(1)
       expect(handoffCalls[0].expectedSha256).toBe(fixture.assetSha)
+    })
+  })
+
+  test("refuses a redirected cache root before deleting an existing version directory", async () => {
+    await withTempDir(async (dir) => {
+      const payload = new TextEncoder().encode("verified installer")
+      const fixture = buildReleaseFixture({ assetName: "apexo-desktop-win-x64.exe", payload })
+      const outside = path.join(dir, "unrelated")
+      const marker = path.join(outside, "1.4.0", "keep")
+      await mkdir(path.dirname(marker), { recursive: true })
+      await writeFile(marker, "keep")
+      const updatesDir = path.join(dir, "updates")
+      await symlink(outside, updatesDir, "junction")
+      const controller = createUpdaterController({
+        currentVersion: "1.3.0",
+        updatesDir,
+        enabled: true,
+        detectTarget: async () => ({ platform: "win32", arch: "x64", installMode: "auto" }),
+        stopSidecars: async () => undefined,
+        quitApp: () => undefined,
+        openPath: async () => "",
+        showItemInFolder: () => undefined,
+        fetch: async (url) => {
+          if (url === LATEST_RELEASE_API_URL) return Response.json(fixture.releaseJson)
+          if (url === fixture.sumsUrl) return new Response(fixture.sumsBytes)
+          throw new Error("unexpected download")
+        },
+      })
+      expect(await controller.checkAndDownload()).toMatchObject({ status: "error", code: "tampered" })
+      expect(await readFile(marker, "utf8")).toBe("keep")
     })
   })
 
@@ -621,7 +680,7 @@ describe("createUpdaterController multi-pass hash verification & anti-poisoning"
       const stagedPath = path.join(updatesDir, "1.4.0", "apexo-desktop-win-x64.exe")
       await writeFile(stagedPath, "clean-installer-v1.4.X")
 
-      await expect(controller.installUpdate()).rejects.toThrow("SHA-256")
+      await expect(controller.installUpdate("1.4.0")).rejects.toThrow("SHA-256")
       expect(installInvoked).toBe(false)
       const after = controller.getState()
       expect(after.status).toBe("error")
@@ -674,7 +733,7 @@ describe("createUpdaterController multi-pass hash verification & anti-poisoning"
       expect((await controller.checkAndDownload({ silent: false })).status).toBe("ready")
       remoteRevoked = true
 
-      await expect(controller.installUpdate()).rejects.toThrow("no longer matches")
+      await expect(controller.installUpdate("1.4.0")).rejects.toThrow("no longer matches")
       expect(installInvoked).toBe(false)
       const after = controller.getState()
       expect(after.status).toBe("error")
@@ -716,7 +775,7 @@ describe("createUpdaterController multi-pass hash verification & anti-poisoning"
       expect((await controller.checkAndDownload({ silent: false })).status).toBe("ready")
       offline = true
 
-      await controller.installUpdate()
+      await controller.installUpdate("1.4.0")
       expect(installInvoked).toBe(true)
     })
   })
@@ -959,6 +1018,28 @@ describe("detached platform install helpers (Pass 5 verification)", () => {
     })
   }
 
+  test("a missing installer helper leaves the running app and its sidecars intact", async () => {
+    await withTempDir(async (dir) => {
+      const events: string[] = []
+      await expect(
+        runPlatformInstall({
+          filePath: path.join(dir, "apexo-desktop-win-x64.exe"),
+          expectedSha256: "a".repeat(64),
+          updatesDir: dir,
+          target: { platform: "win32", arch: "x64", installMode: "auto" },
+          stopSidecars: async () => {
+            events.push("stop")
+          },
+          quitApp: () => events.push("quit"),
+          openPath: async () => "",
+          showItemInFolder: () => undefined,
+          spawnProcess: () => spawn(path.join(dir, "missing-helper")),
+        }),
+      ).rejects.toThrow()
+      expect(events).toEqual([])
+    })
+  })
+
   test("runPlatformInstall hands off Windows NSIS via hidden PowerShell helper and falls back to openPath for manual installers", async () => {
     await withTempDir(async (dir) => {
       const updatesDir = path.join(dir, "updates")
@@ -983,11 +1064,11 @@ describe("detached platform install helpers (Pass 5 verification)", () => {
           events.push("spawn")
           spawnedCommand = command
           spawnedEnv = opts.env
-          return { unref: () => undefined }
+          return spawn(process.execPath, ["-e", ""], { stdio: "ignore" })
         },
       })
 
-      expect(events).toEqual(["stopSidecars", "spawn", "quitApp"])
+      expect(events).toEqual(["spawn", "stopSidecars", "quitApp"])
       expect(spawnedCommand).toBe("powershell.exe")
       expect(spawnedEnv?.APEXO_UPDATE_SHA256).toBe("a".repeat(64))
 

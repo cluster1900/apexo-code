@@ -28,7 +28,7 @@ export function showUpdateReadyToast(deps: {
       {
         label: deps.t(auto ? "desktop.updater.ready.action.auto" : "desktop.updater.ready.action.manual"),
         onClick: () => {
-          void deps.platform.updater?.installUpdate().catch(() => {
+          void deps.platform.updater?.installUpdate(deps.state.version).catch(() => {
             void deps.platform.updater?.getState().then((latest) => {
               if (latest.status !== "error") return
               showUpdateErrorToast({

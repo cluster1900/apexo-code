@@ -117,7 +117,7 @@ export type UpdaterController = {
   getState: () => UpdateState
   subscribe: (listener: (state: UpdateState) => void) => () => void
   checkAndDownload: (options?: { silent?: boolean }) => Promise<UpdateState>
-  installUpdate: () => Promise<void>
+  installUpdate: (version: string) => Promise<void>
   setAutoUpdateEnabled: (enabled: boolean) => UpdateState
   dismissVersion: (version: string) => UpdateState
   startBackgroundLoop: () => void
@@ -315,11 +315,15 @@ export function createUpdaterController(options: UpdaterControllerOptions): Upda
   const purgeStagedVersion = async (version: string) => {
     const versionDir = safeVersionDir(options.updatesDir, version)
     if (staged?.version === version) staged = null
-    await rm(versionDir, { recursive: true, force: true }).catch(() => undefined)
+    await assertNotSymlinkDir(options.updatesDir)
+      .then(() => rm(versionDir, { recursive: true, force: true }))
+      .catch(() => undefined)
   }
 
   const cleanupStartupArtifacts = async () => {
-    const entries = await readdir(options.updatesDir, { withFileTypes: true }).catch(() => [])
+    const entries = await assertNotSymlinkDir(options.updatesDir)
+      .then(() => readdir(options.updatesDir, { withFileTypes: true }))
+      .catch(() => [])
     for (const entry of entries) {
       const fullPath = path.join(options.updatesDir, entry.name)
       if (entry.isFile() && (entry.name.startsWith("install-helper-") || entry.name.endsWith(".part"))) {
@@ -332,7 +336,8 @@ export function createUpdaterController(options: UpdaterControllerOptions): Upda
         continue
       }
       const compared = compareSemver(entry.name, options.currentVersion)
-      if (compared !== null && compared <= 0) {
+      if (compared === null) continue
+      if (compared <= 0) {
         await rm(fullPath, { recursive: true, force: true }).catch(() => undefined)
         continue
       }
@@ -425,8 +430,8 @@ export function createUpdaterController(options: UpdaterControllerOptions): Upda
 
       let verifiedSize = reused?.size ?? 0
       if (!reused) {
-        await rm(versionDir, { recursive: true, force: true }).catch(() => undefined)
         await ensurePrivateDir(options.updatesDir)
+        await rm(versionDir, { recursive: true, force: true })
         await ensurePrivateDir(versionDir)
 
         const totalBytes = selected.asset.size > 0 ? selected.asset.size : null
@@ -559,7 +564,7 @@ export function createUpdaterController(options: UpdaterControllerOptions): Upda
 
     if (silent && !securityError) {
       if (previousState.status === "ready" || previousState.status === "up-to-date") {
-        emit(previousState)
+        emit({ ...previousState, autoUpdateEnabled })
         return state
       }
       emit({ status: "idle", autoUpdateEnabled, checkedAt })
@@ -580,6 +585,7 @@ export function createUpdaterController(options: UpdaterControllerOptions): Upda
 
   const checkAndDownload = (callOptions?: { silent?: boolean }): Promise<UpdateState> => {
     const silent = callOptions?.silent === true
+    if (inflightInstall || state.status === "installing") return Promise.resolve(state)
     if (silent && !autoUpdateEnabled) return Promise.resolve(state)
     if (inflightCheck) return inflightCheck
     inflightCheck = runCheckAndDownload(silent).finally(() => {
@@ -588,8 +594,10 @@ export function createUpdaterController(options: UpdaterControllerOptions): Upda
     return inflightCheck
   }
 
-  const runInstallUpdate = async (): Promise<void> => {
-    if (!staged) {
+  const runInstallUpdate = async (version: string): Promise<void> => {
+    // A persistent toast can outlive a background check that replaced or rejected its release.
+    if (inflightCheck) await inflightCheck
+    if (!staged || state.status !== "ready" || staged.version !== version) {
       throw new UpdaterError("install-failed", "No verified update is staged for installation")
     }
     const currentStaged = staged
@@ -739,9 +747,9 @@ export function createUpdaterController(options: UpdaterControllerOptions): Upda
     }
   }
 
-  const installUpdate = (): Promise<void> => {
+  const installUpdate = (version: string): Promise<void> => {
     if (inflightInstall) return inflightInstall
-    inflightInstall = runInstallUpdate().finally(() => {
+    inflightInstall = runInstallUpdate(version).finally(() => {
       inflightInstall = null
     })
     return inflightInstall
@@ -1209,7 +1217,11 @@ async function fetchTrusted(input: {
   const controller = new AbortController()
   const timeoutError = new UpdaterError("network", "Update request timed out")
   const timer = setTimeout(() => controller.abort(timeoutError), input.timeoutMs)
-  const cleanup = () => clearTimeout(timer)
+  const cleanup = () => {
+    clearTimeout(timer)
+    // Stop unread bodies on early return, including size errors and stalled streams.
+    controller.abort()
+  }
 
   let currentUrl = input.url
   let hops = 0
@@ -1217,7 +1229,7 @@ async function fetchTrusted(input: {
   try {
     while (true) {
       if (!(hops === 0 && input.allowCustomInitialUrl)) {
-        assertTrustedUrl(currentUrl, hops === 0 && input.allowApiHost)
+        assertTrustedUrl(currentUrl, input.allowApiHost)
       }
 
       const response = await withAbort(
@@ -1235,6 +1247,7 @@ async function fetchTrusted(input: {
         return { response, cleanup, signal: controller.signal, timeoutError }
       }
 
+      void response.body?.cancel().catch(() => undefined)
       const location = response.headers.get("location")
       if (!location) {
         throw new UpdaterError("network", `Redirect response (${response.status}) missing Location header`)
@@ -1445,9 +1458,10 @@ async function writeStagedManifest(versionDir: string, record: StagedUpdateRecor
 }
 
 async function pruneOtherStagedVersions(updatesDir: string, keepVersion: string): Promise<void> {
+  await assertNotSymlinkDir(updatesDir)
   const entries = await readdir(updatesDir, { withFileTypes: true }).catch(() => [])
   for (const entry of entries) {
-    if (!entry.isDirectory() || entry.name === keepVersion) continue
+    if (!entry.isDirectory() || entry.name === keepVersion || !parseSemver(entry.name)) continue
     await rm(path.join(updatesDir, entry.name), { recursive: true, force: true }).catch(() => undefined)
   }
 }

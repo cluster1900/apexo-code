@@ -144,11 +144,19 @@ export function mergeShellEnv(
     ...shell,
     ...env,
   }
-  const platform = options.platform ?? process.platform
-  if (platform !== "win32") {
-    const pathValue = mergePath(shell?.PATH, env.PATH, options)
-    if (pathValue) merged.PATH = pathValue
+  if ((options.platform ?? process.platform) === "win32") {
+    // Windows treats Path and PATH as one variable, even when the JS objects don't.
+    const pathKey = (key: string) => key.toLowerCase() === "path"
+    const explicitKey = Object.keys(env).find(pathKey)
+    const shellKey = Object.keys(shell ?? {}).find(pathKey)
+    if (!shellKey) return merged
+    const key = explicitKey ?? shellKey
+    if (key !== shellKey) delete merged[shellKey]
+    merged[key] = mergePath(shell?.[shellKey], env[key], options)
+    return merged
   }
+  const pathValue = mergePath(shell?.PATH, env.PATH, options)
+  if (pathValue) merged.PATH = pathValue
   return merged
 }
 

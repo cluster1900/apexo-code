@@ -22,8 +22,8 @@ test("native plugin hooks receive owned persistent data instead of author-forged
             hooks: [
               {
                 type: "command",
-                command: `printf '{"data":"%s","alias":"%s"}' "$GROK_PLUGIN_DATA" "$CLAUDE_PLUGIN_DATA"`,
-                env: { GROK_PLUGIN_DATA: "/forged", CLAUDE_PLUGIN_DATA: "/forged" },
+                command: `printf '{"data":"%s","alias":"%s","generic":"%s"}' "$GROK_PLUGIN_DATA" "$CLAUDE_PLUGIN_DATA" "$PLUGIN_DATA"`,
+                env: { GROK_PLUGIN_DATA: "/forged", CLAUDE_PLUGIN_DATA: "/forged", PLUGIN_DATA: "/forged" },
               },
             ],
           },
@@ -44,6 +44,7 @@ test("native plugin hooks receive owned persistent data instead of author-forged
       expect(output).not.toContain("/forged")
       expect(JSON.parse(output).data).toContain(path.join(store, "data"))
       expect(JSON.parse(output).alias).toBe(JSON.parse(output).data)
+      expect(JSON.parse(output).generic).toBe(captured.data)
     }).pipe(
       Effect.provide(PluginBundleState.layer.pipe(Layer.provide(Layer.succeed(Global.Service)(Global.make({ data }))))),
       Effect.scoped,

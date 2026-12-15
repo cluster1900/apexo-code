@@ -11,7 +11,7 @@ import { homedir, tmpdir } from "node:os"
 import { join } from "node:path"
 import { getCACertificates, setDefaultCACertificates } from "node:tls"
 import type { Event } from "electron"
-import { app, BrowserWindow, net, session, shell } from "electron"
+import { app, BrowserWindow, session, shell } from "electron"
 
 import { Deferred, Effect, Fiber } from "effect"
 import contextMenu from "electron-context-menu"
@@ -270,11 +270,12 @@ const main = Effect.gen(function* () {
     void stopSidecars()
   })
 
+  // Use Node's fetch. Electron net.fetch cancels manual redirects before the
+  // updater can validate GitHub's Location header for each release asset.
   const updater = createUpdaterController({
     currentVersion: app.getVersion(),
     updatesDir: join(app.getPath("userData"), "updates"),
     enabled: (app.isPackaged && CHANNEL !== "dev") || process.env.APEXO_ENABLE_AUTO_UPDATE === "1",
-    fetch: (url, init) => net.fetch(url, init),
     readAutoUpdateEnabled: () => getStore().get(AUTO_UPDATE_ENABLED_KEY) !== false,
     writeAutoUpdateEnabled: (enabled) => getStore().set(AUTO_UPDATE_ENABLED_KEY, enabled),
     readDismissedVersion: () => {
@@ -394,7 +395,6 @@ const main = Effect.gen(function* () {
     checkUpdate: () =>
       checkForUpdates({
         currentVersion: app.getVersion(),
-        fetch: (url, init) => net.fetch(url, init),
       }).catch((error) => {
         logger.warn("failed to check for updates", error)
         throw error

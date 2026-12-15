@@ -38,3 +38,22 @@
 - `cd packages/apexo && bun test test/plugin/store.test.ts test/mcp/lifecycle.test.ts test/v2/mcp-native.test.ts`
 - `bun turbo typecheck --concurrency=2`
 - `cd packages/desktop && bunx electron-vite build`
+
+## Release verification for v1.3.5
+
+The Windows merge path previously skipped the PATH merge when a shell
+environment was supplied. Reproduce with shell `PATH` and caller `Path`
+containing overlapping tool directories. The result must keep the caller's
+spelling and priority, include the remaining shell directories, and contain
+one case-insensitive path key. The desktop tests cover that case. Normal
+Windows startup still uses the inherited environment without a shell probe.
+
+- In `packages/apexo`, `bun test test/plugin/ test/mcp/ test/v2/mcp-native.test.ts test/v2/plugin-data-native.test.ts`
+  passed 321 tests, including a hook that attempts to override all three
+  plugin data aliases.
+- Starting with the macOS system PATH, the real shell probe, plugin bundle
+  reader, and stdio transport connected to the installed Browser Use and Chrome
+  DevTools packages. Browser Use needed 64.6 seconds and returned four tools.
+  Chrome DevTools returned 37 tools. In a separate run, `browser_exec` drove
+  an isolated headless Chrome profile, clicked a button on a loopback page,
+  and returned the random value written by the click handler.

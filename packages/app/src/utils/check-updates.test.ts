@@ -137,7 +137,7 @@ describe("runUpdateCheck", () => {
 
   test("prompts user to install and restart when managed updater reaches ready state", async () => {
     const rec = createRecorder()
-    let installed = 0
+    const installed: string[] = []
     let dismissed = ""
     const readyState: UpdateState = {
       status: "ready",
@@ -153,8 +153,8 @@ describe("runUpdateCheck", () => {
       checkedAt: 1000,
     }
     const updater = createFakeUpdater(readyState, {
-      installUpdate: async () => {
-        installed += 1
+      installUpdate: async (version) => {
+        installed.push(version)
       },
       dismissVersion: async (version) => {
         dismissed = version
@@ -181,7 +181,7 @@ describe("runUpdateCheck", () => {
 
     const installAction = rec.toasts[0].actions?.[0]
     if (installAction && typeof installAction.onClick === "function") installAction.onClick()
-    expect(installed).toBe(1)
+    expect(installed).toEqual(["1.4.0"])
 
     const laterAction = rec.toasts[0].actions?.[1]
     if (laterAction && typeof laterAction.onClick === "function") laterAction.onClick()

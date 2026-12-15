@@ -117,7 +117,7 @@ export function registerIpcHandlers(deps: Deps) {
   })
   ipcMain.handle("updater-unsubscribe", (event: IpcMainInvokeEvent) => unsubscribeUpdater(event.sender.id))
   ipcMain.handle("updater-check-and-download", () => deps.updater.checkAndDownload({ silent: false }))
-  ipcMain.handle("updater-install", () => deps.updater.installUpdate())
+  ipcMain.handle("updater-install", (_event: IpcMainInvokeEvent, version: string) => deps.updater.installUpdate(version))
   ipcMain.handle("updater-set-auto-enabled", (_event: IpcMainInvokeEvent, enabled: unknown) => {
     if (typeof enabled !== "boolean") throw new Error("Invalid autoUpdateEnabled value")
     return deps.updater.setAutoUpdateEnabled(enabled)
