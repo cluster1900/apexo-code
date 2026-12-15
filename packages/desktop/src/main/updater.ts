@@ -26,14 +26,20 @@ export const RELEASES_PAGE_URL = `https://github.com/${GITHUB_OWNER}/${GITHUB_RE
 export const CHECKSUM_ASSET_NAME = "SHA256SUMS"
 
 const DEFAULT_TIMEOUT_MS = 10_000
-const DOWNLOAD_TIMEOUT_MS = 10 * 60 * 1000
-const CHUNK_IDLE_TIMEOUT_MS = 30_000
+const DOWNLOAD_TIMEOUT_MS = 20 * 60 * 1000
+const CHUNK_IDLE_TIMEOUT_MS = 60_000
+const MAX_DOWNLOAD_ATTEMPTS = 4
+const DOWNLOAD_RETRY_DELAY_MS = 3_000
 const INITIAL_BACKGROUND_DELAY_MS = 15_000
-const BACKGROUND_POLL_INTERVAL_MS = 4 * 60 * 60 * 1000
+const BACKGROUND_POLL_INTERVAL_MS = 60 * 60 * 1000
+const FAILURE_RETRY_BASE_MS = 5 * 60 * 1000
+const FAILURE_RETRY_MAX_MS = 30 * 60 * 1000
+const FOCUS_CHECK_COOLDOWN_MS = 15 * 60 * 1000
 const PROGRESS_EMIT_INTERVAL_MS = 200
 const MAX_REDIRECTS = 5
 const MAX_CHECKSUM_FILE_BYTES = 256 * 1024
 const MAX_ASSET_BYTES = 1024 * 1024 * 1024
+const CONTENT_RANGE_PATTERN = /^bytes (\d+)-(\d+)\/(\d+)$/
 
 // Official SemVer 2.0.0 grammar: disallows leading zeros in numeric identifiers and empty build metadata.
 const SEMVER_PATTERN =
@@ -96,8 +102,12 @@ export type UpdaterControllerOptions = {
   timeoutMs?: number
   downloadTimeoutMs?: number
   chunkIdleTimeoutMs?: number
+  maxDownloadAttempts?: number
+  downloadRetryDelayMs?: number
   initialDelayMs?: number
   pollIntervalMs?: number
+  failureRetryBaseMs?: number
+  focusCheckCooldownMs?: number
   readAutoUpdateEnabled?: () => boolean
   writeAutoUpdateEnabled?: (enabled: boolean) => void
   readDismissedVersion?: () => string | null
@@ -122,6 +132,7 @@ export type UpdaterController = {
   dismissVersion: (version: string) => UpdateState
   startBackgroundLoop: () => void
   stopBackgroundLoop: () => void
+  triggerBackgroundCheck: () => void
 }
 
 export class UpdaterError extends Error {
@@ -274,8 +285,13 @@ export function createUpdaterController(options: UpdaterControllerOptions): Upda
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS
   const downloadTimeoutMs = options.downloadTimeoutMs ?? DOWNLOAD_TIMEOUT_MS
   const chunkIdleTimeoutMs = options.chunkIdleTimeoutMs ?? CHUNK_IDLE_TIMEOUT_MS
+  const maxDownloadAttempts = Math.max(1, options.maxDownloadAttempts ?? MAX_DOWNLOAD_ATTEMPTS)
+  const downloadRetryDelayMs = Math.max(0, options.downloadRetryDelayMs ?? DOWNLOAD_RETRY_DELAY_MS)
   const initialDelayMs = options.initialDelayMs ?? INITIAL_BACKGROUND_DELAY_MS
   const pollIntervalMs = options.pollIntervalMs ?? BACKGROUND_POLL_INTERVAL_MS
+  const failureRetryBaseMs = Math.max(0, options.failureRetryBaseMs ?? FAILURE_RETRY_BASE_MS)
+  const failureRetryMaxMs = Math.max(failureRetryBaseMs, FAILURE_RETRY_MAX_MS)
+  const focusCheckCooldownMs = Math.max(0, options.focusCheckCooldownMs ?? FOCUS_CHECK_COOLDOWN_MS)
   const now = options.now ?? (() => Date.now())
   const logger: UpdaterLogger = options.logger ?? {
     log: () => undefined,
@@ -290,10 +306,14 @@ export function createUpdaterController(options: UpdaterControllerOptions): Upda
   let cachedTarget: PlatformInstallTarget | null = null
   let lastEtag: string | null = null
   let lastRelease: ParsedRelease | null = null
+  let lastCheckAt = 0
+  let consecutiveFailures = 0
   let inflightCheck: Promise<UpdateState> | null = null
+  let inflightSilent = true
   let inflightInstall: Promise<void> | null = null
   let startupTimer: ReturnType<typeof setTimeout> | null = null
   let pollTimer: ReturnType<typeof setInterval> | null = null
+  let retryTimer: ReturnType<typeof setTimeout> | null = null
 
   const listeners = new Set<(next: UpdateState) => void>()
 
@@ -343,22 +363,43 @@ export function createUpdaterController(options: UpdaterControllerOptions): Upda
       }
       const inner = await readdir(fullPath, { withFileTypes: true }).catch(() => [])
       for (const file of inner) {
-        if (!file.name.endsWith(".part") && !file.name.endsWith(".tmp")) continue
+        if (!file.name.endsWith(".tmp")) continue
         await rm(path.join(fullPath, file.name), { force: true }).catch(() => undefined)
       }
     }
   }
 
-  const runCheckAndDownload = async (silent: boolean): Promise<UpdateState> => {
+  const clearRetryTimer = () => {
+    if (!retryTimer) return
+    clearTimeout(retryTimer)
+    retryTimer = null
+  }
+
+  const scheduleFailureRetry = () => {
+    if (!options.enabled || !autoUpdateEnabled) return
+    consecutiveFailures += 1
+    const delay = Math.min(failureRetryMaxMs, failureRetryBaseMs * 2 ** (consecutiveFailures - 1))
+    clearRetryTimer()
+    retryTimer = setTimeout(() => {
+      retryTimer = null
+      if (!autoUpdateEnabled) return
+      void checkAndDownload({ silent: true })
+    }, delay)
+    retryTimer.unref?.()
+  }
+
+  const runCheckAndDownload = async (): Promise<UpdateState> => {
     const checkedAt = now()
+    lastCheckAt = checkedAt
+    clearRetryTimer()
     const previousState = state
 
     if (!parseSemver(options.currentVersion)) {
       const err = new UpdaterError("release-invalid", `Invalid current version: ${options.currentVersion}`)
-      return handleCheckFailure(err, silent, previousState, checkedAt)
+      return handleCheckFailure(err, previousState, checkedAt)
     }
 
-    if (!silent) {
+    if (!inflightSilent) {
       emit({ status: "checking", autoUpdateEnabled, checkedAt })
     }
 
@@ -368,7 +409,7 @@ export function createUpdaterController(options: UpdaterControllerOptions): Upda
         fetch: fetchImpl,
         url: apiUrl,
         timeoutMs,
-        etag: silent ? lastEtag : null,
+        etag: inflightSilent ? lastEtag : null,
       })
 
       const release = fetched.notModified ? lastRelease : fetched.release
@@ -387,6 +428,7 @@ export function createUpdaterController(options: UpdaterControllerOptions): Upda
 
       if (compared <= 0) {
         staged = null
+        consecutiveFailures = 0
         emit({
           status: "up-to-date",
           autoUpdateEnabled,
@@ -430,9 +472,22 @@ export function createUpdaterController(options: UpdaterControllerOptions): Upda
 
       let verifiedSize = reused?.size ?? 0
       if (!reused) {
+        const partName = `.${selected.asset.name}.${checksum.sha256.slice(0, 16)}.part`
+        const partPath = path.join(versionDir, partName)
+        assertPathInside(options.updatesDir, partPath)
+
         await ensurePrivateDir(options.updatesDir)
-        await rm(versionDir, { recursive: true, force: true })
         await ensurePrivateDir(versionDir)
+        await cleanUnrelatedVersionFiles(versionDir, partName)
+
+        const initialResumeOffset = await inspectResumablePart(partPath, selected.asset.size)
+        logger.log("desktop update available, starting download", {
+          version: release.version,
+          assetName: selected.asset.name,
+          size: selected.asset.size,
+          installMode: selected.installMode,
+          resumeOffset: initialResumeOffset,
+        })
 
         const totalBytes = selected.asset.size > 0 ? selected.asset.size : null
         let lastProgressEmit = 0
@@ -442,7 +497,7 @@ export function createUpdaterController(options: UpdaterControllerOptions): Upda
           version: release.version,
           releaseUrl: release.releaseUrl,
           assetName: selected.asset.name,
-          downloadedBytes: 0,
+          downloadedBytes: initialResumeOffset,
           totalBytes,
           checkedAt,
         })
@@ -450,13 +505,20 @@ export function createUpdaterController(options: UpdaterControllerOptions): Upda
         // Pass 2 (streaming hash + exact size) & Pass 3 (independent disk re-read hash before promotion).
         const downloaded = await downloadAndDoubleVerifyAsset({
           asset: selected.asset,
+          version: release.version,
+          releaseUrl: release.releaseUrl,
           expectedSha256: checksum.sha256,
+          updatesDir: options.updatesDir,
           versionDir,
+          partPath,
           finalPath,
           currentVersion: options.currentVersion,
           fetch: fetchImpl,
           downloadTimeoutMs,
           chunkIdleTimeoutMs,
+          maxAttempts: maxDownloadAttempts,
+          retryDelayMs: downloadRetryDelayMs,
+          logger,
           onProgress: (downloadedBytes, knownTotal) => {
             const tick = now()
             if (tick - lastProgressEmit < PROGRESS_EMIT_INTERVAL_MS && downloadedBytes !== knownTotal) return
@@ -504,6 +566,7 @@ export function createUpdaterController(options: UpdaterControllerOptions): Upda
       await pruneOtherStagedVersions(options.updatesDir, release.version)
 
       staged = record
+      consecutiveFailures = 0
       logger.log("desktop update downloaded and verified", {
         version: record.version,
         assetName: record.assetName,
@@ -524,29 +587,30 @@ export function createUpdaterController(options: UpdaterControllerOptions): Upda
         size: record.size,
         installMode: record.installMode,
         verifiedSources: record.verifiedSources,
-        dismissed: !silent ? false : dismissedVersion === record.version,
+        dismissed: !inflightSilent ? false : dismissedVersion === record.version,
         checkedAt,
       })
 
-      if (!silent && dismissedVersion === record.version) {
+      if (!inflightSilent && dismissedVersion === record.version) {
         dismissedVersion = null
         options.writeDismissedVersion?.(null)
       }
 
       return state
     } catch (error) {
-      return handleCheckFailure(error, silent, previousState, checkedAt)
+      return handleCheckFailure(error, previousState, checkedAt)
     }
   }
 
   const handleCheckFailure = (
     error: unknown,
-    silent: boolean,
     previousState: UpdateState,
     checkedAt: number,
   ): UpdateState => {
+    const silent = inflightSilent
     const normalized = toUpdaterError(error, "network")
     const securityError = normalized.code === "hash-mismatch" || normalized.code === "tampered"
+    const transientError = normalized.code === "network" || normalized.code === "download-failed"
     if (securityError) {
       logger.error("desktop update verification failed", {
         code: normalized.code,
@@ -558,12 +622,20 @@ export function createUpdaterController(options: UpdaterControllerOptions): Upda
       logger.warn("desktop update check failed", {
         code: normalized.code,
         message: normalized.message,
+        version: normalized.version,
         silent,
       })
     }
+    if (transientError) {
+      scheduleFailureRetry()
+    }
 
     if (silent && !securityError) {
-      if (previousState.status === "ready" || previousState.status === "up-to-date") {
+      if (previousState.status === "ready") {
+        emit({ ...previousState, autoUpdateEnabled })
+        return state
+      }
+      if (previousState.status === "up-to-date" && !normalized.version) {
         emit({ ...previousState, autoUpdateEnabled })
         return state
       }
@@ -587,8 +659,17 @@ export function createUpdaterController(options: UpdaterControllerOptions): Upda
     const silent = callOptions?.silent === true
     if (inflightInstall || state.status === "installing") return Promise.resolve(state)
     if (silent && !autoUpdateEnabled) return Promise.resolve(state)
-    if (inflightCheck) return inflightCheck
-    inflightCheck = runCheckAndDownload(silent).finally(() => {
+    if (inflightCheck) {
+      if (!silent && inflightSilent) {
+        inflightSilent = false
+        if (state.status === "idle" || state.status === "up-to-date") {
+          emit({ status: "checking", autoUpdateEnabled, checkedAt: now() })
+        }
+      }
+      return inflightCheck
+    }
+    inflightSilent = silent
+    inflightCheck = runCheckAndDownload().finally(() => {
       inflightCheck = null
     })
     return inflightCheck
@@ -760,6 +841,7 @@ export function createUpdaterController(options: UpdaterControllerOptions): Upda
     options.writeAutoUpdateEnabled?.(enabled)
     emit({ ...state, autoUpdateEnabled })
     if (!enabled) {
+      consecutiveFailures = 0
       stopBackgroundLoop()
       return state
     }
@@ -808,6 +890,16 @@ export function createUpdaterController(options: UpdaterControllerOptions): Upda
       clearInterval(pollTimer)
       pollTimer = null
     }
+    clearRetryTimer()
+  }
+
+  const triggerBackgroundCheck = () => {
+    if (!options.enabled || !autoUpdateEnabled) return
+    if (startupTimer || inflightCheck || inflightInstall || state.status === "installing" || state.status === "ready") {
+      return
+    }
+    if (lastCheckAt > 0 && now() - lastCheckAt < focusCheckCooldownMs) return
+    void checkAndDownload({ silent: true })
   }
 
   return {
@@ -825,6 +917,7 @@ export function createUpdaterController(options: UpdaterControllerOptions): Upda
     dismissVersion,
     startBackgroundLoop,
     stopBackgroundLoop,
+    triggerBackgroundCheck,
   }
 }
 
@@ -1087,118 +1180,367 @@ async function tryReuseVerifiedCache(input: {
   return { size: hashed.size }
 }
 
+class DownloadAttemptError extends Error {
+  readonly cause: UpdaterError
+  readonly retryable: boolean
+
+  constructor(cause: UpdaterError, retryable: boolean) {
+    super(cause.message)
+    this.cause = cause
+    this.retryable = retryable
+  }
+}
+
 async function downloadAndDoubleVerifyAsset(input: {
   asset: ReleaseAssetCandidate
+  version: string
+  releaseUrl: string
   expectedSha256: string
+  updatesDir: string
   versionDir: string
+  partPath: string
   finalPath: string
   currentVersion: string
   fetch: FetchLike
   downloadTimeoutMs: number
   chunkIdleTimeoutMs: number
+  maxAttempts: number
+  retryDelayMs: number
+  logger: UpdaterLogger
   onProgress: (downloadedBytes: number, totalBytes: number | null) => void
   onVerifying: () => void
 }): Promise<{ size: number }> {
+  const meta = { version: input.version, releaseUrl: input.releaseUrl }
   if (input.asset.size > MAX_ASSET_BYTES) {
-    throw new UpdaterError("release-invalid", `Release asset ${input.asset.name} exceeds maximum allowed size`)
+    throw new UpdaterError("release-invalid", `Release asset ${input.asset.name} exceeds maximum allowed size`, meta)
   }
 
-  const partPath = path.join(input.versionDir, `.${input.asset.name}.${randomUUID()}.part`)
-  const { response, cleanup, signal, timeoutError } = await fetchTrusted({
-    url: input.asset.downloadUrl,
-    fetch: input.fetch,
-    headers: {
-      "User-Agent": `Apexo-Desktop/${input.currentVersion}`,
-    },
-    timeoutMs: input.downloadTimeoutMs,
-    allowApiHost: false,
-  })
-
-  let opened = false
-  try {
-    if (!response.ok) {
-      throw new UpdaterError("network", `Failed to download ${input.asset.name}: HTTP ${response.status}`)
-    }
-
-    const contentLengthHeader = response.headers.get("content-length")
-    const contentLength =
-      contentLengthHeader && DIGITS_PATTERN.test(contentLengthHeader) ? Number(contentLengthHeader) : null
-    if (contentLength !== null && contentLength > MAX_ASSET_BYTES) {
-      throw new UpdaterError("release-invalid", `Download size ${contentLength} exceeds maximum limit`)
-    }
-    if (input.asset.size > 0 && contentLength !== null && contentLength !== input.asset.size) {
-      throw new UpdaterError(
-        "hash-mismatch",
-        `Download Content-Length (${contentLength}) does not match release asset size (${input.asset.size})`,
-      )
-    }
-
-    const totalBytes = input.asset.size > 0 ? input.asset.size : contentLength
-    const maxAllowedBytes = input.asset.size > 0 ? input.asset.size : MAX_ASSET_BYTES
-
-    const flags =
-      constants.O_CREAT |
-      constants.O_EXCL |
-      constants.O_WRONLY |
-      (typeof constants.O_NOFOLLOW === "number" ? constants.O_NOFOLLOW : 0)
-    const handle = await open(partPath, flags, 0o600)
-    opened = true
-
-    const streamHash = createHash("sha256")
-    let downloadedBytes = 0
-
+  const maxAttempts = Math.max(1, input.maxAttempts)
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    let cleanup: (() => void) | null = null
     try {
-      downloadedBytes = await writeResponseToHandle({
-        response,
-        handle,
-        streamHash,
-        assetName: input.asset.name,
-        maxAllowedBytes,
-        totalBytes,
-        signal,
-        timeoutError,
-        chunkIdleTimeoutMs: input.chunkIdleTimeoutMs,
-        onProgress: input.onProgress,
+      await assertNotSymlinkDir(input.updatesDir)
+      await assertNotSymlinkDir(input.versionDir)
+      assertPathInside(input.updatesDir, input.partPath)
+
+      const resumeOffset = await inspectResumablePart(input.partPath, input.asset.size)
+      const headers: Record<string, string> = {
+        "User-Agent": `Apexo-Desktop/${input.currentVersion}`,
+      }
+      if (resumeOffset > 0) {
+        headers.Range = `bytes=${resumeOffset}-`
+      }
+
+      const fetched = await fetchTrusted({
+        url: input.asset.downloadUrl,
+        fetch: input.fetch,
+        headers,
+        timeoutMs: input.downloadTimeoutMs,
+        allowApiHost: false,
       })
-      await handle.sync()
+      cleanup = fetched.cleanup
+
+      if (fetched.response.status === 416 && resumeOffset > 0) {
+        await rm(input.partPath, { force: true }).catch(() => undefined)
+        if (attempt < maxAttempts) {
+          input.logger.warn("desktop update range rejected, restarting from byte 0", {
+            version: input.version,
+            assetName: input.asset.name,
+            attempt,
+          })
+          continue
+        }
+        throw new DownloadAttemptError(
+          new UpdaterError("download-failed", `Failed to resume ${input.asset.name}: HTTP 416`, meta),
+          false,
+        )
+      }
+
+      if (!fetched.response.ok) {
+        const retryable =
+          fetched.response.status === 408 || fetched.response.status === 429 || fetched.response.status >= 500
+        throw new DownloadAttemptError(
+          new UpdaterError(
+            "download-failed",
+            `Failed to download ${input.asset.name}: HTTP ${fetched.response.status}`,
+            meta,
+          ),
+          retryable,
+        )
+      }
+
+      const contentLengthHeader = fetched.response.headers.get("content-length")
+      const contentLength =
+        contentLengthHeader && DIGITS_PATTERN.test(contentLengthHeader) ? Number(contentLengthHeader) : null
+      if (contentLength !== null && contentLength > MAX_ASSET_BYTES) {
+        throw new UpdaterError("release-invalid", `Download size ${contentLength} exceeds maximum limit`, meta)
+      }
+
+      let startOffset = 0
+      let totalBytes = input.asset.size > 0 ? input.asset.size : contentLength
+      let maxAllowedBytes = input.asset.size > 0 ? input.asset.size : MAX_ASSET_BYTES
+
+      if (fetched.response.status === 206) {
+        const range = parseContentRange(fetched.response.headers.get("content-range"))
+        const validRange =
+          range !== null && range.start === resumeOffset && range.end >= range.start && range.total > range.end
+        if (!validRange) {
+          await rm(input.partPath, { force: true }).catch(() => undefined)
+          if (resumeOffset > 0 && attempt < maxAttempts) {
+            input.logger.warn("desktop update received invalid Content-Range, restarting from byte 0", {
+              version: input.version,
+              assetName: input.asset.name,
+              attempt,
+            })
+            continue
+          }
+          throw new DownloadAttemptError(
+            new UpdaterError("download-failed", `Invalid Content-Range while resuming ${input.asset.name}`, meta),
+            false,
+          )
+        }
+        if (range.total > MAX_ASSET_BYTES) {
+          throw new UpdaterError("release-invalid", `Download size ${range.total} exceeds maximum limit`, meta)
+        }
+        if (input.asset.size > 0 && range.total !== input.asset.size) {
+          throw new UpdaterError(
+            "hash-mismatch",
+            `Download Content-Range total (${range.total}) does not match release asset size (${input.asset.size})`,
+            meta,
+          )
+        }
+        const expectedChunkBytes = range.end - range.start + 1
+        if (contentLength !== null && contentLength !== expectedChunkBytes) {
+          throw new UpdaterError(
+            "hash-mismatch",
+            `Download Content-Length (${contentLength}) does not match Content-Range length (${expectedChunkBytes})`,
+            meta,
+          )
+        }
+        startOffset = resumeOffset
+        totalBytes = range.total
+        maxAllowedBytes = range.total
+      }
+
+      if (fetched.response.status !== 206 && input.asset.size > 0 && contentLength !== null && contentLength !== input.asset.size) {
+        throw new UpdaterError(
+          "hash-mismatch",
+          `Download Content-Length (${contentLength}) does not match release asset size (${input.asset.size})`,
+          meta,
+        )
+      }
+
+      const streamHash = createHash("sha256")
+      if (startOffset > 0) {
+        await hashPrefixInto(input.partPath, startOffset, streamHash)
+      }
+
+      const handle = await openPartHandle(input.partPath, startOffset, meta)
+      let downloadedBytes = startOffset
+
+      try {
+        downloadedBytes = await writeResponseToHandle({
+          response: fetched.response,
+          handle,
+          streamHash,
+          assetName: input.asset.name,
+          startOffset,
+          maxAllowedBytes,
+          totalBytes,
+          signal: fetched.signal,
+          timeoutError: fetched.timeoutError,
+          chunkIdleTimeoutMs: input.chunkIdleTimeoutMs,
+          onProgress: input.onProgress,
+        })
+      } finally {
+        await handle.sync().catch(() => undefined)
+        await handle.close()
+      }
+
+      if (downloadedBytes <= 0) {
+        throw new UpdaterError("hash-mismatch", `Downloaded asset ${input.asset.name} is empty`, meta)
+      }
+      if (input.asset.size > 0 && downloadedBytes < input.asset.size) {
+        throw new DownloadAttemptError(
+          new UpdaterError(
+            "download-failed",
+            `Download of ${input.asset.name} ended early (${downloadedBytes}/${input.asset.size} bytes)`,
+            meta,
+          ),
+          downloadedBytes > startOffset,
+        )
+      }
+      if (input.asset.size > 0 && downloadedBytes > input.asset.size) {
+        throw new UpdaterError(
+          "hash-mismatch",
+          `Downloaded size (${downloadedBytes}) did not match expected size (${input.asset.size})`,
+          meta,
+        )
+      }
+
+      // Pass 2: Streaming hash verification across bytes 0..EOF (including any resumed prefix).
+      const computedStreamHash = streamHash.digest("hex")
+      if (!constantTimeHashEquals(computedStreamHash, input.expectedSha256)) {
+        throw new UpdaterError("hash-mismatch", `Streaming SHA-256 mismatch for ${input.asset.name}`, meta)
+      }
+
+      // Pass 3: Re-read closed file from disk independently before promoting.
+      input.onVerifying()
+      const diskResult = await hashRegularFile(input.partPath)
+      if (diskResult.size !== downloadedBytes || !constantTimeHashEquals(diskResult.sha256, input.expectedSha256)) {
+        throw new UpdaterError("hash-mismatch", `Disk re-read SHA-256 mismatch for ${input.asset.name}`, meta)
+      }
+
+      await rename(input.partPath, input.finalPath)
+      return { size: diskResult.size }
+    } catch (error) {
+      cleanup?.()
+      cleanup = null
+      const resolved = resolveDownloadAttemptError(error, meta)
+      if (!resolved.preservePart) {
+        await rm(input.partPath, { force: true }).catch(() => undefined)
+      }
+      if (resolved.preservePart) {
+        const saved = await inspectResumablePart(input.partPath, input.asset.size).catch(() => 0)
+        if (resolved.retryable && attempt < maxAttempts) {
+          input.logger.warn("desktop update download attempt failed, retrying", {
+            version: input.version,
+            assetName: input.asset.name,
+            attempt,
+            maxAttempts,
+            downloadedBytes: saved,
+            message: resolved.error.message,
+          })
+          const backoffMs = input.retryDelayMs * 2 ** (attempt - 1)
+          if (backoffMs > 0) await delayMs(backoffMs)
+          continue
+        }
+      }
+      throw resolved.error
     } finally {
-      await handle.close()
+      cleanup?.()
     }
-
-    if (downloadedBytes <= 0) {
-      throw new UpdaterError("hash-mismatch", `Downloaded asset ${input.asset.name} is empty`)
-    }
-    if (input.asset.size > 0 && downloadedBytes !== input.asset.size) {
-      throw new UpdaterError(
-        "hash-mismatch",
-        `Downloaded size (${downloadedBytes}) did not match expected size (${input.asset.size})`,
-      )
-    }
-
-    // Pass 2: Streaming hash verification.
-    const computedStreamHash = streamHash.digest("hex")
-    if (!constantTimeHashEquals(computedStreamHash, input.expectedSha256)) {
-      throw new UpdaterError("hash-mismatch", `Streaming SHA-256 mismatch for ${input.asset.name}`)
-    }
-
-    // Pass 3: Re-read closed file from disk independently before promoting.
-    input.onVerifying()
-    const diskResult = await hashRegularFile(partPath)
-    if (diskResult.size !== downloadedBytes || !constantTimeHashEquals(diskResult.sha256, input.expectedSha256)) {
-      throw new UpdaterError("hash-mismatch", `Disk re-read SHA-256 mismatch for ${input.asset.name}`)
-    }
-
-    await rename(partPath, input.finalPath)
-    opened = false
-    return { size: diskResult.size }
-  } catch (error) {
-    if (opened) {
-      await rm(partPath, { force: true }).catch(() => undefined)
-    }
-    throw error
-  } finally {
-    cleanup()
   }
+
+  throw new UpdaterError("download-failed", `Failed to download ${input.asset.name}`, meta)
+}
+
+function resolveDownloadAttemptError(
+  error: unknown,
+  meta: { version: string; releaseUrl: string },
+): { error: UpdaterError; retryable: boolean; preservePart: boolean } {
+  if (error instanceof DownloadAttemptError) {
+    return { error: error.cause, retryable: error.retryable, preservePart: true }
+  }
+  if (error instanceof UpdaterError) {
+    const transient = error.code === "network" || error.code === "download-failed"
+    if (transient) {
+      return {
+        error: new UpdaterError("download-failed", error.message, meta),
+        retryable: true,
+        preservePart: true,
+      }
+    }
+    return {
+      error: new UpdaterError(error.code, error.message, meta),
+      retryable: false,
+      preservePart: false,
+    }
+  }
+  return {
+    error: toUpdaterError(error, "download-failed", meta),
+    retryable: true,
+    preservePart: true,
+  }
+}
+
+async function cleanUnrelatedVersionFiles(versionDir: string, keepPartName: string): Promise<void> {
+  const entries = await readdir(versionDir, { withFileTypes: true }).catch(() => [])
+  for (const entry of entries) {
+    if (entry.name === keepPartName) continue
+    await rm(path.join(versionDir, entry.name), { recursive: true, force: true }).catch(() => undefined)
+  }
+}
+
+async function inspectResumablePart(partPath: string, expectedSize: number): Promise<number> {
+  const info = await lstat(partPath).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === "ENOENT") return null
+    throw error
+  })
+  if (!info) return 0
+  if (info.isSymbolicLink() || !info.isFile()) {
+    throw new UpdaterError("tampered", `Refusing to resume non-regular update file: ${path.basename(partPath)}`)
+  }
+  if (info.size <= 0 || info.size >= MAX_ASSET_BYTES || (expectedSize > 0 && info.size >= expectedSize)) {
+    await rm(partPath, { force: true }).catch(() => undefined)
+    return 0
+  }
+  return info.size
+}
+
+async function hashPrefixInto(
+  filePath: string,
+  expectedBytes: number,
+  hash: ReturnType<typeof createHash>,
+): Promise<void> {
+  const info = await lstat(filePath)
+  if (info.isSymbolicLink() || !info.isFile() || info.size !== expectedBytes) {
+    throw new UpdaterError("tampered", `Partial update file changed before resume: ${path.basename(filePath)}`)
+  }
+  let bytesRead = 0
+  for await (const chunk of createReadStream(filePath)) {
+    const buf = typeof chunk === "string" ? Buffer.from(chunk) : chunk
+    bytesRead += buf.byteLength
+    hash.update(buf)
+  }
+  if (bytesRead !== expectedBytes) {
+    throw new UpdaterError("tampered", `Partial update size changed during pre-resume hash: ${path.basename(filePath)}`)
+  }
+}
+
+async function openPartHandle(
+  partPath: string,
+  startOffset: number,
+  meta: { version: string; releaseUrl: string },
+): Promise<Awaited<ReturnType<typeof open>>> {
+  const nofollow = typeof constants.O_NOFOLLOW === "number" ? constants.O_NOFOLLOW : 0
+  const openNoFollow = async (flags: number) =>
+    open(partPath, flags, 0o600).catch((error: NodeJS.ErrnoException) => {
+      if (error.code === "ELOOP") {
+        throw new UpdaterError("tampered", `Refusing to open symbolic link: ${path.basename(partPath)}`, meta)
+      }
+      throw error
+    })
+
+  if (startOffset > 0) {
+    const handle = await openNoFollow(constants.O_WRONLY | nofollow)
+    const info = await handle.stat()
+    if (!info.isFile() || info.size !== startOffset) {
+      await handle.close()
+      throw new UpdaterError("tampered", `Partial update file changed before append: ${path.basename(partPath)}`, meta)
+    }
+    return handle
+  }
+  await rm(partPath, { force: true }).catch(() => undefined)
+  return openNoFollow(constants.O_CREAT | constants.O_EXCL | constants.O_WRONLY | nofollow)
+}
+
+function parseContentRange(header: string | null): { start: number; end: number; total: number } | null {
+  if (!header) return null
+  const match = CONTENT_RANGE_PATTERN.exec(header.trim())
+  if (!match) return null
+  const start = Number(match[1])
+  const end = Number(match[2])
+  const total = Number(match[3])
+  if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || !Number.isSafeInteger(total)) return null
+  return { start, end, total }
+}
+
+function delayMs(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, ms)
+    timer.unref?.()
+  })
 }
 
 async function fetchTrusted(input: {
@@ -1232,9 +1574,14 @@ async function fetchTrusted(input: {
         assertTrustedUrl(currentUrl, input.allowApiHost)
       }
 
+      const redirectHeaders: Record<string, string> = {
+        "User-Agent": input.headers["User-Agent"] ?? "Apexo-Desktop",
+      }
+      if (input.headers.Range) redirectHeaders.Range = input.headers.Range
+
       const response = await withAbort(
         input.fetch(currentUrl, {
-          headers: hops === 0 ? input.headers : { "User-Agent": input.headers["User-Agent"] ?? "Apexo-Desktop" },
+          headers: hops === 0 ? input.headers : redirectHeaders,
           redirect: "manual",
           cache: "no-store",
           signal: controller.signal,
@@ -1392,6 +1739,7 @@ async function writeResponseToHandle(input: {
   handle: Awaited<ReturnType<typeof open>>
   streamHash: ReturnType<typeof createHash>
   assetName: string
+  startOffset: number
   maxAllowedBytes: number
   totalBytes: number | null
   signal: AbortSignal
@@ -1402,36 +1750,47 @@ async function writeResponseToHandle(input: {
   const reader = input.response.body?.getReader()
   if (!reader) {
     const buffer = new Uint8Array(await withAbort(input.response.arrayBuffer(), input.signal, input.timeoutError))
-    if (buffer.byteLength > input.maxAllowedBytes) {
+    const totalDownloaded = input.startOffset + buffer.byteLength
+    if (totalDownloaded > input.maxAllowedBytes) {
       throw new UpdaterError("hash-mismatch", `Download of ${input.assetName} exceeded expected size`)
     }
     input.streamHash.update(buffer)
-    await writeAll(input.handle, buffer)
-    input.onProgress(buffer.byteLength, input.totalBytes)
-    return buffer.byteLength
+    await writeAll(input.handle, buffer, input.startOffset)
+    input.onProgress(totalDownloaded, input.totalBytes)
+    return totalDownloaded
   }
 
-  let downloadedBytes = 0
-  while (true) {
-    const next = await readChunkWithTimeout(reader, input.signal, input.timeoutError, input.chunkIdleTimeoutMs)
-    if (next.done) return downloadedBytes
-    const chunk = next.value
-    if (!chunk || chunk.byteLength === 0) continue
-    downloadedBytes += chunk.byteLength
-    if (downloadedBytes > input.maxAllowedBytes) {
-      await reader.cancel().catch(() => undefined)
-      throw new UpdaterError("hash-mismatch", `Download of ${input.assetName} exceeded expected size`)
+  let downloadedBytes = input.startOffset
+  try {
+    while (true) {
+      const next = await readChunkWithTimeout(reader, input.signal, input.timeoutError, input.chunkIdleTimeoutMs)
+      if (next.done) return downloadedBytes
+      const chunk = next.value
+      if (!chunk || chunk.byteLength === 0) continue
+      const writePosition = downloadedBytes
+      downloadedBytes += chunk.byteLength
+      if (downloadedBytes > input.maxAllowedBytes) {
+        await reader.cancel().catch(() => undefined)
+        throw new UpdaterError("hash-mismatch", `Download of ${input.assetName} exceeded expected size`)
+      }
+      input.streamHash.update(chunk)
+      await writeAll(input.handle, chunk, writePosition)
+      input.onProgress(downloadedBytes, input.totalBytes)
     }
-    input.streamHash.update(chunk)
-    await writeAll(input.handle, chunk)
-    input.onProgress(downloadedBytes, input.totalBytes)
+  } catch (error) {
+    await reader.cancel().catch(() => undefined)
+    throw error
   }
 }
 
-async function writeAll(handle: Awaited<ReturnType<typeof open>>, data: Uint8Array): Promise<void> {
+async function writeAll(
+  handle: Awaited<ReturnType<typeof open>>,
+  data: Uint8Array,
+  position: number,
+): Promise<void> {
   let offset = 0
   while (offset < data.byteLength) {
-    const result = await handle.write(data, offset, data.byteLength - offset)
+    const result = await handle.write(data, offset, data.byteLength - offset, position + offset)
     if (result.bytesWritten <= 0) {
       throw new UpdaterError("network", "Short write while saving update file")
     }

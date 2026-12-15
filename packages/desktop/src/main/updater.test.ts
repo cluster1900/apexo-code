@@ -876,6 +876,449 @@ describe("createUpdaterController multi-pass hash verification & anti-poisoning"
       expect(second.status === "ready" && second.dismissed).toBe(true)
     })
   })
+
+  test("retries and resumes a stalled download across GitHub redirects using HTTP Range", async () => {
+    await withTempDir(async (dir) => {
+      const firstHalf = new TextEncoder().encode("first-half-of-apexo-installer-")
+      const secondHalf = new TextEncoder().encode("second-half-of-apexo-installer!")
+      const payload = new Uint8Array(firstHalf.byteLength + secondHalf.byteLength)
+      payload.set(firstHalf, 0)
+      payload.set(secondHalf, firstHalf.byteLength)
+      const fixture = buildReleaseFixture({
+        assetName: "apexo-desktop-mac-arm64.zip",
+        payload,
+      })
+
+      const cdnRanges: Array<string | null> = []
+      const progressBytes: number[] = []
+      let assetAttempts = 0
+
+      const controller = createUpdaterController({
+        currentVersion: "1.3.0",
+        updatesDir: path.join(dir, "updates"),
+        enabled: true,
+        chunkIdleTimeoutMs: 40,
+        downloadRetryDelayMs: 5,
+        maxDownloadAttempts: 3,
+        detectTarget: async () => ({
+          platform: "darwin",
+          arch: "arm64",
+          installMode: "auto",
+          appBundlePath: "/Users/test/Applications/Apexo.app",
+          bundleId: "com.apexolab.desktop",
+        }),
+        stopSidecars: async () => undefined,
+        quitApp: () => undefined,
+        openPath: async () => "",
+        showItemInFolder: () => undefined,
+        fetch: async (url, init) => {
+          const headers = new Headers(init?.headers)
+          if (url === LATEST_RELEASE_API_URL) return Response.json(fixture.releaseJson)
+          if (url === fixture.sumsUrl) return new Response(fixture.sumsBytes, { status: 200 })
+          if (url === fixture.assetUrl) {
+            assetAttempts += 1
+            return new Response(null, { status: 302, headers: { location: fixture.cdnAssetUrl } })
+          }
+          if (url === fixture.cdnAssetUrl) {
+            cdnRanges.push(headers.get("range"))
+            if (assetAttempts === 1) {
+              const stalledStream = new ReadableStream<Uint8Array>({
+                start(streamController) {
+                  streamController.enqueue(firstHalf)
+                },
+              })
+              return new Response(stalledStream, {
+                status: 200,
+                headers: { "content-length": String(payload.byteLength) },
+              })
+            }
+            expect(headers.get("range")).toBe(`bytes=${firstHalf.byteLength}-`)
+            return new Response(secondHalf, {
+              status: 206,
+              headers: {
+                "content-length": String(secondHalf.byteLength),
+                "content-range": `bytes ${firstHalf.byteLength}-${payload.byteLength - 1}/${payload.byteLength}`,
+              },
+            })
+          }
+          return new Response("not found", { status: 404 })
+        },
+      })
+
+      controller.subscribe((next) => {
+        if (next.status === "downloading") progressBytes.push(next.downloadedBytes)
+      })
+
+      const ready = await controller.checkAndDownload({ silent: false })
+      expect(ready.status).toBe("ready")
+      if (ready.status === "ready") {
+        expect(ready.sha256).toBe(fixture.assetSha)
+        expect(ready.size).toBe(payload.byteLength)
+      }
+      expect(assetAttempts).toBe(2)
+      expect(cdnRanges).toEqual([null, `bytes=${firstHalf.byteLength}-`])
+      expect(progressBytes).toContain(payload.byteLength)
+
+      const stagedPath = path.join(dir, "updates", "1.4.0", "apexo-desktop-mac-arm64.zip")
+      expect(new Uint8Array(await readFile(stagedPath))).toEqual(payload)
+    })
+  })
+
+  test("preserves partial download across checks, handles 416 restart, and deletes poisoned resumed partials", async () => {
+    await withTempDir(async (dir) => {
+      const firstHalf = new TextEncoder().encode("part-one-bytes-1234567890")
+      const secondHalf = new TextEncoder().encode("part-two-bytes-abcdefghij")
+      const payload = new Uint8Array(firstHalf.byteLength + secondHalf.byteLength)
+      payload.set(firstHalf, 0)
+      payload.set(secondHalf, firstHalf.byteLength)
+      const fixture = buildReleaseFixture({
+        assetName: "apexo-desktop-win-x64.exe",
+        payload,
+      })
+      const updatesDir = path.join(dir, "updates")
+
+      let mode: "truncate" | "reject-range-then-full" | "poison-resume" = "truncate"
+      let downloadRequests = 0
+      const seenRanges: Array<string | null> = []
+
+      const controller = createUpdaterController({
+        currentVersion: "1.3.0",
+        updatesDir,
+        enabled: true,
+        maxDownloadAttempts: 1,
+        downloadRetryDelayMs: 0,
+        failureRetryBaseMs: 60_000,
+        detectTarget: async () => ({ platform: "win32", arch: "x64", installMode: "auto" }),
+        stopSidecars: async () => undefined,
+        quitApp: () => undefined,
+        openPath: async () => "",
+        showItemInFolder: () => undefined,
+        fetch: async (url, init) => {
+          const headers = new Headers(init?.headers)
+          if (url === LATEST_RELEASE_API_URL) return Response.json(fixture.releaseJson)
+          if (url === fixture.sumsUrl) return new Response(fixture.sumsBytes, { status: 200 })
+          if (url === fixture.assetUrl) {
+            downloadRequests += 1
+            seenRanges.push(headers.get("range"))
+            if (mode === "truncate") {
+              return new Response(firstHalf, { status: 200 })
+            }
+            if (mode === "poison-resume") {
+              const poisonedTail = new TextEncoder().encode("POISONED-bytes-abcdefghij")
+              return new Response(poisonedTail, {
+                status: 206,
+                headers: {
+                  "content-length": String(poisonedTail.byteLength),
+                  "content-range": `bytes ${firstHalf.byteLength}-${payload.byteLength - 1}/${payload.byteLength}`,
+                },
+              })
+            }
+            if (headers.get("range")) {
+              return new Response(null, { status: 416 })
+            }
+            return new Response(payload, {
+              status: 200,
+              headers: { "content-length": String(payload.byteLength) },
+            })
+          }
+          return new Response("not found", { status: 404 })
+        },
+      })
+
+      // First check truncates after first half -> download-failed and preserves .part on disk.
+      const interrupted = await controller.checkAndDownload({ silent: false })
+      expect(interrupted.status).toBe("error")
+      if (interrupted.status === "error") {
+        expect(interrupted.code).toBe("download-failed")
+        expect(interrupted.version).toBe("1.4.0")
+        expect(interrupted.releaseUrl).toBe(fixture.releaseJson.html_url)
+      }
+
+      const partPath = path.join(updatesDir, "1.4.0", `.apexo-desktop-win-x64.exe.${fixture.assetSha.slice(0, 16)}.part`)
+      expect((await stat(partPath)).size).toBe(firstHalf.byteLength)
+
+      // Poisoned second half fails Pass 2 SHA-256 and purges the partial immediately.
+      mode = "poison-resume"
+      const poisoned = await controller.checkAndDownload({ silent: false })
+      expect(poisoned.status).toBe("error")
+      if (poisoned.status === "error") {
+        expect(poisoned.code).toBe("hash-mismatch")
+      }
+      expect(
+        await stat(partPath).then(
+          () => true,
+          () => false,
+        ),
+      ).toBe(false)
+
+      // Recreate partial then verify 416 forces a clean restart from byte 0 within a multi-attempt check.
+      mode = "truncate"
+      await controller.checkAndDownload({ silent: false })
+      expect((await stat(partPath)).size).toBe(firstHalf.byteLength)
+
+      const retryingController = createUpdaterController({
+        currentVersion: "1.3.0",
+        updatesDir,
+        enabled: true,
+        maxDownloadAttempts: 2,
+        downloadRetryDelayMs: 0,
+        detectTarget: async () => ({ platform: "win32", arch: "x64", installMode: "auto" }),
+        stopSidecars: async () => undefined,
+        quitApp: () => undefined,
+        openPath: async () => "",
+        showItemInFolder: () => undefined,
+        fetch: async (url, init) => {
+          const headers = new Headers(init?.headers)
+          if (url === LATEST_RELEASE_API_URL) return Response.json(fixture.releaseJson)
+          if (url === fixture.sumsUrl) return new Response(fixture.sumsBytes, { status: 200 })
+          if (url === fixture.assetUrl) {
+            if (headers.get("range")) return new Response(null, { status: 416 })
+            return new Response(payload, {
+              status: 200,
+              headers: { "content-length": String(payload.byteLength) },
+            })
+          }
+          return new Response("not found", { status: 404 })
+        },
+      })
+
+      const recovered = await retryingController.checkAndDownload({ silent: false })
+      expect(recovered.status).toBe("ready")
+      expect(downloadRequests).toBe(3)
+      expect(seenRanges).toEqual([null, `bytes=${firstHalf.byteLength}-`, null])
+      controller.stopBackgroundLoop()
+      retryingController.stopBackgroundLoop()
+    })
+  })
+
+  test("does not revert to up-to-date on silent download failure, retries in background, and honors focus cooldown", async () => {
+    await withTempDir(async (dir) => {
+      const payload = new TextEncoder().encode("resilient-background-update-v1.4.0")
+      const fixtureV130 = buildReleaseFixture({
+        tagName: "v1.3.0",
+        assetName: "apexo-desktop-win-x64.exe",
+        payload: new TextEncoder().encode("old"),
+      })
+      const fixtureV140 = buildReleaseFixture({
+        tagName: "v1.4.0",
+        assetName: "apexo-desktop-win-x64.exe",
+        payload,
+      })
+
+      let currentTime = 1_000_000
+      let releasePublished = false
+      let failDownloadOnce = true
+      let apiCalls = 0
+
+      const controller = createUpdaterController({
+        currentVersion: "1.3.0",
+        updatesDir: path.join(dir, "updates"),
+        enabled: true,
+        now: () => currentTime,
+        maxDownloadAttempts: 1,
+        downloadRetryDelayMs: 0,
+        failureRetryBaseMs: 30,
+        focusCheckCooldownMs: 10_000,
+        detectTarget: async () => ({ platform: "win32", arch: "x64", installMode: "auto" }),
+        stopSidecars: async () => undefined,
+        quitApp: () => undefined,
+        openPath: async () => "",
+        showItemInFolder: () => undefined,
+        fetch: async (url) => {
+          if (url === LATEST_RELEASE_API_URL) {
+            apiCalls += 1
+            return Response.json(releasePublished ? fixtureV140.releaseJson : fixtureV130.releaseJson)
+          }
+          if (url === fixtureV140.sumsUrl) return new Response(fixtureV140.sumsBytes, { status: 200 })
+          if (url === fixtureV140.assetUrl) {
+            if (failDownloadOnce) {
+              failDownloadOnce = false
+              return new Response("upstream busy", { status: 503 })
+            }
+            return new Response(payload, {
+              status: 200,
+              headers: { "content-length": String(payload.byteLength) },
+            })
+          }
+          return new Response("not found", { status: 404 })
+        },
+      })
+
+      try {
+        // Initial check sees 1.3.0 (up-to-date).
+        expect((await controller.checkAndDownload({ silent: true })).status).toBe("up-to-date")
+        expect(apiCalls).toBe(1)
+
+        // Focus check inside cooldown does not hit GitHub again.
+        currentTime += 5_000
+        controller.triggerBackgroundCheck()
+        expect(apiCalls).toBe(1)
+
+        // After v1.4.0 publishes and cooldown elapses, focus check discovers it.
+        // First download attempt fails with 503; state must NOT falsely revert to up-to-date,
+        // and the scheduled background failure retry completes it automatically.
+        releasePublished = true
+        currentTime += 10_000
+
+        const readyPromise = new Promise<UpdateState>((resolve) => {
+          const off = controller.subscribe((next) => {
+            if (next.status !== "ready") return
+            off()
+            resolve(next)
+          })
+        })
+
+        let sawIdleAfterDownloadFailure = false
+        let sawStaleUpToDateAfterDiscovery = false
+        let sawDownloading = false
+        const offObserver = controller.subscribe((next) => {
+          if (next.status === "downloading") sawDownloading = true
+          if (sawDownloading && next.status === "idle") sawIdleAfterDownloadFailure = true
+          if (sawDownloading && next.status === "up-to-date") sawStaleUpToDateAfterDiscovery = true
+        })
+
+        controller.triggerBackgroundCheck()
+        const finalReady = await readyPromise
+        offObserver()
+
+        expect(finalReady.status).toBe("ready")
+        expect(sawIdleAfterDownloadFailure).toBe(true)
+        expect(sawStaleUpToDateAfterDiscovery).toBe(false)
+        expect(apiCalls).toBe(3)
+      } finally {
+        controller.stopBackgroundLoop()
+      }
+    })
+  })
+
+  test("defers focus checks while startup delay is pending and restarts cleanly when server ignores Range with 200 OK", async () => {
+    await withTempDir(async (dir) => {
+      const firstHalf = new TextEncoder().encode("alpha-beta-gamma-")
+      const secondHalf = new TextEncoder().encode("delta-epsilon-zeta")
+      const payload = new Uint8Array(firstHalf.byteLength + secondHalf.byteLength)
+      payload.set(firstHalf, 0)
+      payload.set(secondHalf, firstHalf.byteLength)
+      const fixture = buildReleaseFixture({
+        assetName: "apexo-desktop-win-x64.exe",
+        payload,
+      })
+
+      let apiCalls = 0
+      let assetCalls = 0
+      const ranges: Array<string | null> = []
+
+      const controller = createUpdaterController({
+        currentVersion: "1.3.0",
+        updatesDir: path.join(dir, "updates"),
+        enabled: true,
+        initialDelayMs: 60_000,
+        pollIntervalMs: 60_000,
+        maxDownloadAttempts: 2,
+        downloadRetryDelayMs: 0,
+        detectTarget: async () => ({ platform: "win32", arch: "x64", installMode: "auto" }),
+        stopSidecars: async () => undefined,
+        quitApp: () => undefined,
+        openPath: async () => "",
+        showItemInFolder: () => undefined,
+        fetch: async (url, init) => {
+          const headers = new Headers(init?.headers)
+          if (url === LATEST_RELEASE_API_URL) {
+            apiCalls += 1
+            return Response.json(fixture.releaseJson)
+          }
+          if (url === fixture.sumsUrl) return new Response(fixture.sumsBytes, { status: 200 })
+          if (url === fixture.assetUrl) {
+            assetCalls += 1
+            ranges.push(headers.get("range"))
+            if (assetCalls === 1) return new Response(firstHalf, { status: 200 })
+            // Server ignores Range header and returns full 200 OK body.
+            return new Response(payload, {
+              status: 200,
+              headers: { "content-length": String(payload.byteLength) },
+            })
+          }
+          return new Response("not found", { status: 404 })
+        },
+      })
+
+      try {
+        controller.startBackgroundLoop()
+        controller.triggerBackgroundCheck()
+        expect(apiCalls).toBe(0)
+
+        const ready = await controller.checkAndDownload({ silent: false })
+        expect(ready.status).toBe("ready")
+        expect(assetCalls).toBe(2)
+        expect(ranges).toEqual([null, `bytes=${firstHalf.byteLength}-`])
+        const stagedPath = path.join(dir, "updates", "1.4.0", "apexo-desktop-win-x64.exe")
+        expect(new Uint8Array(await readFile(stagedPath))).toEqual(payload)
+      } finally {
+        controller.stopBackgroundLoop()
+      }
+    })
+  })
+
+  test("promotes an in-flight silent check when the user manually clicks Check for Updates", async () => {
+    await withTempDir(async (dir) => {
+      const payload = new TextEncoder().encode("manual-join-payload")
+      const fixture = buildReleaseFixture({
+        assetName: "apexo-desktop-win-x64.exe",
+        payload,
+      })
+
+      let releaseAssetFetch: (() => void) | null = null
+      const assetFetchStarted = new Promise<void>((resolve) => {
+        releaseAssetFetch = resolve
+      })
+      let continueAssetFetch: (() => void) | null = null
+      const waitForContinue = new Promise<void>((resolve) => {
+        continueAssetFetch = resolve
+      })
+
+      const controller = createUpdaterController({
+        currentVersion: "1.3.0",
+        updatesDir: path.join(dir, "updates"),
+        enabled: true,
+        maxDownloadAttempts: 1,
+        downloadRetryDelayMs: 0,
+        failureRetryBaseMs: 60_000,
+        detectTarget: async () => ({ platform: "win32", arch: "x64", installMode: "auto" }),
+        stopSidecars: async () => undefined,
+        quitApp: () => undefined,
+        openPath: async () => "",
+        showItemInFolder: () => undefined,
+        fetch: async (url) => {
+          if (url === LATEST_RELEASE_API_URL) return Response.json(fixture.releaseJson)
+          if (url === fixture.sumsUrl) return new Response(fixture.sumsBytes, { status: 200 })
+          if (url === fixture.assetUrl) {
+            releaseAssetFetch?.()
+            await waitForContinue
+            return new Response("server error", { status: 502 })
+          }
+          return new Response("not found", { status: 404 })
+        },
+      })
+
+      try {
+        const silentPromise = controller.checkAndDownload({ silent: true })
+        await assetFetchStarted
+
+        // User triggers manual check while silent download is in flight.
+        const manualPromise = controller.checkAndDownload({ silent: false })
+        continueAssetFetch?.()
+
+        const [silentResult, manualResult] = await Promise.all([silentPromise, manualPromise])
+        expect(silentResult.status).toBe("error")
+        expect(manualResult.status).toBe("error")
+        if (manualResult.status === "error") {
+          expect(manualResult.code).toBe("download-failed")
+          expect(manualResult.version).toBe("1.4.0")
+        }
+      } finally {
+        controller.stopBackgroundLoop()
+      }
+    })
+  })
 })
 
 describe("detached platform install helpers (Pass 5 verification)", () => {

@@ -249,6 +249,40 @@ describe("runUpdateCheck", () => {
     expect(rec.toasts[0].description).toContain("1.4.0")
   })
 
+  test("shows download-interrupted toast with release link when download fails", async () => {
+    const rec = createRecorder()
+    const errorState: UpdateState = {
+      status: "error",
+      autoUpdateEnabled: true,
+      code: "download-failed",
+      message: "Download stalled before completion",
+      version: "1.4.0",
+      releaseUrl: "https://github.com/cluster1900/apexo-code/releases/tag/v1.4.0",
+      checkedAt: 4000,
+    }
+    const updater = createFakeUpdater({ status: "idle", autoUpdateEnabled: true }, {
+      checkAndDownload: async () => errorState,
+    })
+
+    await runUpdateCheck({
+      platform: {
+        version: "1.3.0",
+        openExternal: rec.openExternal,
+        updater,
+      },
+      t,
+      notify: rec.notify,
+    })
+
+    expect(rec.toasts).toHaveLength(1)
+    expect(rec.toasts[0].variant).toBe("error")
+    expect(rec.toasts[0].title).toBe(dict["desktop.updater.downloadFailed.title"])
+    expect(rec.toasts[0].description).toContain("1.4.0")
+    const action = rec.toasts[0].actions?.[0]
+    if (action && typeof action.onClick === "function") action.onClick()
+    expect(rec.opened).toEqual(["https://github.com/cluster1900/apexo-code/releases/tag/v1.4.0"])
+  })
+
   test("retains complete updater translations in zh and zht", () => {
     const keys = [
       "desktop.updater.available.title",
@@ -271,6 +305,8 @@ describe("runUpdateCheck", () => {
       "desktop.updater.installing",
       "desktop.updater.verificationFailed.title",
       "desktop.updater.verificationFailed.description",
+      "desktop.updater.downloadFailed.title",
+      "desktop.updater.downloadFailed.description",
       "desktop.updater.installFailed.title",
       "desktop.updater.installFailed.description",
       "settings.general.section.updates",

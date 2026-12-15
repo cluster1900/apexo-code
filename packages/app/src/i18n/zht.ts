@@ -1732,6 +1732,9 @@ export const dict = {
   "desktop.updater.installing": "正在複核 SHA-256 雜湊並啟動 Apexo {{version}} 安裝程式...",
   "desktop.updater.verificationFailed.title": "更新雜湊校驗失敗",
   "desktop.updater.verificationFailed.description": "下載的更新檔未通過 SHA-256 完整性校驗，出於安全考量已自動丟棄。",
+  "desktop.updater.downloadFailed.title": "更新下載中斷",
+  "desktop.updater.downloadFailed.description":
+    "下載 Apexo {{version}} 時網路中斷，已保留斷點進度，稍後會自動重試，也可以前往 GitHub Releases 手動下載。",
   "desktop.updater.installFailed.title": "安裝更新失敗",
   "desktop.updater.installFailed.description": "無法啟動更新安裝程式，請重試或前往 GitHub Releases 手動下載。",
   "settings.general.section.updates": "更新",

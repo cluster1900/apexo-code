@@ -88,6 +88,22 @@ export function showUpdateErrorToast(deps: {
     })
   }
 
+  if (deps.state.code === "download-failed") {
+    return notify({
+      variant: "error",
+      title: deps.t("desktop.updater.downloadFailed.title"),
+      description: deps.state.version
+        ? deps.t("desktop.updater.downloadFailed.description", { version: deps.state.version })
+        : deps.t("desktop.updater.failed"),
+      actions: [
+        {
+          label: deps.t("desktop.updater.available.action"),
+          onClick: () => deps.platform.openExternal(target),
+        },
+      ],
+    })
+  }
+
   if (deps.state.code === "install-failed") {
     return notify({
       variant: "error",
