@@ -933,6 +933,21 @@ describe("createUpdaterController multi-pass hash verification & anti-poisoning"
               })
             }
             expect(headers.get("range")).toBe(`bytes=${firstHalf.byteLength}-`)
+            if (assetAttempts === 2) {
+              // Simulate a proxy/CDN closing a resumed 206 stream immediately before delivering any new bytes.
+              const emptyTruncatedStream = new ReadableStream<Uint8Array>({
+                start(streamController) {
+                  streamController.close()
+                },
+              })
+              return new Response(emptyTruncatedStream, {
+                status: 206,
+                headers: {
+                  "content-length": String(secondHalf.byteLength),
+                  "content-range": `bytes ${firstHalf.byteLength}-${payload.byteLength - 1}/${payload.byteLength}`,
+                },
+              })
+            }
             return new Response(secondHalf, {
               status: 206,
               headers: {
@@ -955,8 +970,8 @@ describe("createUpdaterController multi-pass hash verification & anti-poisoning"
         expect(ready.sha256).toBe(fixture.assetSha)
         expect(ready.size).toBe(payload.byteLength)
       }
-      expect(assetAttempts).toBe(2)
-      expect(cdnRanges).toEqual([null, `bytes=${firstHalf.byteLength}-`])
+      expect(assetAttempts).toBe(3)
+      expect(cdnRanges).toEqual([null, `bytes=${firstHalf.byteLength}-`, `bytes=${firstHalf.byteLength}-`])
       expect(progressBytes).toContain(payload.byteLength)
 
       const stagedPath = path.join(dir, "updates", "1.4.0", "apexo-desktop-mac-arm64.zip")

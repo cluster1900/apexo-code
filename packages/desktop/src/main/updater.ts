@@ -1357,9 +1357,6 @@ async function downloadAndDoubleVerifyAsset(input: {
         await handle.close()
       }
 
-      if (downloadedBytes <= 0) {
-        throw new UpdaterError("hash-mismatch", `Downloaded asset ${input.asset.name} is empty`, meta)
-      }
       if (input.asset.size > 0 && downloadedBytes < input.asset.size) {
         throw new DownloadAttemptError(
           new UpdaterError(
@@ -1367,8 +1364,11 @@ async function downloadAndDoubleVerifyAsset(input: {
             `Download of ${input.asset.name} ended early (${downloadedBytes}/${input.asset.size} bytes)`,
             meta,
           ),
-          downloadedBytes > startOffset,
+          true,
         )
+      }
+      if (downloadedBytes <= 0) {
+        throw new UpdaterError("hash-mismatch", `Downloaded asset ${input.asset.name} is empty`, meta)
       }
       if (input.asset.size > 0 && downloadedBytes > input.asset.size) {
         throw new UpdaterError(
