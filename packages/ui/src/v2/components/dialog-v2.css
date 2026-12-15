@@ -1,4 +1,13 @@
+@layer theme, base, components, utilities;
+
 /* [data-component="dialog-trigger"] { } */
+
+@layer components {
+  /* Keep default body clipping layered so utility classes like overflow-y-auto can opt in to scrolling. */
+  [data-component="dialog-v2"] [data-slot="dialog-body"] {
+    overflow: hidden;
+  }
+}
 
 [data-component="dialog-overlay"] {
   position: fixed;
@@ -145,7 +154,7 @@
         display: flex;
         flex-direction: column;
         flex: 1;
-        overflow: hidden;
+        min-height: 0;
 
         &:focus-visible {
           outline: none;
@@ -157,9 +166,20 @@
     }
   }
 
+  &[data-size="large"] [data-slot="dialog-container"] {
+    width: min(calc(100vw - 32px), 640px);
+    height: 480px;
+  }
+
+  &[data-size="x-large"] [data-slot="dialog-container"] {
+    width: min(calc(100vw - 32px), 980px);
+    height: min(calc(100vh - 92px), 600px);
+  }
+
   &[data-fit] {
     [data-slot="dialog-container"] {
       height: auto;
+      max-height: calc(100vh - 32px);
 
       [data-slot="dialog-content"] {
         flex: 0 1 auto;
@@ -170,15 +190,5 @@
         }
       }
     }
-  }
-
-  &[data-size="large"] [data-slot="dialog-container"] {
-    width: 640px;
-    height: 480px;
-  }
-
-  &[data-size="x-large"] [data-slot="dialog-container"] {
-    width: min(calc(100vw - 32px), 980px);
-    height: min(calc(100vh - 92px), 600px);
   }
 }

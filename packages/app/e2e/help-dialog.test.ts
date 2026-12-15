@@ -1,0 +1,26 @@
+import { expect, test } from "@playwright/test"
+
+test("Help scrolls to the last tutorial topic without moving its header or update button", async ({ page }) => {
+  await page.setViewportSize({ width: 960, height: 640 })
+  await page.goto("/")
+  await page.locator('aside [data-action="home-open-help"]').click()
+
+  const dialog = page.getByRole("dialog")
+  const body = dialog.locator('[data-slot="dialog-body"]')
+  const topics = body.locator('[data-slot="help-tutorial-topic"]')
+  const title = dialog.locator('[data-slot="dialog-header-title"]')
+  const update = dialog.locator('[data-action="help-check-updates"]')
+  await expect(topics).toHaveCount(8)
+  await expect(topics.last()).not.toBeInViewport()
+  await expect(body).toHaveCSS("overflow-y", "auto")
+  await body.hover()
+  const header = await title.boundingBox()
+  const footer = await update.boundingBox()
+  await page.mouse.wheel(0, await body.evaluate((element) => element.scrollHeight))
+  await expect(topics.last()).toBeInViewport({ ratio: 1 })
+  expect(await body.evaluate((element) => element.scrollTop)).toBeGreaterThan(0)
+  await expect(title).toBeInViewport()
+  await expect(update).toBeInViewport()
+  expect(await title.boundingBox()).toEqual(header)
+  expect(await update.boundingBox()).toEqual(footer)
+})
