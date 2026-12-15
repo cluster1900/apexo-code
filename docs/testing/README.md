@@ -274,7 +274,7 @@ Each record must include: a stable ID, affected scope, observed vs. expected beh
 | Test fixtures | [Background parent wait](test-fixtures/task-background-parent-wait.md) | Child receipt readiness verified | 1 |
 | Test fixtures | [Background Task reference parent marker](test-fixtures/task-background-reference-parent-marker.md) | Isolated installed comparison corrected and verified | 1 |
 | Test fixtures | [Background Task repeated-file preload](test-fixtures/task-background-rerun-preload.md) | Fresh-process correction verified | 1 |
-| Test fixtures | [Background Task provider classifier and cancellation readiness](test-fixtures/task-background-provider-classifier.md) | Active delivery classifier correction integrated; shared validation pending | Classifier 2; cancellation readiness 2 independent episodes |
+| Test fixtures | [Background Task provider classifier and cancellation readiness](test-fixtures/task-background-provider-classifier.md) | HTTP cancellation and deletion passed 20 repeated runs and 12 related tests. [RULE-20261215-001](../rules/cancellation-readiness.md) | Classifier 2, cancellation readiness 3 independent episodes |
 | Test stability | [Background Task SOAP-shaped response](test-stability/task-background-soap-response.md) | Investigating; original peer/cause unproven | 3 failing runs; cause unknown |
 | Test stability | [Background Task Session-create reset](test-stability/task-background-connection-reset.md) | Investigating; later shared 33-test gate passed without proving a repair | 1 observation; cause unknown |
 | Persistence | [Accepted Session ID report ownership](persistence/session-report-owner-id-contract.md) | Shared 23/188 and CLI/rebuilt Desktop six checks each passed | 1 |
