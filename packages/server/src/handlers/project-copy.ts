@@ -1,5 +1,6 @@
 import { Location } from "@apexo/core/location"
 import { ProjectCopy } from "@apexo/core/project/copy"
+import { ProjectCopyName } from "@apexo/core/project/copy-name"
 import { Git } from "@apexo/core/git"
 import { Effect } from "effect"
 import { HttpApiBuilder, HttpApiSchema } from "effect/unstable/httpapi"
@@ -35,6 +36,15 @@ export const ProjectCopyHandler = HttpApiBuilder.group(Api, "server.projectCopy"
             Effect.as(HttpApiSchema.NoContent.make()),
           ),
         ),
+      )
+      .handle("projectCopy.generateName", (ctx) =>
+        Effect.gen(function* () {
+          const names = yield* ProjectCopyName.Service
+          return yield* names.generate({
+            projectID: ctx.params.projectID,
+            context: ctx.payload.context,
+          })
+        }),
       ),
   ),
 )

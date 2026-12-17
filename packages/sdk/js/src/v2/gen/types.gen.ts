@@ -3195,16 +3195,16 @@ export type SessionActive = {
   type: "running"
 }
 
-export type PromptInput = {
-  text: string
-  files?: Array<PromptInputFileAttachment>
-  agents?: Array<PromptAgentAttachment>
-}
-
 export type UnknownError1 = {
   _tag: "UnknownError"
   message: string
   ref?: string
+}
+
+export type PromptInput = {
+  text: string
+  files?: Array<PromptInputFileAttachment>
+  agents?: Array<PromptAgentAttachment>
 }
 
 export type SessionDurableEvent =
@@ -3308,6 +3308,14 @@ export type McpStatus2 = {
 
 export type McpStatusMap = {
   [key: string]: McpStatus2
+}
+
+export type McpResource2 = {
+  server: string
+  name: string
+  uri: string
+  description?: string
+  mimeType?: string
 }
 
 export type McpServerNotFoundError1 = {
@@ -4865,6 +4873,27 @@ export type ConfigV2ExperimentalPolicy = {
   resource: string
 }
 
+export type ClaudeImportSectionId = "permissions" | "env" | "mcp" | "hooks" | "paths"
+
+export type ClaudeImportSection = {
+  id: ClaudeImportSectionId
+  count: number
+  items: Array<string>
+}
+
+export type ClaudeImportPreview = {
+  found: boolean
+  sources: Array<string>
+  sections: Array<ClaudeImportSection>
+  skipped: Array<string>
+}
+
+export type ClaudeImportApplyResult = {
+  applied: Array<ClaudeImportSection>
+  skipped: Array<string>
+  hooksFile?: string
+}
+
 export type HostHooksId = string
 
 export type HostHooksInspection = {
@@ -5401,6 +5430,17 @@ export type ProjectCurrent = {
   directory: string
 }
 
+export type ProjectDirectory = {
+  directory: string
+  strategy?: string
+}
+
+export type ProjectUpdateInput = {
+  name?: string
+  icon?: ProjectIcon
+  commands?: ProjectCommands
+}
+
 export type LocationDetails = {
   directory: string
   workspaceID?: string
@@ -5412,6 +5452,14 @@ export type LocationDetails = {
    * Verified spellings of the requested migrated worktree.
    */
   aliases?: Array<string>
+}
+
+export type LocationPath = {
+  home: string
+  state: string
+  config: string
+  worktree: string
+  directory: string
 }
 
 export type LocationInfo = {
@@ -6600,6 +6648,17 @@ export type McpAuthentication = {
   }
 }
 
+export type McpResourceCatalogError = {
+  server: string
+  code: string
+  message: string
+}
+
+export type McpResourceCatalog = {
+  resources: Array<McpResource2>
+  errors: Array<McpResourceCatalogError>
+}
+
 export type McpAuthenticationStart = {
   id: string
   authorizationUrl: string
@@ -7188,6 +7247,20 @@ export type PermissionReviewState = {
 export type FileSystemEntry = {
   path: string
   type: "file" | "directory"
+}
+
+export type FileSystemSubmatch = {
+  text: string
+  start: number
+  end: number
+}
+
+export type FileSystemMatch = {
+  entry: FileSystemEntry
+  line: number
+  offset: number
+  text: string
+  submatches: Array<FileSystemSubmatch>
 }
 
 export type CommandV2Info = {
@@ -8476,6 +8549,12 @@ export type GlobalDisposed = {
   }
 }
 
+export type PtyShell = {
+  path: string
+  name: string
+  acceptable: boolean
+}
+
 export type QuestionV2Request = {
   id: string
   sessionID: string
@@ -8520,6 +8599,16 @@ export type ReferenceInfo = {
 
 export type ProjectCopyCopy = {
   directory: string
+}
+
+export type VcsMode = "git" | "branch"
+
+export type VcsApplyInput = {
+  patch: string
+}
+
+export type VcsApplyResult = {
+  applied: boolean
 }
 
 export type StatusLineType = "builtin" | "command"
@@ -10134,16 +10223,7 @@ export type ConfigClaudeImportPreviewResponses = {
   /**
    * Claude settings found under ~/.claude
    */
-  200: {
-    found: boolean
-    sources: Array<string>
-    sections: Array<{
-      id: "permissions" | "env" | "mcp" | "hooks" | "paths"
-      count: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
-      items: Array<string>
-    }>
-    skipped: Array<string>
-  }
+  200: ClaudeImportPreview
 }
 
 export type ConfigClaudeImportPreviewResponse =
@@ -10151,7 +10231,7 @@ export type ConfigClaudeImportPreviewResponse =
 
 export type ConfigClaudeImportApplyData = {
   body?: {
-    sections: Array<"permissions" | "env" | "mcp" | "hooks" | "paths">
+    sections: Array<ClaudeImportSectionId>
   }
   path?: never
   query?: {
@@ -10174,15 +10254,7 @@ export type ConfigClaudeImportApplyResponses = {
   /**
    * Imported sections
    */
-  200: {
-    applied: Array<{
-      id: "permissions" | "env" | "mcp" | "hooks" | "paths"
-      count: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
-      items: Array<string>
-    }>
-    skipped: Array<string>
-    hooksFile?: string
-  }
+  200: ClaudeImportApplyResult
 }
 
 export type ConfigClaudeImportApplyResponse = ConfigClaudeImportApplyResponses[keyof ConfigClaudeImportApplyResponses]
@@ -15724,6 +15796,114 @@ export type V2ProjectCurrentResponses = {
 
 export type V2ProjectCurrentResponse = V2ProjectCurrentResponses[keyof V2ProjectCurrentResponses]
 
+export type V2ProjectInitGitData = {
+  body?: never
+  path?: never
+  query?: {
+    location?: {
+      directory?: string
+      workspace?: string
+    }
+  }
+  url: "/api/project/git/init"
+}
+
+export type V2ProjectInitGitErrors = {
+  /**
+   * InvalidRequestError
+   */
+  400: InvalidRequestError
+  /**
+   * UnauthorizedError
+   */
+  401: UnauthorizedError
+  /**
+   * ServiceUnavailableError
+   */
+  503: ServiceUnavailableError
+}
+
+export type V2ProjectInitGitError = V2ProjectInitGitErrors[keyof V2ProjectInitGitErrors]
+
+export type V2ProjectInitGitResponses = {
+  /**
+   * Project
+   */
+  200: Project
+}
+
+export type V2ProjectInitGitResponse = V2ProjectInitGitResponses[keyof V2ProjectInitGitResponses]
+
+export type V2ProjectDirectoriesData = {
+  body?: never
+  path: {
+    projectID: string
+  }
+  query?: never
+  url: "/api/project/{projectID}/directories"
+}
+
+export type V2ProjectDirectoriesErrors = {
+  /**
+   * InvalidRequestError
+   */
+  400: InvalidRequestError
+  /**
+   * UnauthorizedError
+   */
+  401: UnauthorizedError
+}
+
+export type V2ProjectDirectoriesError = V2ProjectDirectoriesErrors[keyof V2ProjectDirectoriesErrors]
+
+export type V2ProjectDirectoriesResponses = {
+  /**
+   * Success
+   */
+  200: Array<ProjectDirectory>
+}
+
+export type V2ProjectDirectoriesResponse = V2ProjectDirectoriesResponses[keyof V2ProjectDirectoriesResponses]
+
+export type V2ProjectUpdateData = {
+  body: ProjectUpdateInput
+  path: {
+    projectID: string
+  }
+  query?: never
+  url: "/api/project/{projectID}"
+}
+
+export type V2ProjectUpdateErrors = {
+  /**
+   * InvalidRequestError
+   */
+  400: InvalidRequestError
+  /**
+   * UnauthorizedError
+   */
+  401: UnauthorizedError
+  /**
+   * ProjectNotFoundError
+   */
+  404: ProjectNotFoundError
+  /**
+   * ServiceUnavailableError
+   */
+  503: ServiceUnavailableError
+}
+
+export type V2ProjectUpdateError = V2ProjectUpdateErrors[keyof V2ProjectUpdateErrors]
+
+export type V2ProjectUpdateResponses = {
+  /**
+   * Project
+   */
+  200: Project
+}
+
+export type V2ProjectUpdateResponse = V2ProjectUpdateResponses[keyof V2ProjectUpdateResponses]
+
 export type V2LocationGetData = {
   body?: never
   path?: never
@@ -15757,6 +15937,74 @@ export type V2LocationGetResponses = {
 }
 
 export type V2LocationGetResponse = V2LocationGetResponses[keyof V2LocationGetResponses]
+
+export type V2LocationPathData = {
+  body?: never
+  path?: never
+  query?: {
+    location?: {
+      directory?: string
+      workspace?: string
+    }
+  }
+  url: "/api/path"
+}
+
+export type V2LocationPathErrors = {
+  /**
+   * InvalidRequestError
+   */
+  400: InvalidRequestError
+  /**
+   * UnauthorizedError
+   */
+  401: UnauthorizedError
+}
+
+export type V2LocationPathError = V2LocationPathErrors[keyof V2LocationPathErrors]
+
+export type V2LocationPathResponses = {
+  /**
+   * Location.Path
+   */
+  200: LocationPath
+}
+
+export type V2LocationPathResponse = V2LocationPathResponses[keyof V2LocationPathResponses]
+
+export type V2LocationDisposeData = {
+  body?: never
+  path?: never
+  query?: {
+    location?: {
+      directory?: string
+      workspace?: string
+    }
+  }
+  url: "/api/location/dispose"
+}
+
+export type V2LocationDisposeErrors = {
+  /**
+   * InvalidRequestError
+   */
+  400: InvalidRequestError
+  /**
+   * UnauthorizedError
+   */
+  401: UnauthorizedError
+}
+
+export type V2LocationDisposeError = V2LocationDisposeErrors[keyof V2LocationDisposeErrors]
+
+export type V2LocationDisposeResponses = {
+  /**
+   * Success
+   */
+  200: boolean
+}
+
+export type V2LocationDisposeResponse = V2LocationDisposeResponses[keyof V2LocationDisposeResponses]
 
 export type V2AgentListData = {
   body?: never
@@ -16073,6 +16321,247 @@ export type V2SessionGetResponses = {
 }
 
 export type V2SessionGetResponse = V2SessionGetResponses[keyof V2SessionGetResponses]
+
+export type V2SessionUpdateData = {
+  body: {
+    title?: string
+    archived?: number
+  }
+  path: {
+    sessionID: string
+  }
+  query?: never
+  url: "/api/session/{sessionID}"
+}
+
+export type V2SessionUpdateErrors = {
+  /**
+   * InvalidRequestError
+   */
+  400: InvalidRequestError
+  /**
+   * UnauthorizedError
+   */
+  401: UnauthorizedError
+  /**
+   * SessionNotFoundError
+   */
+  404: SessionNotFoundError
+}
+
+export type V2SessionUpdateError = V2SessionUpdateErrors[keyof V2SessionUpdateErrors]
+
+export type V2SessionUpdateResponses = {
+  /**
+   * Success
+   */
+  200: {
+    data: SessionV2Info
+  }
+}
+
+export type V2SessionUpdateResponse = V2SessionUpdateResponses[keyof V2SessionUpdateResponses]
+
+export type V2SessionTodoData = {
+  body?: never
+  path: {
+    sessionID: string
+  }
+  query?: never
+  url: "/api/session/{sessionID}/todo"
+}
+
+export type V2SessionTodoErrors = {
+  /**
+   * InvalidRequestError
+   */
+  400: InvalidRequestError
+  /**
+   * UnauthorizedError
+   */
+  401: UnauthorizedError
+  /**
+   * SessionNotFoundError
+   */
+  404: SessionNotFoundError
+}
+
+export type V2SessionTodoError = V2SessionTodoErrors[keyof V2SessionTodoErrors]
+
+export type V2SessionTodoResponses = {
+  /**
+   * Success
+   */
+  200: {
+    data: Array<Todo>
+  }
+}
+
+export type V2SessionTodoResponse = V2SessionTodoResponses[keyof V2SessionTodoResponses]
+
+export type V2SessionChildrenData = {
+  body?: never
+  path: {
+    sessionID: string
+  }
+  query?: never
+  url: "/api/session/{sessionID}/children"
+}
+
+export type V2SessionChildrenErrors = {
+  /**
+   * InvalidRequestError
+   */
+  400: InvalidRequestError
+  /**
+   * UnauthorizedError
+   */
+  401: UnauthorizedError
+  /**
+   * SessionNotFoundError
+   */
+  404: SessionNotFoundError
+}
+
+export type V2SessionChildrenError = V2SessionChildrenErrors[keyof V2SessionChildrenErrors]
+
+export type V2SessionChildrenResponses = {
+  /**
+   * Success
+   */
+  200: {
+    data: Array<SessionV2Info>
+  }
+}
+
+export type V2SessionChildrenResponse = V2SessionChildrenResponses[keyof V2SessionChildrenResponses]
+
+export type V2SessionDiffData = {
+  body?: never
+  path: {
+    sessionID: string
+  }
+  query?: never
+  url: "/api/session/{sessionID}/diff"
+}
+
+export type V2SessionDiffErrors = {
+  /**
+   * InvalidRequestError
+   */
+  400: InvalidRequestError
+  /**
+   * UnauthorizedError
+   */
+  401: UnauthorizedError
+  /**
+   * SessionNotFoundError
+   */
+  404: SessionNotFoundError
+}
+
+export type V2SessionDiffError = V2SessionDiffErrors[keyof V2SessionDiffErrors]
+
+export type V2SessionDiffResponses = {
+  /**
+   * Success
+   */
+  200: {
+    data: Array<SnapshotFileDiff>
+  }
+}
+
+export type V2SessionDiffResponse = V2SessionDiffResponses[keyof V2SessionDiffResponses]
+
+export type V2SessionMoveData = {
+  body: {
+    directory: string
+    moveChanges?: boolean
+  }
+  path: {
+    sessionID: string
+  }
+  query?: never
+  url: "/api/session/{sessionID}/move"
+}
+
+export type V2SessionMoveErrors = {
+  /**
+   * InvalidRequestError
+   */
+  400: InvalidRequestError
+  /**
+   * UnauthorizedError
+   */
+  401: UnauthorizedError
+  /**
+   * SessionNotFoundError
+   */
+  404: SessionNotFoundError
+  /**
+   * ConflictError
+   */
+  409: ConflictError
+  /**
+   * UnknownError
+   */
+  500: UnknownError1
+}
+
+export type V2SessionMoveError = V2SessionMoveErrors[keyof V2SessionMoveErrors]
+
+export type V2SessionMoveResponses = {
+  /**
+   * <No Content>
+   */
+  204: void
+}
+
+export type V2SessionMoveResponse = V2SessionMoveResponses[keyof V2SessionMoveResponses]
+
+export type V2SessionShellData = {
+  body: {
+    id?: string
+    command: string
+  }
+  path: {
+    sessionID: string
+  }
+  query?: never
+  url: "/api/session/{sessionID}/shell"
+}
+
+export type V2SessionShellErrors = {
+  /**
+   * InvalidRequestError
+   */
+  400: InvalidRequestError
+  /**
+   * UnauthorizedError
+   */
+  401: UnauthorizedError
+  /**
+   * SessionNotFoundError
+   */
+  404: SessionNotFoundError
+  /**
+   * ConflictError
+   */
+  409: ConflictError
+}
+
+export type V2SessionShellError = V2SessionShellErrors[keyof V2SessionShellErrors]
+
+export type V2SessionShellResponses = {
+  /**
+   * Success
+   */
+  200: {
+    data: SessionMessageShell
+  }
+}
+
+export type V2SessionShellResponse = V2SessionShellResponses[keyof V2SessionShellResponses]
 
 export type V2SessionSwitchAgentData = {
   body: {
@@ -19233,6 +19722,90 @@ export type V2McpStatusResponses = {
 
 export type V2McpStatusResponse = V2McpStatusResponses[keyof V2McpStatusResponses]
 
+export type V2McpAddData = {
+  body: {
+    name: string
+    config: {
+      [key: string]: unknown
+    }
+  }
+  path?: never
+  query?: {
+    location?: {
+      directory?: string
+      workspace?: string
+    }
+  }
+  url: "/api/mcp"
+}
+
+export type V2McpAddErrors = {
+  /**
+   * InvalidRequestError
+   */
+  400: InvalidRequestError
+  /**
+   * UnauthorizedError
+   */
+  401: UnauthorizedError
+  /**
+   * ServiceUnavailableError
+   */
+  503: ServiceUnavailableError
+}
+
+export type V2McpAddError = V2McpAddErrors[keyof V2McpAddErrors]
+
+export type V2McpAddResponses = {
+  /**
+   * McpStatusMap
+   */
+  200: McpStatusMap
+}
+
+export type V2McpAddResponse = V2McpAddResponses[keyof V2McpAddResponses]
+
+export type V2McpResourcesData = {
+  body?: never
+  path?: never
+  query?: {
+    location?: {
+      directory?: string
+      workspace?: string
+    }
+  }
+  url: "/api/mcp/resources"
+}
+
+export type V2McpResourcesErrors = {
+  /**
+   * InvalidRequestError
+   */
+  400: InvalidRequestError
+  /**
+   * UnauthorizedError
+   */
+  401: UnauthorizedError
+  /**
+   * ServiceUnavailableError
+   */
+  503: ServiceUnavailableError
+}
+
+export type V2McpResourcesError = V2McpResourcesErrors[keyof V2McpResourcesErrors]
+
+export type V2McpResourcesResponses = {
+  /**
+   * Success
+   */
+  200: {
+    location: LocationInfo
+    data: McpResourceCatalog
+  }
+}
+
+export type V2McpResourcesResponse = V2McpResourcesResponses[keyof V2McpResourcesResponses]
+
 export type V2McpConnectData = {
   body?: never
   path: {
@@ -21912,6 +22485,85 @@ export type V2FsFindResponses = {
 
 export type V2FsFindResponse = V2FsFindResponses[keyof V2FsFindResponses]
 
+export type V2FsGrepData = {
+  body?: never
+  path?: never
+  query: {
+    location?: {
+      directory?: string
+      workspace?: string
+    }
+    pattern: string
+    path?: string
+    include?: string
+    limit?: string
+  }
+  url: "/api/fs/grep"
+}
+
+export type V2FsGrepErrors = {
+  /**
+   * InvalidRequestError
+   */
+  400: InvalidRequestError
+  /**
+   * UnauthorizedError
+   */
+  401: UnauthorizedError
+}
+
+export type V2FsGrepError = V2FsGrepErrors[keyof V2FsGrepErrors]
+
+export type V2FsGrepResponses = {
+  /**
+   * Success
+   */
+  200: {
+    location: LocationInfo
+    data: Array<FileSystemMatch>
+  }
+}
+
+export type V2FsGrepResponse = V2FsGrepResponses[keyof V2FsGrepResponses]
+
+export type V2FsSymbolsData = {
+  body?: never
+  path?: never
+  query: {
+    location?: {
+      directory?: string
+      workspace?: string
+    }
+    query: string
+  }
+  url: "/api/fs/symbols"
+}
+
+export type V2FsSymbolsErrors = {
+  /**
+   * InvalidRequestError
+   */
+  400: InvalidRequestError
+  /**
+   * UnauthorizedError
+   */
+  401: UnauthorizedError
+}
+
+export type V2FsSymbolsError = V2FsSymbolsErrors[keyof V2FsSymbolsErrors]
+
+export type V2FsSymbolsResponses = {
+  /**
+   * Success
+   */
+  200: {
+    location: LocationInfo
+    data: Array<unknown>
+  }
+}
+
+export type V2FsSymbolsResponse = V2FsSymbolsResponses[keyof V2FsSymbolsResponses]
+
 export type V2CommandListData = {
   body?: never
   path?: never
@@ -22130,6 +22782,43 @@ export type V2PtyCreateResponses = {
 }
 
 export type V2PtyCreateResponse = V2PtyCreateResponses[keyof V2PtyCreateResponses]
+
+export type V2PtyShellsData = {
+  body?: never
+  path?: never
+  query?: {
+    location?: {
+      directory?: string
+      workspace?: string
+    }
+  }
+  url: "/api/pty/shells"
+}
+
+export type V2PtyShellsErrors = {
+  /**
+   * InvalidRequestError
+   */
+  400: InvalidRequestError
+  /**
+   * UnauthorizedError
+   */
+  401: UnauthorizedError
+}
+
+export type V2PtyShellsError = V2PtyShellsErrors[keyof V2PtyShellsErrors]
+
+export type V2PtyShellsResponses = {
+  /**
+   * Success
+   */
+  200: {
+    location: LocationInfo
+    data: Array<PtyShell>
+  }
+}
+
+export type V2PtyShellsResponse = V2PtyShellsResponses[keyof V2PtyShellsResponses]
 
 export type V2PtyRemoveData = {
   body?: never
@@ -22671,6 +23360,555 @@ export type V2ProjectCopyRefreshResponses = {
 }
 
 export type V2ProjectCopyRefreshResponse = V2ProjectCopyRefreshResponses[keyof V2ProjectCopyRefreshResponses]
+
+export type V2ProjectCopyGenerateNameData = {
+  body: {
+    context?: string
+  }
+  path: {
+    projectID: string
+  }
+  query?: {
+    location?: {
+      directory?: string
+      workspace?: string
+    }
+  }
+  url: "/api/project/{projectID}/copy/generate-name"
+}
+
+export type V2ProjectCopyGenerateNameErrors = {
+  /**
+   * InvalidRequestError
+   */
+  400: InvalidRequestError
+  /**
+   * UnauthorizedError
+   */
+  401: UnauthorizedError
+}
+
+export type V2ProjectCopyGenerateNameError = V2ProjectCopyGenerateNameErrors[keyof V2ProjectCopyGenerateNameErrors]
+
+export type V2ProjectCopyGenerateNameResponses = {
+  /**
+   * Success
+   */
+  200: {
+    name: string
+    directory: string
+  }
+}
+
+export type V2ProjectCopyGenerateNameResponse =
+  V2ProjectCopyGenerateNameResponses[keyof V2ProjectCopyGenerateNameResponses]
+
+export type V2VcsGetData = {
+  body?: never
+  path?: never
+  query?: {
+    location?: {
+      directory?: string
+      workspace?: string
+    }
+  }
+  url: "/api/vcs"
+}
+
+export type V2VcsGetErrors = {
+  /**
+   * InvalidRequestError
+   */
+  400: InvalidRequestError
+  /**
+   * UnauthorizedError
+   */
+  401: UnauthorizedError
+}
+
+export type V2VcsGetError = V2VcsGetErrors[keyof V2VcsGetErrors]
+
+export type V2VcsGetResponses = {
+  /**
+   * Success
+   */
+  200: {
+    location: LocationInfo
+    data: VcsInfo
+  }
+}
+
+export type V2VcsGetResponse = V2VcsGetResponses[keyof V2VcsGetResponses]
+
+export type V2VcsStatusData = {
+  body?: never
+  path?: never
+  query?: {
+    location?: {
+      directory?: string
+      workspace?: string
+    }
+  }
+  url: "/api/vcs/status"
+}
+
+export type V2VcsStatusErrors = {
+  /**
+   * InvalidRequestError
+   */
+  400: InvalidRequestError
+  /**
+   * UnauthorizedError
+   */
+  401: UnauthorizedError
+}
+
+export type V2VcsStatusError = V2VcsStatusErrors[keyof V2VcsStatusErrors]
+
+export type V2VcsStatusResponses = {
+  /**
+   * Success
+   */
+  200: {
+    location: LocationInfo
+    data: Array<VcsFileStatus>
+  }
+}
+
+export type V2VcsStatusResponse = V2VcsStatusResponses[keyof V2VcsStatusResponses]
+
+export type V2VcsDiffData = {
+  body?: never
+  path?: never
+  query: {
+    location?: {
+      directory?: string
+      workspace?: string
+    }
+    mode: VcsMode
+    context?: string
+  }
+  url: "/api/vcs/diff"
+}
+
+export type V2VcsDiffErrors = {
+  /**
+   * InvalidRequestError
+   */
+  400: InvalidRequestError
+  /**
+   * UnauthorizedError
+   */
+  401: UnauthorizedError
+}
+
+export type V2VcsDiffError = V2VcsDiffErrors[keyof V2VcsDiffErrors]
+
+export type V2VcsDiffResponses = {
+  /**
+   * Success
+   */
+  200: {
+    location: LocationInfo
+    data: Array<VcsFileDiff>
+  }
+}
+
+export type V2VcsDiffResponse = V2VcsDiffResponses[keyof V2VcsDiffResponses]
+
+export type V2VcsDiffRawData = {
+  body?: never
+  path?: never
+  query?: {
+    location?: {
+      directory?: string
+      workspace?: string
+    }
+  }
+  url: "/api/vcs/diff/raw"
+}
+
+export type V2VcsDiffRawErrors = {
+  /**
+   * InvalidRequestError
+   */
+  400: InvalidRequestError
+  /**
+   * UnauthorizedError
+   */
+  401: UnauthorizedError
+}
+
+export type V2VcsDiffRawError = V2VcsDiffRawErrors[keyof V2VcsDiffRawErrors]
+
+export type V2VcsDiffRawResponses = {
+  /**
+   * Success
+   */
+  200: {
+    location: LocationInfo
+    data: string
+  }
+}
+
+export type V2VcsDiffRawResponse = V2VcsDiffRawResponses[keyof V2VcsDiffRawResponses]
+
+export type V2VcsApplyData = {
+  body: VcsApplyInput
+  path?: never
+  query?: {
+    location?: {
+      directory?: string
+      workspace?: string
+    }
+  }
+  url: "/api/vcs/apply"
+}
+
+export type V2VcsApplyErrors = {
+  /**
+   * InvalidRequestError
+   */
+  400: InvalidRequestError
+  /**
+   * UnauthorizedError
+   */
+  401: UnauthorizedError
+}
+
+export type V2VcsApplyError = V2VcsApplyErrors[keyof V2VcsApplyErrors]
+
+export type V2VcsApplyResponses = {
+  /**
+   * Success
+   */
+  200: {
+    location: LocationInfo
+    data: VcsApplyResult
+  }
+}
+
+export type V2VcsApplyResponse = V2VcsApplyResponses[keyof V2VcsApplyResponses]
+
+export type V2ConfigGetGlobalData = {
+  body?: never
+  path?: never
+  query?: never
+  url: "/api/global/config"
+}
+
+export type V2ConfigGetGlobalErrors = {
+  /**
+   * InvalidRequestError
+   */
+  400: InvalidRequestError
+  /**
+   * UnauthorizedError
+   */
+  401: UnauthorizedError
+  /**
+   * ServiceUnavailableError
+   */
+  503: ServiceUnavailableError
+}
+
+export type V2ConfigGetGlobalError = V2ConfigGetGlobalErrors[keyof V2ConfigGetGlobalErrors]
+
+export type V2ConfigGetGlobalResponses = {
+  /**
+   * Success
+   */
+  200: {
+    [key: string]: unknown
+  }
+}
+
+export type V2ConfigGetGlobalResponse = V2ConfigGetGlobalResponses[keyof V2ConfigGetGlobalResponses]
+
+export type V2ConfigUpdateGlobalData = {
+  body: {
+    config: {
+      [key: string]: unknown
+    }
+  }
+  path?: never
+  query?: never
+  url: "/api/global/config"
+}
+
+export type V2ConfigUpdateGlobalErrors = {
+  /**
+   * InvalidRequestError
+   */
+  400: InvalidRequestError
+  /**
+   * UnauthorizedError
+   */
+  401: UnauthorizedError
+  /**
+   * ServiceUnavailableError
+   */
+  503: ServiceUnavailableError
+}
+
+export type V2ConfigUpdateGlobalError = V2ConfigUpdateGlobalErrors[keyof V2ConfigUpdateGlobalErrors]
+
+export type V2ConfigUpdateGlobalResponses = {
+  /**
+   * Success
+   */
+  200: {
+    [key: string]: unknown
+  }
+}
+
+export type V2ConfigUpdateGlobalResponse = V2ConfigUpdateGlobalResponses[keyof V2ConfigUpdateGlobalResponses]
+
+export type V2ConfigGetData = {
+  body?: never
+  path?: never
+  query?: {
+    location?: {
+      directory?: string
+      workspace?: string
+    }
+  }
+  url: "/api/config"
+}
+
+export type V2ConfigGetErrors = {
+  /**
+   * InvalidRequestError
+   */
+  400: InvalidRequestError
+  /**
+   * UnauthorizedError
+   */
+  401: UnauthorizedError
+  /**
+   * ServiceUnavailableError
+   */
+  503: ServiceUnavailableError
+}
+
+export type V2ConfigGetError = V2ConfigGetErrors[keyof V2ConfigGetErrors]
+
+export type V2ConfigGetResponses = {
+  /**
+   * Success
+   */
+  200: {
+    location: LocationInfo
+    data: {
+      [key: string]: unknown
+    }
+  }
+}
+
+export type V2ConfigGetResponse = V2ConfigGetResponses[keyof V2ConfigGetResponses]
+
+export type V2ConfigUpdateData = {
+  body: {
+    config: {
+      [key: string]: unknown
+    }
+  }
+  path?: never
+  query?: {
+    location?: {
+      directory?: string
+      workspace?: string
+    }
+  }
+  url: "/api/config"
+}
+
+export type V2ConfigUpdateErrors = {
+  /**
+   * InvalidRequestError
+   */
+  400: InvalidRequestError
+  /**
+   * UnauthorizedError
+   */
+  401: UnauthorizedError
+  /**
+   * ServiceUnavailableError
+   */
+  503: ServiceUnavailableError
+}
+
+export type V2ConfigUpdateError = V2ConfigUpdateErrors[keyof V2ConfigUpdateErrors]
+
+export type V2ConfigUpdateResponses = {
+  /**
+   * Success
+   */
+  200: {
+    location: LocationInfo
+    data: {
+      [key: string]: unknown
+    }
+  }
+}
+
+export type V2ConfigUpdateResponse = V2ConfigUpdateResponses[keyof V2ConfigUpdateResponses]
+
+export type V2ConfigClaudeImportPreviewData = {
+  body?: never
+  path?: never
+  query?: {
+    location?: {
+      directory?: string
+      workspace?: string
+    }
+  }
+  url: "/api/config/import-claude"
+}
+
+export type V2ConfigClaudeImportPreviewErrors = {
+  /**
+   * InvalidRequestError
+   */
+  400: InvalidRequestError
+  /**
+   * UnauthorizedError
+   */
+  401: UnauthorizedError
+  /**
+   * ServiceUnavailableError
+   */
+  503: ServiceUnavailableError
+}
+
+export type V2ConfigClaudeImportPreviewError =
+  V2ConfigClaudeImportPreviewErrors[keyof V2ConfigClaudeImportPreviewErrors]
+
+export type V2ConfigClaudeImportPreviewResponses = {
+  /**
+   * ClaudeImport.Preview
+   */
+  200: ClaudeImportPreview
+}
+
+export type V2ConfigClaudeImportPreviewResponse =
+  V2ConfigClaudeImportPreviewResponses[keyof V2ConfigClaudeImportPreviewResponses]
+
+export type V2ConfigClaudeImportApplyData = {
+  body: {
+    sections: Array<ClaudeImportSectionId>
+  }
+  path?: never
+  query?: {
+    location?: {
+      directory?: string
+      workspace?: string
+    }
+  }
+  url: "/api/config/import-claude"
+}
+
+export type V2ConfigClaudeImportApplyErrors = {
+  /**
+   * InvalidRequestError
+   */
+  400: InvalidRequestError
+  /**
+   * UnauthorizedError
+   */
+  401: UnauthorizedError
+  /**
+   * ServiceUnavailableError
+   */
+  503: ServiceUnavailableError
+}
+
+export type V2ConfigClaudeImportApplyError = V2ConfigClaudeImportApplyErrors[keyof V2ConfigClaudeImportApplyErrors]
+
+export type V2ConfigClaudeImportApplyResponses = {
+  /**
+   * ClaudeImport.ApplyResult
+   */
+  200: ClaudeImportApplyResult
+}
+
+export type V2ConfigClaudeImportApplyResponse =
+  V2ConfigClaudeImportApplyResponses[keyof V2ConfigClaudeImportApplyResponses]
+
+export type V2LocalQwenStatusData = {
+  body?: never
+  path?: never
+  query?: never
+  url: "/api/local-qwen"
+}
+
+export type V2LocalQwenStatusErrors = {
+  /**
+   * InvalidRequestError
+   */
+  400: InvalidRequestError
+  /**
+   * UnauthorizedError
+   */
+  401: UnauthorizedError
+  /**
+   * ServiceUnavailableError
+   */
+  503: ServiceUnavailableError
+}
+
+export type V2LocalQwenStatusError = V2LocalQwenStatusErrors[keyof V2LocalQwenStatusErrors]
+
+export type V2LocalQwenStatusResponses = {
+  /**
+   * Success
+   */
+  200: {
+    report: string
+    status: unknown
+  }
+}
+
+export type V2LocalQwenStatusResponse = V2LocalQwenStatusResponses[keyof V2LocalQwenStatusResponses]
+
+export type V2LocalQwenRunData = {
+  body: {
+    action?: string
+  }
+  path?: never
+  query?: never
+  url: "/api/local-qwen"
+}
+
+export type V2LocalQwenRunErrors = {
+  /**
+   * InvalidRequestError
+   */
+  400: InvalidRequestError
+  /**
+   * UnauthorizedError
+   */
+  401: UnauthorizedError
+  /**
+   * ServiceUnavailableError
+   */
+  503: ServiceUnavailableError
+}
+
+export type V2LocalQwenRunError = V2LocalQwenRunErrors[keyof V2LocalQwenRunErrors]
+
+export type V2LocalQwenRunResponses = {
+  /**
+   * Success
+   */
+  200: {
+    ok: boolean
+    report: string
+    status: unknown
+  }
+}
+
+export type V2LocalQwenRunResponse = V2LocalQwenRunResponses[keyof V2LocalQwenRunResponses]
 
 export type V2CodeReviewCapabilitiesData = {
   body?: never

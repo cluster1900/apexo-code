@@ -15,10 +15,11 @@ import type {
   AuthRemoveResponses,
   AuthSetErrors,
   AuthSetResponses,
+  ClaudeImportSectionId,
   CodeReviewInput,
   CommandListErrors,
   CommandListResponses,
-  Config as Config3,
+  Config as Config4,
   ConfigClaudeImportApplyErrors,
   ConfigClaudeImportApplyResponses,
   ConfigClaudeImportPreviewErrors,
@@ -242,6 +243,7 @@ import type {
   ProjectListErrors,
   ProjectListResponses,
   ProjectUpdateErrors,
+  ProjectUpdateInput,
   ProjectUpdateResponses,
   PromptInput,
   ProviderAuthErrors,
@@ -400,6 +402,18 @@ import type {
   V2CodeReviewStartResponses,
   V2CommandListErrors,
   V2CommandListResponses,
+  V2ConfigClaudeImportApplyErrors,
+  V2ConfigClaudeImportApplyResponses,
+  V2ConfigClaudeImportPreviewErrors,
+  V2ConfigClaudeImportPreviewResponses,
+  V2ConfigGetErrors,
+  V2ConfigGetGlobalErrors,
+  V2ConfigGetGlobalResponses,
+  V2ConfigGetResponses,
+  V2ConfigUpdateErrors,
+  V2ConfigUpdateGlobalErrors,
+  V2ConfigUpdateGlobalResponses,
+  V2ConfigUpdateResponses,
   V2CredentialRemoveErrors,
   V2CredentialRemoveResponses,
   V2CredentialUpdateErrors,
@@ -418,10 +432,14 @@ import type {
   V2FeedbackSaveResponses,
   V2FsFindErrors,
   V2FsFindResponses,
+  V2FsGrepErrors,
+  V2FsGrepResponses,
   V2FsListErrors,
   V2FsListResponses,
   V2FsReadErrors,
   V2FsReadResponses,
+  V2FsSymbolsErrors,
+  V2FsSymbolsResponses,
   V2GoalCleanupReportsErrors,
   V2GoalCleanupReportsResponses,
   V2GoalClearErrors,
@@ -468,10 +486,20 @@ import type {
   V2IntegrationGetResponses,
   V2IntegrationListErrors,
   V2IntegrationListResponses,
+  V2LocalQwenRunErrors,
+  V2LocalQwenRunResponses,
+  V2LocalQwenStatusErrors,
+  V2LocalQwenStatusResponses,
+  V2LocationDisposeErrors,
+  V2LocationDisposeResponses,
   V2LocationGetErrors,
   V2LocationGetResponses,
+  V2LocationPathErrors,
+  V2LocationPathResponses,
   V2LspStatusErrors,
   V2LspStatusResponses,
+  V2McpAddErrors,
+  V2McpAddResponses,
   V2McpAuthCancelErrors,
   V2McpAuthCancelResponses,
   V2McpAuthStartErrors,
@@ -486,6 +514,8 @@ import type {
   V2McpElicitationReplyResponses,
   V2McpResetPreferenceErrors,
   V2McpResetPreferenceResponses,
+  V2McpResourcesErrors,
+  V2McpResourcesResponses,
   V2McpRetryErrors,
   V2McpRetryResponses,
   V2McpStatusErrors,
@@ -548,14 +578,22 @@ import type {
   V2ProcessWaitResponses,
   V2ProjectCopyCreateErrors,
   V2ProjectCopyCreateResponses,
+  V2ProjectCopyGenerateNameErrors,
+  V2ProjectCopyGenerateNameResponses,
   V2ProjectCopyRefreshErrors,
   V2ProjectCopyRefreshResponses,
   V2ProjectCopyRemoveErrors,
   V2ProjectCopyRemoveResponses,
   V2ProjectCurrentErrors,
   V2ProjectCurrentResponses,
+  V2ProjectDirectoriesErrors,
+  V2ProjectDirectoriesResponses,
+  V2ProjectInitGitErrors,
+  V2ProjectInitGitResponses,
   V2ProjectListErrors,
   V2ProjectListResponses,
+  V2ProjectUpdateErrors,
+  V2ProjectUpdateResponses,
   V2ProviderDisconnectCustomErrors,
   V2ProviderDisconnectCustomResponses,
   V2ProviderGetErrors,
@@ -580,6 +618,8 @@ import type {
   V2PtyListResponses,
   V2PtyRemoveErrors,
   V2PtyRemoveResponses,
+  V2PtyShellsErrors,
+  V2PtyShellsResponses,
   V2PtyUpdateErrors,
   V2PtyUpdateResponses,
   V2QuestionRequestListErrors,
@@ -600,12 +640,16 @@ import type {
   V2ScheduleResumeResponses,
   V2SessionActiveErrors,
   V2SessionActiveResponses,
+  V2SessionChildrenErrors,
+  V2SessionChildrenResponses,
   V2SessionCompactErrors,
   V2SessionCompactResponses,
   V2SessionContextErrors,
   V2SessionContextResponses,
   V2SessionCreateErrors,
   V2SessionCreateResponses,
+  V2SessionDiffErrors,
+  V2SessionDiffResponses,
   V2SessionEventsErrors,
   V2SessionEventsResponses,
   V2SessionForkErrors,
@@ -636,6 +680,8 @@ import type {
   V2SessionMessageResponses,
   V2SessionMessagesErrors,
   V2SessionMessagesResponses,
+  V2SessionMoveErrors,
+  V2SessionMoveResponses,
   V2SessionPermissionCreateErrors,
   V2SessionPermissionCreateResponses,
   V2SessionPermissionGetErrors,
@@ -668,10 +714,16 @@ import type {
   V2SessionRevertStageResponses,
   V2SessionSandboxErrors,
   V2SessionSandboxResponses,
+  V2SessionShellErrors,
+  V2SessionShellResponses,
   V2SessionSwitchAgentErrors,
   V2SessionSwitchAgentResponses,
   V2SessionSwitchModelErrors,
   V2SessionSwitchModelResponses,
+  V2SessionTodoErrors,
+  V2SessionTodoResponses,
+  V2SessionUpdateErrors,
+  V2SessionUpdateResponses,
   V2SessionWaitErrors,
   V2SessionWaitResponses,
   V2SideQuestionAskErrors,
@@ -702,6 +754,16 @@ import type {
   V2TaskOutputResponses,
   V2TaskWaitErrors,
   V2TaskWaitResponses,
+  V2VcsApplyErrors,
+  V2VcsApplyResponses,
+  V2VcsDiffErrors,
+  V2VcsDiffRawErrors,
+  V2VcsDiffRawResponses,
+  V2VcsDiffResponses,
+  V2VcsGetErrors,
+  V2VcsGetResponses,
+  V2VcsStatusErrors,
+  V2VcsStatusResponses,
   V2WorkflowGetErrors,
   V2WorkflowGetResponses,
   V2WorkflowLaunchErrors,
@@ -723,6 +785,7 @@ import type {
   V2WorkflowValidateErrors,
   V2WorkflowValidateResponses,
   VcsApplyErrors,
+  VcsApplyInput,
   VcsApplyResponses,
   VcsDiffErrors,
   VcsDiffRawErrors,
@@ -730,6 +793,7 @@ import type {
   VcsDiffResponses,
   VcsGetErrors,
   VcsGetResponses,
+  VcsMode,
   VcsStatusErrors,
   VcsStatusResponses,
   WorkflowId,
@@ -2088,7 +2152,7 @@ export class Config extends HeyApiClient {
    */
   public update<ThrowOnError extends boolean = false>(
     parameters?: {
-      config?: Config3
+      config?: Config4
     },
     options?: Options<never, ThrowOnError>,
   ) {
@@ -2225,7 +2289,7 @@ export class ClaudeImport extends HeyApiClient {
     parameters?: {
       directory?: string
       workspace?: string
-      sections?: Array<"permissions" | "env" | "mcp" | "hooks" | "paths">
+      sections?: Array<ClaudeImportSectionId>
     },
     options?: Options<never, ThrowOnError>,
   ) {
@@ -2298,7 +2362,7 @@ export class Config2 extends HeyApiClient {
     parameters?: {
       directory?: string
       workspace?: string
-      config?: Config3
+      config?: Config4
     },
     options?: Options<never, ThrowOnError>,
   ) {
@@ -6867,6 +6931,86 @@ export class Project2 extends HeyApiClient {
       ...params,
     })
   }
+
+  /**
+   * Initialize git repository
+   *
+   * Initialize a git repository for the current location and return the resolved project.
+   */
+  public initGit<ThrowOnError extends boolean = false>(
+    parameters?: {
+      location?: {
+        directory?: string
+        workspace?: string
+      }
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams([parameters], [{ args: [{ in: "query", key: "location" }] }])
+    return (options?.client ?? this.client).post<V2ProjectInitGitResponses, V2ProjectInitGitErrors, ThrowOnError>({
+      url: "/api/project/git/init",
+      ...options,
+      ...params,
+    })
+  }
+
+  /**
+   * List project directories
+   *
+   * List known worktree and copy directories registered for a project.
+   */
+  public directories<ThrowOnError extends boolean = false>(
+    parameters: {
+      projectID: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams([parameters], [{ args: [{ in: "path", key: "projectID" }] }])
+    return (options?.client ?? this.client).get<
+      V2ProjectDirectoriesResponses,
+      V2ProjectDirectoriesErrors,
+      ThrowOnError
+    >({
+      url: "/api/project/{projectID}/directories",
+      ...options,
+      ...params,
+    })
+  }
+
+  /**
+   * Update project metadata
+   *
+   * Update project display properties such as name, icon, and startup commands.
+   */
+  public update<ThrowOnError extends boolean = false>(
+    parameters: {
+      projectID: string
+      projectUpdateInput: ProjectUpdateInput
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "path", key: "projectID" },
+            { key: "projectUpdateInput", map: "body" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).patch<V2ProjectUpdateResponses, V2ProjectUpdateErrors, ThrowOnError>({
+      url: "/api/project/{projectID}",
+      ...options,
+      ...params,
+      headers: {
+        "Content-Type": "application/json",
+        ...options?.headers,
+        ...params.headers,
+      },
+    })
+  }
 }
 
 export class Location extends HeyApiClient {
@@ -6887,6 +7031,50 @@ export class Location extends HeyApiClient {
     const params = buildClientParams([parameters], [{ args: [{ in: "query", key: "location" }] }])
     return (options?.client ?? this.client).get<V2LocationGetResponses, V2LocationGetErrors, ThrowOnError>({
       url: "/api/location",
+      ...options,
+      ...params,
+    })
+  }
+
+  /**
+   * Get location paths
+   *
+   * Retrieve global and location-specific filesystem paths.
+   */
+  public path<ThrowOnError extends boolean = false>(
+    parameters?: {
+      location?: {
+        directory?: string
+        workspace?: string
+      }
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams([parameters], [{ args: [{ in: "query", key: "location" }] }])
+    return (options?.client ?? this.client).get<V2LocationPathResponses, V2LocationPathErrors, ThrowOnError>({
+      url: "/api/path",
+      ...options,
+      ...params,
+    })
+  }
+
+  /**
+   * Dispose location runtime
+   *
+   * Invalidate cached location-scoped services so they reload on next access.
+   */
+  public dispose<ThrowOnError extends boolean = false>(
+    parameters?: {
+      location?: {
+        directory?: string
+        workspace?: string
+      }
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams([parameters], [{ args: [{ in: "query", key: "location" }] }])
+    return (options?.client ?? this.client).post<V2LocationDisposeResponses, V2LocationDisposeErrors, ThrowOnError>({
+      url: "/api/location/dispose",
       ...options,
       ...params,
     })
@@ -7609,6 +7797,174 @@ export class Session3 extends HeyApiClient {
       url: "/api/session/{sessionID}",
       ...options,
       ...params,
+    })
+  }
+
+  /**
+   * Update session
+   *
+   * Update session metadata such as title or archive timestamp.
+   */
+  public update<ThrowOnError extends boolean = false>(
+    parameters: {
+      sessionID: string
+      title?: string
+      archived?: number
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "path", key: "sessionID" },
+            { in: "body", key: "title" },
+            { in: "body", key: "archived" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).patch<V2SessionUpdateResponses, V2SessionUpdateErrors, ThrowOnError>({
+      url: "/api/session/{sessionID}",
+      ...options,
+      ...params,
+      headers: {
+        "Content-Type": "application/json",
+        ...options?.headers,
+        ...params.headers,
+      },
+    })
+  }
+
+  /**
+   * Get session todos
+   *
+   * Retrieve the current todo list for a session.
+   */
+  public todo<ThrowOnError extends boolean = false>(
+    parameters: {
+      sessionID: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams([parameters], [{ args: [{ in: "path", key: "sessionID" }] }])
+    return (options?.client ?? this.client).get<V2SessionTodoResponses, V2SessionTodoErrors, ThrowOnError>({
+      url: "/api/session/{sessionID}/todo",
+      ...options,
+      ...params,
+    })
+  }
+
+  /**
+   * List child sessions
+   *
+   * Retrieve direct child sessions owned by a session.
+   */
+  public children<ThrowOnError extends boolean = false>(
+    parameters: {
+      sessionID: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams([parameters], [{ args: [{ in: "path", key: "sessionID" }] }])
+    return (options?.client ?? this.client).get<V2SessionChildrenResponses, V2SessionChildrenErrors, ThrowOnError>({
+      url: "/api/session/{sessionID}/children",
+      ...options,
+      ...params,
+    })
+  }
+
+  /**
+   * Get session diff
+   *
+   * Retrieve file diffs recorded for a session.
+   */
+  public diff<ThrowOnError extends boolean = false>(
+    parameters: {
+      sessionID: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams([parameters], [{ args: [{ in: "path", key: "sessionID" }] }])
+    return (options?.client ?? this.client).get<V2SessionDiffResponses, V2SessionDiffErrors, ThrowOnError>({
+      url: "/api/session/{sessionID}/diff",
+      ...options,
+      ...params,
+    })
+  }
+
+  /**
+   * Move session to another project directory
+   *
+   * Move a session to another worktree or directory belonging to the same project.
+   */
+  public move<ThrowOnError extends boolean = false>(
+    parameters: {
+      sessionID: string
+      directory?: string
+      moveChanges?: boolean
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "path", key: "sessionID" },
+            { in: "body", key: "directory" },
+            { in: "body", key: "moveChanges" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).post<V2SessionMoveResponses, V2SessionMoveErrors, ThrowOnError>({
+      url: "/api/session/{sessionID}/move",
+      ...options,
+      ...params,
+      headers: {
+        "Content-Type": "application/json",
+        ...options?.headers,
+        ...params.headers,
+      },
+    })
+  }
+
+  /**
+   * Run shell command in session
+   *
+   * Run a direct shell command in the session's location and record it in session history.
+   */
+  public shell<ThrowOnError extends boolean = false>(
+    parameters: {
+      sessionID: string
+      id?: string
+      command?: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "path", key: "sessionID" },
+            { in: "body", key: "id" },
+            { in: "body", key: "command" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).post<V2SessionShellResponses, V2SessionShellErrors, ThrowOnError>({
+      url: "/api/session/{sessionID}/shell",
+      ...options,
+      ...params,
+      headers: {
+        "Content-Type": "application/json",
+        ...options?.headers,
+        ...params.headers,
+      },
     })
   }
 
@@ -9482,6 +9838,70 @@ export class Mcp2 extends HeyApiClient {
   }
 
   /**
+   * Add or update an MCP server configuration
+   *
+   * Persist an MCP server definition into location configuration and return refreshed MCP status.
+   */
+  public add<ThrowOnError extends boolean = false>(
+    parameters?: {
+      location?: {
+        directory?: string
+        workspace?: string
+      }
+      name?: string
+      config?: {
+        [key: string]: unknown
+      }
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "query", key: "location" },
+            { in: "body", key: "name" },
+            { in: "body", key: "config" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).post<V2McpAddResponses, V2McpAddErrors, ThrowOnError>({
+      url: "/api/mcp",
+      ...options,
+      ...params,
+      headers: {
+        "Content-Type": "application/json",
+        ...options?.headers,
+        ...params.headers,
+      },
+    })
+  }
+
+  /**
+   * List MCP resources
+   *
+   * List available resources exposed by connected MCP servers for this location.
+   */
+  public resources<ThrowOnError extends boolean = false>(
+    parameters?: {
+      location?: {
+        directory?: string
+        workspace?: string
+      }
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams([parameters], [{ args: [{ in: "query", key: "location" }] }])
+    return (options?.client ?? this.client).get<V2McpResourcesResponses, V2McpResourcesErrors, ThrowOnError>({
+      url: "/api/mcp/resources",
+      ...options,
+      ...params,
+    })
+  }
+
+  /**
    * Connect a configured MCP server and save this project choice
    *
    * Saves a personal choice for this Location and applies it without editing configuration or starting model work.
@@ -11236,6 +11656,78 @@ export class Fs extends HeyApiClient {
       ...params,
     })
   }
+
+  /**
+   * Search file contents
+   *
+   * Search for text matches across files relative to the requested location.
+   */
+  public grep<ThrowOnError extends boolean = false>(
+    parameters: {
+      location?: {
+        directory?: string
+        workspace?: string
+      }
+      pattern: string
+      path?: string
+      include?: string
+      limit?: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "query", key: "location" },
+            { in: "query", key: "pattern" },
+            { in: "query", key: "path" },
+            { in: "query", key: "include" },
+            { in: "query", key: "limit" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).get<V2FsGrepResponses, V2FsGrepErrors, ThrowOnError>({
+      url: "/api/fs/grep",
+      ...options,
+      ...params,
+    })
+  }
+
+  /**
+   * Search workspace symbols
+   *
+   * Search for workspace symbols via active LSP servers for the requested location.
+   */
+  public symbols<ThrowOnError extends boolean = false>(
+    parameters: {
+      location?: {
+        directory?: string
+        workspace?: string
+      }
+      query: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "query", key: "location" },
+            { in: "query", key: "query" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).get<V2FsSymbolsResponses, V2FsSymbolsErrors, ThrowOnError>({
+      url: "/api/fs/symbols",
+      ...options,
+      ...params,
+    })
+  }
 }
 
 export class Command2 extends HeyApiClient {
@@ -11390,6 +11882,28 @@ export class Pty2 extends HeyApiClient {
         ...options?.headers,
         ...params.headers,
       },
+    })
+  }
+
+  /**
+   * List available shells
+   *
+   * List available shells on the host system.
+   */
+  public shells<ThrowOnError extends boolean = false>(
+    parameters?: {
+      location?: {
+        directory?: string
+        workspace?: string
+      }
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams([parameters], [{ args: [{ in: "query", key: "location" }] }])
+    return (options?.client ?? this.client).get<V2PtyShellsResponses, V2PtyShellsErrors, ThrowOnError>({
+      url: "/api/pty/shells",
+      ...options,
+      ...params,
     })
   }
 
@@ -11747,6 +12261,399 @@ export class ProjectCopy2 extends HeyApiClient {
       ...params,
     })
   }
+
+  /**
+   * Generate project copy name
+   *
+   * Generate a short worktree copy name and destination base directory.
+   */
+  public generateName<ThrowOnError extends boolean = false>(
+    parameters: {
+      projectID: string
+      location?: {
+        directory?: string
+        workspace?: string
+      }
+      context?: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "path", key: "projectID" },
+            { in: "query", key: "location" },
+            { in: "body", key: "context" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).post<
+      V2ProjectCopyGenerateNameResponses,
+      V2ProjectCopyGenerateNameErrors,
+      ThrowOnError
+    >({
+      url: "/api/project/{projectID}/copy/generate-name",
+      ...options,
+      ...params,
+      headers: {
+        "Content-Type": "application/json",
+        ...options?.headers,
+        ...params.headers,
+      },
+    })
+  }
+}
+
+export class Vcs2 extends HeyApiClient {
+  /**
+   * Get VCS info
+   *
+   * Retrieve current and default git branch information for a location.
+   */
+  public get<ThrowOnError extends boolean = false>(
+    parameters?: {
+      location?: {
+        directory?: string
+        workspace?: string
+      }
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams([parameters], [{ args: [{ in: "query", key: "location" }] }])
+    return (options?.client ?? this.client).get<V2VcsGetResponses, V2VcsGetErrors, ThrowOnError>({
+      url: "/api/vcs",
+      ...options,
+      ...params,
+    })
+  }
+
+  /**
+   * Get VCS status
+   *
+   * Retrieve modified, added, and deleted file status for a location.
+   */
+  public status<ThrowOnError extends boolean = false>(
+    parameters?: {
+      location?: {
+        directory?: string
+        workspace?: string
+      }
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams([parameters], [{ args: [{ in: "query", key: "location" }] }])
+    return (options?.client ?? this.client).get<V2VcsStatusResponses, V2VcsStatusErrors, ThrowOnError>({
+      url: "/api/vcs/status",
+      ...options,
+      ...params,
+    })
+  }
+
+  /**
+   * Get VCS diff
+   *
+   * Retrieve structured per-file diffs for working tree or branch changes.
+   */
+  public diff<ThrowOnError extends boolean = false>(
+    parameters: {
+      location?: {
+        directory?: string
+        workspace?: string
+      }
+      mode: VcsMode
+      context?: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "query", key: "location" },
+            { in: "query", key: "mode" },
+            { in: "query", key: "context" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).get<V2VcsDiffResponses, V2VcsDiffErrors, ThrowOnError>({
+      url: "/api/vcs/diff",
+      ...options,
+      ...params,
+    })
+  }
+
+  /**
+   * Get raw VCS diff
+   *
+   * Retrieve raw unified diff text for working tree changes.
+   */
+  public diffRaw<ThrowOnError extends boolean = false>(
+    parameters?: {
+      location?: {
+        directory?: string
+        workspace?: string
+      }
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams([parameters], [{ args: [{ in: "query", key: "location" }] }])
+    return (options?.client ?? this.client).get<V2VcsDiffRawResponses, V2VcsDiffRawErrors, ThrowOnError>({
+      url: "/api/vcs/diff/raw",
+      ...options,
+      ...params,
+    })
+  }
+
+  /**
+   * Apply VCS patch
+   *
+   * Apply a unified git patch to the location working tree.
+   */
+  public apply<ThrowOnError extends boolean = false>(
+    parameters: {
+      location?: {
+        directory?: string
+        workspace?: string
+      }
+      vcsApplyInput: VcsApplyInput
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "query", key: "location" },
+            { key: "vcsApplyInput", map: "body" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).post<V2VcsApplyResponses, V2VcsApplyErrors, ThrowOnError>({
+      url: "/api/vcs/apply",
+      ...options,
+      ...params,
+      headers: {
+        "Content-Type": "application/json",
+        ...options?.headers,
+        ...params.headers,
+      },
+    })
+  }
+}
+
+export class Config3 extends HeyApiClient {
+  /**
+   * Get global configuration
+   *
+   * Read the redacted global Apexo configuration document.
+   */
+  public getGlobal<ThrowOnError extends boolean = false>(options?: Options<never, ThrowOnError>) {
+    return (options?.client ?? this.client).get<V2ConfigGetGlobalResponses, V2ConfigGetGlobalErrors, ThrowOnError>({
+      url: "/api/global/config",
+      ...options,
+    })
+  }
+
+  /**
+   * Update global configuration
+   *
+   * Merge a configuration patch into the global Apexo configuration file.
+   */
+  public updateGlobal<ThrowOnError extends boolean = false>(
+    parameters?: {
+      config?: {
+        [key: string]: unknown
+      }
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams([parameters], [{ args: [{ in: "body", key: "config" }] }])
+    return (options?.client ?? this.client).patch<
+      V2ConfigUpdateGlobalResponses,
+      V2ConfigUpdateGlobalErrors,
+      ThrowOnError
+    >({
+      url: "/api/global/config",
+      ...options,
+      ...params,
+      headers: {
+        "Content-Type": "application/json",
+        ...options?.headers,
+        ...params.headers,
+      },
+    })
+  }
+
+  /**
+   * Get location configuration
+   *
+   * Read the merged redacted Apexo configuration for a location.
+   */
+  public get<ThrowOnError extends boolean = false>(
+    parameters?: {
+      location?: {
+        directory?: string
+        workspace?: string
+      }
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams([parameters], [{ args: [{ in: "query", key: "location" }] }])
+    return (options?.client ?? this.client).get<V2ConfigGetResponses, V2ConfigGetErrors, ThrowOnError>({
+      url: "/api/config",
+      ...options,
+      ...params,
+    })
+  }
+
+  /**
+   * Update location configuration
+   *
+   * Merge a configuration patch into the location Apexo configuration file.
+   */
+  public update<ThrowOnError extends boolean = false>(
+    parameters?: {
+      location?: {
+        directory?: string
+        workspace?: string
+      }
+      config?: {
+        [key: string]: unknown
+      }
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "query", key: "location" },
+            { in: "body", key: "config" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).patch<V2ConfigUpdateResponses, V2ConfigUpdateErrors, ThrowOnError>({
+      url: "/api/config",
+      ...options,
+      ...params,
+      headers: {
+        "Content-Type": "application/json",
+        ...options?.headers,
+        ...params.headers,
+      },
+    })
+  }
+
+  /**
+   * Preview Claude settings import
+   *
+   * Inspect discoverable Claude settings available to import into Apexo.
+   */
+  public claudeImportPreview<ThrowOnError extends boolean = false>(
+    parameters?: {
+      location?: {
+        directory?: string
+        workspace?: string
+      }
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams([parameters], [{ args: [{ in: "query", key: "location" }] }])
+    return (options?.client ?? this.client).get<
+      V2ConfigClaudeImportPreviewResponses,
+      V2ConfigClaudeImportPreviewErrors,
+      ThrowOnError
+    >({
+      url: "/api/config/import-claude",
+      ...options,
+      ...params,
+    })
+  }
+
+  /**
+   * Apply Claude settings import
+   *
+   * Import selected Claude settings sections into the global Apexo configuration.
+   */
+  public claudeImportApply<ThrowOnError extends boolean = false>(
+    parameters?: {
+      location?: {
+        directory?: string
+        workspace?: string
+      }
+      sections?: Array<ClaudeImportSectionId>
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "query", key: "location" },
+            { in: "body", key: "sections" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).post<
+      V2ConfigClaudeImportApplyResponses,
+      V2ConfigClaudeImportApplyErrors,
+      ThrowOnError
+    >({
+      url: "/api/config/import-claude",
+      ...options,
+      ...params,
+      headers: {
+        "Content-Type": "application/json",
+        ...options?.headers,
+        ...params.headers,
+      },
+    })
+  }
+}
+
+export class LocalQwen extends HeyApiClient {
+  /**
+   * Inspect local Qwen runtime status
+   */
+  public status<ThrowOnError extends boolean = false>(options?: Options<never, ThrowOnError>) {
+    return (options?.client ?? this.client).get<V2LocalQwenStatusResponses, V2LocalQwenStatusErrors, ThrowOnError>({
+      url: "/api/local-qwen",
+      ...options,
+    })
+  }
+
+  /**
+   * Run local Qwen command
+   */
+  public run<ThrowOnError extends boolean = false>(
+    parameters?: {
+      action?: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams([parameters], [{ args: [{ in: "body", key: "action" }] }])
+    return (options?.client ?? this.client).post<V2LocalQwenRunResponses, V2LocalQwenRunErrors, ThrowOnError>({
+      url: "/api/local-qwen",
+      ...options,
+      ...params,
+      headers: {
+        "Content-Type": "application/json",
+        ...options?.headers,
+        ...params.headers,
+      },
+    })
+  }
 }
 
 export class StatusLine extends HeyApiClient {
@@ -11985,6 +12892,21 @@ export class V2 extends HeyApiClient {
   private _projectCopy?: ProjectCopy2
   get projectCopy(): ProjectCopy2 {
     return (this._projectCopy ??= new ProjectCopy2({ client: this.client }))
+  }
+
+  private _vcs?: Vcs2
+  get vcs(): Vcs2 {
+    return (this._vcs ??= new Vcs2({ client: this.client }))
+  }
+
+  private _config?: Config3
+  get config(): Config3 {
+    return (this._config ??= new Config3({ client: this.client }))
+  }
+
+  private _localQwen?: LocalQwen
+  get localQwen(): LocalQwen {
+    return (this._localQwen ??= new LocalQwen({ client: this.client }))
   }
 
   private _statusLine?: StatusLine

@@ -1,3 +1,5 @@
+import { MoveSession } from "@apexo/core/control-plane/move-session"
+import { SessionTodo } from "@apexo/core/session/todo"
 import { SessionInput } from "@apexo/core/session/input"
 import type { SessionInputExecution } from "@apexo/core/session/input-execution"
 import { CommandSandbox } from "@apexo/core/command-sandbox"
@@ -36,6 +38,7 @@ const inputFailure =
 export const SessionHandler = HttpApiBuilder.group(Api, "server.session", (handlers) =>
   Effect.gen(function* () {
     const session = yield* SessionV2.Service
+    const mover = yield* MoveSession.Service
 
     return handlers
       .handle(
@@ -200,6 +203,147 @@ export const SessionHandler = HttpApiBuilder.group(Api, "server.session", (handl
                   }),
               ),
             ),
+          }
+        }),
+      )
+      .handle(
+        "session.update",
+        Effect.fn(function* (ctx) {
+          return {
+            data: yield* session
+              .update({
+                sessionID: ctx.params.sessionID,
+                title: ctx.payload.title,
+                archived: ctx.payload.archived,
+              })
+              .pipe(
+                Effect.catchTag(
+                  "Session.NotFoundError",
+                  (error) =>
+                    new SessionNotFoundError({
+                      sessionID: error.sessionID,
+                      message: `Session not found: ${error.sessionID}`,
+                    }),
+                ),
+              ),
+          }
+        }),
+      )
+      .handle(
+        "session.todo",
+        Effect.fn(function* (ctx) {
+          yield* session.get(ctx.params.sessionID).pipe(
+            Effect.catchTag(
+              "Session.NotFoundError",
+              (error) =>
+                new SessionNotFoundError({
+                  sessionID: error.sessionID,
+                  message: `Session not found: ${error.sessionID}`,
+                }),
+            ),
+          )
+          const todos = yield* SessionTodo.Service
+          return { data: yield* todos.get(ctx.params.sessionID) }
+        }),
+      )
+      .handle(
+        "session.children",
+        Effect.fn(function* (ctx) {
+          return {
+            data: yield* session.children(ctx.params.sessionID).pipe(
+              Effect.catchTag(
+                "Session.NotFoundError",
+                (error) =>
+                  new SessionNotFoundError({
+                    sessionID: error.sessionID,
+                    message: `Session not found: ${error.sessionID}`,
+                  }),
+              ),
+            ),
+          }
+        }),
+      )
+      .handle(
+        "session.diff",
+        Effect.fn(function* (ctx) {
+          return {
+            data: yield* session.diff(ctx.params.sessionID).pipe(
+              Effect.catchTag(
+                "Session.NotFoundError",
+                (error) =>
+                  new SessionNotFoundError({
+                    sessionID: error.sessionID,
+                    message: `Session not found: ${error.sessionID}`,
+                  }),
+              ),
+            ),
+          }
+        }),
+      )
+      .handle(
+        "session.move",
+        Effect.fn(function* (ctx) {
+          yield* mover
+            .moveSession({
+              sessionID: ctx.params.sessionID,
+              destination: { directory: ctx.payload.directory },
+              moveChanges: ctx.payload.moveChanges,
+            })
+            .pipe(
+              Effect.catchTags({
+                "Session.NotFoundError": (error) =>
+                  Effect.fail(
+                    new SessionNotFoundError({
+                      sessionID: error.sessionID,
+                      message: `Session not found: ${error.sessionID}`,
+                    }),
+                  ),
+                "MoveSession.DestinationProjectMismatchError": (error) =>
+                  Effect.fail(
+                    new InvalidRequestError({
+                      message: `Destination directory belongs to project ${error.actual}, expected ${error.expected}`,
+                      kind: "project_mismatch",
+                    }),
+                  ),
+                "MoveSession.CaptureChangesError": (error) =>
+                  Effect.fail(new ConflictError({ message: error.message })),
+                "MoveSession.ApplyChangesError": (error) =>
+                  Effect.fail(new ConflictError({ message: error.message })),
+                "MoveSession.ResetSourceChangesError": (error) =>
+                  Effect.fail(new UnknownError({ message: error.message })),
+              }),
+            )
+          return HttpApiSchema.NoContent.make()
+        }),
+      )
+      .handle(
+        "session.shell",
+        Effect.fn(function* (ctx) {
+          return {
+            data: yield* session
+              .shell({
+                id: ctx.payload.id,
+                sessionID: ctx.params.sessionID,
+                command: ctx.payload.command,
+              })
+              .pipe(
+                Effect.catchTag(
+                  "Session.NotFoundError",
+                  (error) =>
+                    new SessionNotFoundError({
+                      sessionID: error.sessionID,
+                      message: `Session not found: ${error.sessionID}`,
+                    }),
+                ),
+                Effect.catchTag(
+                  "Session.ManagedInputError",
+                  (error) =>
+                    new ConflictError({
+                      message: "Managed child sessions do not accept direct shell commands",
+                      resource: error.sessionID,
+                    }),
+                ),
+              ),
           }
         }),
       )

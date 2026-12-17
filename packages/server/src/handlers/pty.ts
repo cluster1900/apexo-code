@@ -1,4 +1,5 @@
 import { Pty } from "@apexo/core/pty"
+import { Shell } from "@apexo/core/shell"
 import { PtyProtocol } from "@apexo/core/pty/protocol"
 import { PtyTicket } from "@apexo/core/pty/ticket"
 import { Location } from "@apexo/core/location"
@@ -32,7 +33,14 @@ export const PtyHandler = HttpApiBuilder.group(Api, "server.pty", (handlers) =>
       .handle(
         "pty.list",
         Effect.fn(function* () {
-          return yield* response((yield* Pty.Service).list())
+          const pty = yield* Pty.Service
+          return yield* response(pty.list())
+        }),
+      )
+      .handle(
+        "pty.shells",
+        Effect.fn(function* () {
+          return yield* response(Effect.promise(() => Shell.list()))
         }),
       )
       .handle(

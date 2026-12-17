@@ -53,4 +53,25 @@ export const ProjectCopyGroup = HttpApiGroup.make("server.projectCopy")
       .annotateMerge(locationQueryOpenApi)
       .annotateMerge(OpenApi.annotations({ identifier: "v2.projectCopy.refresh" })),
   )
+  .add(
+    HttpApiEndpoint.post("projectCopy.generateName", "/api/project/:projectID/copy/generate-name", {
+      params: { projectID: Project.ID },
+      query: LocationQuery,
+      payload: Schema.Struct({
+        context: Schema.String.pipe(Schema.optional),
+      }),
+      success: Schema.Struct({
+        name: Schema.String,
+        directory: Schema.String,
+      }),
+    })
+      .annotateMerge(locationQueryOpenApi)
+      .annotateMerge(
+        OpenApi.annotations({
+          identifier: "v2.projectCopy.generateName",
+          summary: "Generate project copy name",
+          description: "Generate a short worktree copy name and destination base directory.",
+        }),
+      ),
+  )
   .annotateMerge(OpenApi.annotations({ title: "projectCopy", description: "Project copy management routes." }))

@@ -10,6 +10,9 @@ import { PermissionReviewState } from "@apexo/core/permission/review-state"
 import { PermissionSaved } from "@apexo/core/permission/saved"
 import { CustomProviders } from "@apexo/core/provider/custom"
 import { PtyTicket } from "@apexo/core/pty/ticket"
+import { ConfigStore } from "@apexo/core/config-store"
+import { MoveSession } from "@apexo/core/control-plane/move-session"
+import { ProjectV2 } from "@apexo/core/project"
 import { ProjectCatalog } from "@apexo/core/project/catalog"
 import { SessionScheduleStore } from "@apexo/core/session/schedule-store"
 import { SessionProcessControl } from "@apexo/core/session/process-control"
@@ -45,7 +48,10 @@ const applicationServices = LayerNode.group([
   Global.node,
   AppProcess.node,
   Database.node,
+  ConfigStore.node,
+  ProjectV2.node,
   ProjectCatalog.node,
+  MoveSession.node,
   EventV2.node,
   httpClient,
   ToolOutputStore.cleanupNode,

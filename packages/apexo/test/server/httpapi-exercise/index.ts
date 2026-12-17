@@ -1318,6 +1318,200 @@ const scenarios: Scenario[] = [
       check(body.segments.length >= 2, "status line render should emit cwd and model segments")
     }),
   http.protected.get("/api/location", "v2.location.get").json(200, object),
+  http.protected.get("/api/path", "v2.location.path").json(200, (body) => {
+    object(body)
+    check(typeof body.directory === "string", "path should include directory")
+    check(typeof body.config === "string", "path should include config")
+  }),
+  http.protected.post("/api/location/dispose", "v2.location.dispose").mutating().json(200, boolean),
+  http.protected.get("/api/pty/shells", "v2.pty.shells").json(200, locationData(array)),
+  http.protected
+    .post("/api/project/git/init", "v2.project.initGit")
+    .mutating()
+    .json(200, (body) => {
+      object(body)
+      check(typeof body.id === "string", "initGit should return project ID")
+    }),
+  http.protected
+    .get("/api/project/{projectID}/directories", "v2.project.directories")
+    .seeded((ctx) => ctx.project())
+    .at((ctx) => ({
+      path: route("/api/project/{projectID}/directories", { projectID: ctx.state.id }),
+      headers: ctx.headers(),
+    }))
+    .json(200, array),
+  http.protected
+    .patch("/api/project/{projectID}", "v2.project.update")
+    .mutating()
+    .seeded((ctx) => ctx.project())
+    .at((ctx) => ({
+      path: route("/api/project/{projectID}", { projectID: ctx.state.id }),
+      headers: ctx.headers(),
+      body: { name: "Updated V2 Project" },
+    }))
+    .json(200, (body) => {
+      object(body)
+      check(body.name === "Updated V2 Project", "project update should persist name")
+    }),
+  http.protected
+    .post("/api/project/{projectID}/copy/generate-name", "v2.projectCopy.generateName")
+    .seeded((ctx) => ctx.project())
+    .at((ctx) => ({
+      path: route("/api/project/{projectID}/copy/generate-name", { projectID: ctx.state.id }),
+      headers: ctx.headers(),
+      body: {},
+    }))
+    .json(200, (body) => {
+      object(body)
+      check(typeof body.name === "string" && body.name.length > 0, "generateName should return a name")
+      check(typeof body.directory === "string" && body.directory.length > 0, "generateName should return a directory")
+    }),
+  http.protected.get("/api/mcp/resources", "v2.mcp.resources").json(200, locationData(object)),
+  http.protected
+    .post("/api/mcp", "v2.mcp.add")
+    .mutating()
+    .at((ctx) => ({
+      path: "/api/mcp",
+      headers: ctx.headers(),
+      body: {
+        name: "httpapi-disabled-mcp",
+        config: { type: "local", command: ["echo", "hi"], enabled: false },
+      },
+    }))
+    .json(200, object),
+  http.protected
+    .get("/api/fs/grep", "v2.fs.grep")
+    .seeded((ctx) => ctx.file("grep-target.txt", "find-this-token\n"))
+    .at((ctx) => ({ path: "/api/fs/grep?pattern=find-this-token", headers: ctx.headers() }))
+    .json(200, locationData(array)),
+  http.protected
+    .get("/api/fs/symbols", "v2.fs.symbols")
+    .at((ctx) => ({ path: "/api/fs/symbols?query=test", headers: ctx.headers() }))
+    .json(200, locationData(array)),
+  http.protected
+    .patch("/api/session/{sessionID}", "v2.session.update")
+    .mutating()
+    .seeded((ctx) => ctx.session({ title: "Original V2 title" }))
+    .at((ctx) => ({
+      path: route("/api/session/{sessionID}", { sessionID: ctx.state.id }),
+      headers: ctx.headers(),
+      body: { title: "Renamed V2 title" },
+    }))
+    .json(200, (body) => {
+      object(body)
+      object(body.data)
+      check(body.data.title === "Renamed V2 title", "session update should persist title")
+    }),
+  http.protected
+    .get("/api/session/{sessionID}/todo", "v2.session.todo")
+    .seeded((ctx) => ctx.session({ title: "Todo owner" }))
+    .at((ctx) => ({
+      path: route("/api/session/{sessionID}/todo", { sessionID: ctx.state.id }),
+      headers: ctx.headers(),
+    }))
+    .json(200, data(array)),
+  http.protected
+    .get("/api/session/{sessionID}/children", "v2.session.children")
+    .seeded((ctx) => ctx.session({ title: "Children owner" }))
+    .at((ctx) => ({
+      path: route("/api/session/{sessionID}/children", { sessionID: ctx.state.id }),
+      headers: ctx.headers(),
+    }))
+    .json(200, data(array)),
+  http.protected
+    .get("/api/session/{sessionID}/diff", "v2.session.diff")
+    .seeded((ctx) => ctx.session({ title: "Diff owner" }))
+    .at((ctx) => ({
+      path: route("/api/session/{sessionID}/diff", { sessionID: ctx.state.id }),
+      headers: ctx.headers(),
+    }))
+    .json(200, data(array)),
+  http.protected
+    .post("/api/session/{sessionID}/move", "v2.session.move")
+    .mutating()
+    .seeded((ctx) => ctx.session({ title: "Move owner" }))
+    .at((ctx) => ({
+      path: route("/api/session/{sessionID}/move", { sessionID: ctx.state.id }),
+      headers: ctx.headers(),
+      body: { directory: ctx.directory ?? "/" },
+    }))
+    .status(204),
+  http.protected
+    .post("/api/session/{sessionID}/shell", "v2.session.shell")
+    .mutating()
+    .seeded((ctx) => ctx.session({ title: "Shell owner" }))
+    .at((ctx) => ({
+      path: route("/api/session/{sessionID}/shell", { sessionID: ctx.state.id }),
+      headers: ctx.headers(),
+      body: { command: "echo v2-shell-ok" },
+    }))
+    .json(200, (body) => {
+      object(body)
+      object(body.data)
+      check(body.data.type === "shell", "shell should return shell message")
+      check(String(body.data.output).includes("v2-shell-ok"), "shell should capture stdout")
+    }),
+  http.protected.get("/api/vcs", "v2.vcs.get").json(200, locationData(object)),
+  http.protected.get("/api/vcs/status", "v2.vcs.status").json(200, locationData(array)),
+  http.protected
+    .get("/api/vcs/diff", "v2.vcs.diff")
+    .at((ctx) => ({ path: "/api/vcs/diff?mode=git", headers: ctx.headers() }))
+    .json(200, locationData(array)),
+  http.protected.get("/api/vcs/diff/raw", "v2.vcs.diffRaw").json(200, (body) => {
+    object(body)
+    check(typeof body.data === "string", "vcs diffRaw should return string")
+  }),
+  http.protected
+    .post("/api/vcs/apply", "v2.vcs.apply.invalid")
+    .at((ctx) => ({
+      path: "/api/vcs/apply",
+      headers: ctx.headers(),
+      body: { patch: "not-a-valid-patch" },
+    }))
+    .status(400),
+  http.protected.get("/api/global/config", "v2.config.getGlobal").global().json(200, object),
+  http.protected
+    .patch("/api/global/config", "v2.config.updateGlobal")
+    .global()
+    .mutating()
+    .at(() => ({ path: "/api/global/config", body: { config: { username: "httpapi-v2-global" } } }))
+    .json(200, (body) => {
+      object(body)
+      check(body.username === "httpapi-v2-global", "global config update should return updated field")
+    }),
+  http.protected.get("/api/config", "v2.config.get").json(200, locationData(object)),
+  http.protected
+    .patch("/api/config", "v2.config.update")
+    .mutating()
+    .at((ctx) => ({
+      path: "/api/config",
+      headers: ctx.headers(),
+      body: { config: { username: "httpapi-v2-local" } },
+    }))
+    .json(200, (body) => {
+      object(body)
+      object(body.data)
+      check(body.data.username === "httpapi-v2-local", "local config update should return updated field")
+    }),
+  http.protected.get("/api/config/import-claude", "v2.config.claudeImportPreview").json(200, object),
+  http.protected
+    .post("/api/config/import-claude", "v2.config.claudeImportApply")
+    .mutating()
+    .at((ctx) => ({
+      path: "/api/config/import-claude",
+      headers: ctx.headers(),
+      body: { sections: [] },
+    }))
+    .json(200, object),
+  http.protected.get("/api/local-qwen", "v2.localQwen.status").global().json(200, object),
+  http.protected
+    .post("/api/local-qwen", "v2.localQwen.run")
+    .global()
+    .at(() => ({ path: "/api/local-qwen", body: { action: "status" } }))
+    .json(200, (body) => {
+      object(body)
+      check(body.ok === true, "local-qwen status action should succeed")
+    }),
   http.protected.get("/api/agent", "v2.agent.list").json(200, locationData(array)),
   http.protected.get("/api/model", "v2.model.list").json(200, locationData(array)),
   http.protected.get("/api/provider", "v2.provider.list").json(200, locationData(array)),

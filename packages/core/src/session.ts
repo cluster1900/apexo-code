@@ -12,9 +12,16 @@ import { SessionRemoval } from "./session/removal"
 export * as SessionV2 from "./session"
 export * from "./session/schema"
 
+import { FileDiff } from "@apexo/schema/file-diff"
+import { ChildProcess } from "effect/unstable/process"
+import { AppProcess } from "./process"
+import { Config } from "./config"
+import { ProviderV2 } from "./provider"
+import { Shell } from "./shell"
+import { ShellEnvironment } from "./shell-environment"
 import { SessionInputAdmission } from "./session/input-admission"
 import { SessionLifecycle } from "./session/lifecycle"
-import { DateTime, Effect, Layer, Schema, Context, Stream } from "effect"
+import { Cause, DateTime, Effect, Layer, Schema, Context, Stream } from "effect"
 import { ListAnchor } from "@apexo/schema/session"
 import { and, asc, desc, eq, gt, inArray, like, lt, or, type SQL } from "drizzle-orm"
 import { ProjectV2 } from "./project"
@@ -32,7 +39,7 @@ import { SessionSchema } from "./session/schema"
 import { AbsolutePath, PositiveInt, RelativePath } from "./schema"
 import { AgentV2 } from "./agent"
 import { Permission } from "@apexo/schema/permission"
-import { SessionV1 } from "./v1/session"
+import { MessageID, PartID, SessionV1 } from "./v1/session"
 import { InstallationVersion } from "./installation/version"
 import { Slug } from "./util/slug"
 import { ProjectTable } from "./project/sql"
@@ -168,6 +175,13 @@ export interface Interface {
     | CommandSandboxPolicy.Failure
   >
   readonly get: (sessionID: SessionSchema.ID) => Effect.Effect<SessionSchema.Info, NotFoundError>
+  readonly update: (input: {
+    sessionID: SessionSchema.ID
+    title?: string
+    archived?: number | null
+  }) => Effect.Effect<SessionSchema.Info, NotFoundError>
+  readonly children: (sessionID: SessionSchema.ID) => Effect.Effect<SessionSchema.Info[], NotFoundError>
+  readonly diff: (sessionID: SessionSchema.ID) => Effect.Effect<FileDiff.Info[], NotFoundError>
   readonly messages: (input: {
     sessionID: SessionSchema.ID
     limit?: number
@@ -207,11 +221,10 @@ export interface Interface {
     resume?: boolean
   }) => Effect.Effect<SessionInput.Admitted, NotFoundError | PromptConflictError | ManagedInputError>
   readonly shell: (input: {
-    id?: EventV2.ID
+    id?: SessionMessage.ID
     sessionID: SessionSchema.ID
     command: string
-    resume?: boolean
-  }) => Effect.Effect<void, OperationUnavailableError>
+  }) => Effect.Effect<SessionMessage.Shell, NotFoundError | ManagedInputError>
   readonly skill: (input: {
     id?: EventV2.ID
     sessionID: SessionSchema.ID
@@ -261,6 +274,7 @@ const layer = Layer.effect(
     const tasks = yield* SessionManagedChild.Service
     const store = yield* SessionStore.Service
     const locations = yield* LocationServiceMap.Service
+    const proc = yield* AppProcess.Service
     const decodeMessage = Schema.decodeUnknownEffect(SessionMessage.Message)
     const isDurableSessionEvent = Schema.is(SessionEvent.Durable)
     const decode = (row: typeof SessionMessageTable.$inferSelect) =>
@@ -524,6 +538,132 @@ const layer = Layer.effect(
         if (!session) return yield* new NotFoundError({ sessionID })
         return session
       }),
+      update: Effect.fn("V2Session.update")(
+        function* (input) {
+          const row = yield* db
+            .select()
+            .from(SessionTable)
+            .where(eq(SessionTable.id, input.sessionID))
+            .get()
+            .pipe(Effect.orDie)
+          if (!row) return yield* new NotFoundError({ sessionID: input.sessionID })
+          const now = Date.now()
+          const archived =
+            input.archived === undefined
+              ? (row.time_archived ?? undefined)
+              : input.archived === null
+                ? undefined
+                : input.archived
+          const info = SessionV1.SessionInfo.make({
+            id: input.sessionID,
+            slug: row.slug,
+            projectID: row.project_id,
+            directory: row.directory,
+            path: row.path ?? undefined,
+            workspaceID: row.workspace_id ?? undefined,
+            parentID: row.parent_id ?? undefined,
+            title: input.title ?? row.title,
+            version: row.version,
+            agent: row.agent ?? undefined,
+            model: row.model
+              ? {
+                  id: ModelV2.ID.make(row.model.id),
+                  providerID: ProviderV2.ID.make(row.model.providerID),
+                  variant: row.model.variant,
+                }
+              : undefined,
+            cost: row.cost,
+            tokens: {
+              input: row.tokens_input,
+              output: row.tokens_output,
+              reasoning: row.tokens_reasoning,
+              cache: { read: row.tokens_cache_read, write: row.tokens_cache_write },
+            },
+            metadata: row.metadata ?? undefined,
+            share: row.share_url ? { url: row.share_url } : undefined,
+            summary:
+              row.summary_additions !== null ||
+              row.summary_deletions !== null ||
+              row.summary_files !== null ||
+              row.summary_diffs !== null
+                ? {
+                    additions: row.summary_additions ?? 0,
+                    deletions: row.summary_deletions ?? 0,
+                    files: row.summary_files ?? 0,
+                    diffs: row.summary_diffs ?? undefined,
+                  }
+                : undefined,
+            revert: row.revert
+              ? {
+                  messageID: MessageID.make(row.revert.messageID),
+                  partID: row.revert.partID ? PartID.make(row.revert.partID) : undefined,
+                  snapshot: row.revert.snapshot,
+                  diff: row.revert.diff,
+                }
+              : undefined,
+            permission: row.permission ?? undefined,
+            time: {
+              created: row.time_created,
+              updated: now,
+              compacting: row.time_compacting ?? undefined,
+              archived,
+            },
+          })
+          yield* events.publish(SessionV1.Event.Updated, { sessionID: input.sessionID, info })
+          return yield* result.get(input.sessionID)
+        },
+        (effect, input) => mutate(input.sessionID, effect),
+      ),
+      children: Effect.fn("V2Session.children")(function* (sessionID) {
+        yield* result.get(sessionID)
+        const rows = yield* db
+          .select()
+          .from(SessionTable)
+          .where(eq(SessionTable.parent_id, sessionID))
+          .orderBy(asc(SessionTable.time_created), asc(SessionTable.id))
+          .all()
+          .pipe(Effect.orDie)
+        return rows.map((row) => fromRow(row))
+      }),
+      diff: Effect.fn("V2Session.diff")(function* (sessionID) {
+        const session = yield* result.get(sessionID)
+        const row = yield* db
+          .select({ summary_diffs: SessionTable.summary_diffs })
+          .from(SessionTable)
+          .where(eq(SessionTable.id, sessionID))
+          .get()
+          .pipe(Effect.orDie)
+        const legacyDiffs: FileDiff.Info[] = (row?.summary_diffs ?? []).map((item) => ({
+          ...(item.file === undefined ? {} : { file: item.file }),
+          ...(item.patch === undefined ? {} : { patch: item.patch }),
+          additions: item.additions,
+          deletions: item.deletions,
+          ...(item.status === undefined ? {} : { status: item.status }),
+        }))
+        const messages = yield* store.context(sessionID).pipe(Effect.catch(() => Effect.succeed([])))
+        const assistantSnapshots = messages.flatMap((message) =>
+          message.type === "assistant" && message.snapshot ? [message.snapshot] : [],
+        )
+        const from = assistantSnapshots.find((item) => item.start)?.start
+        if (!from) return legacyDiffs
+        const lastEnd = assistantSnapshots.findLast((item) => item.end)?.end
+        return yield* Effect.gen(function* () {
+          const snapshot = yield* Snapshot.Service
+          const to = lastEnd ?? (yield* snapshot.capture())
+          if (!to || from === to) return legacyDiffs
+          const diffs = yield* snapshot.diff({ from: Snapshot.ID.make(from), to: Snapshot.ID.make(to) })
+          return diffs.map((item) => ({
+            file: item.path,
+            patch: item.patch,
+            additions: item.additions,
+            deletions: item.deletions,
+            status: item.status,
+          }))
+        }).pipe(
+          Effect.provide(locations.get(session.location)),
+          Effect.catch(() => Effect.succeed(legacyDiffs)),
+        )
+      }),
       list: Effect.fn("V2Session.list")(function* (input = {}) {
         const direction = input.anchor?.direction ?? "next"
         const requestedOrder = input.order ?? "desc"
@@ -668,9 +808,79 @@ const layer = Layer.effect(
           ),
         ),
       ),
-      shell: Effect.fn("V2Session.shell")(function* () {
-        return yield* new OperationUnavailableError({ operation: "shell" })
-      }),
+      shell: Effect.fn("V2Session.shell")(
+        function* (input) {
+          const session = yield* result.get(input.sessionID)
+          if (
+            yield* tasks
+              .managed(input.sessionID)
+              .pipe(Effect.mapError(() => new ManagedInputError({ sessionID: input.sessionID })))
+          )
+            return yield* new ManagedInputError({ sessionID: input.sessionID })
+          const messageID = input.id ?? SessionMessage.ID.create()
+          const callID = `shell_${crypto.randomUUID().slice(0, 12)}`
+          const startedAt = yield* DateTime.now
+          yield* events.publish(SessionEvent.Shell.Started, {
+            sessionID: input.sessionID,
+            messageID,
+            callID,
+            command: input.command,
+            timestamp: startedAt,
+          })
+          const output = yield* Effect.gen(function* () {
+            const config = yield* Config.Service
+            const shellEnv = yield* ShellEnvironment.Service
+            const location = yield* Location.Service
+            const entries = yield* config.entries()
+            const configuredShell = Config.latest(entries, "shell")
+            const shellPath = Shell.preferred(configuredShell)
+            const shellArgs = Shell.args(shellPath, input.command, location.directory)
+            const overrides = yield* shellEnv.resolve({
+              cwd: location.directory,
+              sessionID: input.sessionID,
+              callID,
+            })
+            const env = ShellEnvironment.subprocessEnv(overrides, { scrub: false })
+            const run = yield* proc
+              .run(
+                ChildProcess.make(shellPath, shellArgs, {
+                  cwd: location.directory,
+                  env,
+                  extendEnv: false,
+                }),
+                {
+                  combineOutput: true,
+                  maxOutputBytes: 1024 * 1024,
+                  timeout: "2 minutes",
+                },
+              )
+              .pipe(
+                Effect.map((res) => (res.output ?? res.stdout).toString("utf8")),
+                Effect.catch((error) => Effect.succeed(error.message)),
+              )
+            return run
+          }).pipe(
+            Effect.provide(locations.get(session.location)),
+            Effect.catchCause((cause) => Effect.succeed(Cause.pretty(cause))),
+          )
+          const completedAt = yield* DateTime.now
+          yield* events.publish(SessionEvent.Shell.Ended, {
+            sessionID: input.sessionID,
+            callID,
+            output,
+            timestamp: completedAt,
+          })
+          return SessionMessage.Shell.make({
+            id: messageID,
+            type: "shell",
+            callID,
+            command: input.command,
+            output,
+            time: { created: startedAt, completed: completedAt },
+          })
+        },
+        (effect, input) => mutate(input.sessionID, effect),
+      ),
       skill: Effect.fn("V2Session.skill")(function* () {
         return yield* new OperationUnavailableError({ operation: "skill" })
       }),
@@ -810,5 +1020,6 @@ export const node = makeGlobalNode({
     SessionManagedChild.node,
     LocationServiceMap.node,
     SessionProjector.node,
+    AppProcess.node,
   ],
 })

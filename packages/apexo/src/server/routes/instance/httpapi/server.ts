@@ -51,6 +51,7 @@ import { ToolRegistry } from "@/tool/registry"
 import { Truncate } from "@/tool/truncate"
 import { Worktree } from "@/worktree"
 import { RuntimeFlags } from "@/effect/runtime-flags"
+import { ConfigStore } from "@apexo/core/config-store"
 import { MoveSession } from "@apexo/core/control-plane/move-session"
 import { Database } from "@apexo/core/database/database"
 import { AppNodeBuilderV1 } from "@/effect/app-node-builder-v1"
@@ -425,6 +426,7 @@ export function createRoutes(
       AppNodeBuilderV1.build(
         LayerNode.group([
           Global.node,
+          ConfigStore.node,
           ProjectCatalog.node,
           SessionV2.node,
           SessionLifecycle.node,

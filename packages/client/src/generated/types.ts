@@ -29,6 +29,14 @@ export type ServiceUnavailableError = {
 export const isServiceUnavailableError = (value: unknown): value is ServiceUnavailableError =>
   typeof value === "object" && value !== null && "_tag" in value && value["_tag"] === "ServiceUnavailableError"
 
+export type ProjectNotFoundError = {
+  readonly _tag: "ProjectNotFoundError"
+  readonly projectID: string
+  readonly message: string
+}
+export const isProjectNotFoundError = (value: unknown): value is ProjectNotFoundError =>
+  typeof value === "object" && value !== null && "_tag" in value && value["_tag"] === "ProjectNotFoundError"
+
 export type InvalidCursorError = { readonly _tag: "InvalidCursorError"; readonly message: string }
 export const isInvalidCursorError = (value: unknown): value is InvalidCursorError =>
   typeof value === "object" && value !== null && "_tag" in value && value["_tag"] === "InvalidCursorError"
@@ -178,6 +186,57 @@ export type ServerProjectCurrentInput = {
 
 export type ServerProjectCurrentOutput = { readonly id: string; readonly directory: string }
 
+export type ServerProjectInitGitInput = {
+  readonly location?: {
+    readonly location?: { readonly directory?: string | undefined; readonly workspace?: string | undefined } | undefined
+  }["location"]
+}
+
+export type ServerProjectInitGitOutput = {
+  readonly id: string
+  readonly worktree: string
+  readonly vcs?: "git"
+  readonly name?: string
+  readonly icon?: { readonly url?: string; readonly override?: string; readonly color?: string }
+  readonly commands?: { readonly start?: string }
+  readonly time: { readonly created: number; readonly updated: number; readonly initialized?: number }
+  readonly sandboxes: ReadonlyArray<string>
+}
+
+export type ServerProjectDirectoriesInput = { readonly projectID: { readonly projectID: string }["projectID"] }
+
+export type ServerProjectDirectoriesOutput = ReadonlyArray<{ readonly directory: string; readonly strategy?: string }>
+
+export type ServerProjectUpdateInput = {
+  readonly projectID: { readonly projectID: string }["projectID"]
+  readonly name?: {
+    readonly name?: string
+    readonly icon?: { readonly url?: string; readonly override?: string; readonly color?: string }
+    readonly commands?: { readonly start?: string }
+  }["name"]
+  readonly icon?: {
+    readonly name?: string
+    readonly icon?: { readonly url?: string; readonly override?: string; readonly color?: string }
+    readonly commands?: { readonly start?: string }
+  }["icon"]
+  readonly commands?: {
+    readonly name?: string
+    readonly icon?: { readonly url?: string; readonly override?: string; readonly color?: string }
+    readonly commands?: { readonly start?: string }
+  }["commands"]
+}
+
+export type ServerProjectUpdateOutput = {
+  readonly id: string
+  readonly worktree: string
+  readonly vcs?: "git"
+  readonly name?: string
+  readonly icon?: { readonly url?: string; readonly override?: string; readonly color?: string }
+  readonly commands?: { readonly start?: string }
+  readonly time: { readonly created: number; readonly updated: number; readonly initialized?: number }
+  readonly sandboxes: ReadonlyArray<string>
+}
+
 export type LocationGetInput = {
   readonly location?: {
     readonly location?: { readonly directory?: string | undefined; readonly workspace?: string | undefined } | undefined
@@ -190,6 +249,28 @@ export type LocationGetOutput = {
   readonly project: { readonly id: string; readonly directory: string }
   readonly aliases?: ReadonlyArray<string>
 }
+
+export type LocationPathInput = {
+  readonly location?: {
+    readonly location?: { readonly directory?: string | undefined; readonly workspace?: string | undefined } | undefined
+  }["location"]
+}
+
+export type LocationPathOutput = {
+  readonly home: string
+  readonly state: string
+  readonly config: string
+  readonly worktree: string
+  readonly directory: string
+}
+
+export type LocationDisposeInput = {
+  readonly location?: {
+    readonly location?: { readonly directory?: string | undefined; readonly workspace?: string | undefined } | undefined
+  }["location"]
+}
+
+export type LocationDisposeOutput = boolean
 
 export type AgentsListInput = {
   readonly location?: {
@@ -560,6 +641,126 @@ export type SessionsGetOutput = {
         readonly patch: string
       }>
     }
+  }
+}["data"]
+
+export type SessionsUpdateInput = {
+  readonly sessionID: { readonly sessionID: string }["sessionID"]
+  readonly title?: { readonly title?: string | undefined; readonly archived?: number | null | undefined }["title"]
+  readonly archived?: { readonly title?: string | undefined; readonly archived?: number | null | undefined }["archived"]
+}
+
+export type SessionsUpdateOutput = {
+  readonly data: {
+    readonly id: string
+    readonly parentID?: string
+    readonly projectID: string
+    readonly agent?: string
+    readonly model?: { readonly id: string; readonly providerID: string; readonly variant?: string }
+    readonly cost: number
+    readonly tokens: {
+      readonly input: number
+      readonly output: number
+      readonly reasoning: number
+      readonly cache: { readonly read: number; readonly write: number }
+    }
+    readonly time: { readonly created: number; readonly updated: number; readonly archived?: number }
+    readonly title: string
+    readonly location: { readonly directory: string; readonly workspaceID?: string }
+    readonly subpath?: string
+    readonly revert?: {
+      readonly messageID: string
+      readonly partID?: string
+      readonly snapshot?: string
+      readonly diff?: string
+      readonly files?: ReadonlyArray<{
+        readonly path: string
+        readonly status: "added" | "modified" | "deleted"
+        readonly additions: number
+        readonly deletions: number
+        readonly patch: string
+      }>
+    }
+  }
+}["data"]
+
+export type SessionsTodoInput = { readonly sessionID: { readonly sessionID: string }["sessionID"] }
+
+export type SessionsTodoOutput = {
+  readonly data: ReadonlyArray<{ readonly content: string; readonly status: string; readonly priority: string }>
+}["data"]
+
+export type SessionsChildrenInput = { readonly sessionID: { readonly sessionID: string }["sessionID"] }
+
+export type SessionsChildrenOutput = {
+  readonly data: ReadonlyArray<{
+    readonly id: string
+    readonly parentID?: string
+    readonly projectID: string
+    readonly agent?: string
+    readonly model?: { readonly id: string; readonly providerID: string; readonly variant?: string }
+    readonly cost: number
+    readonly tokens: {
+      readonly input: number
+      readonly output: number
+      readonly reasoning: number
+      readonly cache: { readonly read: number; readonly write: number }
+    }
+    readonly time: { readonly created: number; readonly updated: number; readonly archived?: number }
+    readonly title: string
+    readonly location: { readonly directory: string; readonly workspaceID?: string }
+    readonly subpath?: string
+    readonly revert?: {
+      readonly messageID: string
+      readonly partID?: string
+      readonly snapshot?: string
+      readonly diff?: string
+      readonly files?: ReadonlyArray<{
+        readonly path: string
+        readonly status: "added" | "modified" | "deleted"
+        readonly additions: number
+        readonly deletions: number
+        readonly patch: string
+      }>
+    }
+  }>
+}["data"]
+
+export type SessionsDiffInput = { readonly sessionID: { readonly sessionID: string }["sessionID"] }
+
+export type SessionsDiffOutput = {
+  readonly data: ReadonlyArray<{
+    readonly file?: string
+    readonly patch?: string
+    readonly additions: number
+    readonly deletions: number
+    readonly status?: "added" | "deleted" | "modified"
+  }>
+}["data"]
+
+export type SessionsMoveInput = {
+  readonly sessionID: { readonly sessionID: string }["sessionID"]
+  readonly directory: { readonly directory: string; readonly moveChanges?: boolean | undefined }["directory"]
+  readonly moveChanges?: { readonly directory: string; readonly moveChanges?: boolean | undefined }["moveChanges"]
+}
+
+export type SessionsMoveOutput = void
+
+export type SessionsShellInput = {
+  readonly sessionID: { readonly sessionID: string }["sessionID"]
+  readonly id?: { readonly id?: string | undefined; readonly command: string }["id"]
+  readonly command: { readonly id?: string | undefined; readonly command: string }["command"]
+}
+
+export type SessionsShellOutput = {
+  readonly data: {
+    readonly id: string
+    readonly metadata?: { readonly [x: string]: JsonValue }
+    readonly time: { readonly created: number; readonly completed?: number }
+    readonly type: "shell"
+    readonly callID: string
+    readonly command: string
+    readonly output: string
   }
 }["data"]
 
@@ -5795,6 +5996,85 @@ export type ServerMcpStatusOutput = {
   }
 }
 
+export type ServerMcpAddInput = {
+  readonly location?: {
+    readonly location?: { readonly directory?: string | undefined; readonly workspace?: string | undefined } | undefined
+  }["location"]
+  readonly name: { readonly name: string; readonly config: { readonly [x: string]: unknown } }["name"]
+  readonly config: { readonly name: string; readonly config: { readonly [x: string]: unknown } }["config"]
+}
+
+export type ServerMcpAddOutput = {
+  readonly [x: string]: {
+    readonly status: "connected" | "disabled" | "failed" | "needs_auth"
+    readonly tools: number
+    readonly error?: string | null
+    readonly configuredEnabled?: boolean
+    readonly preference?: boolean
+    readonly preferenceError?: boolean
+    readonly authentication?: {
+      readonly supported: boolean
+      readonly credentials: "missing" | "available"
+      readonly error?:
+        | "invalid"
+        | "auth"
+        | "storage"
+        | "conflict"
+        | "not_found"
+        | "unsupported"
+        | "cancelled"
+        | "expired"
+        | "load"
+      readonly flow?: {
+        readonly id: string
+        readonly phase:
+          | "waiting"
+          | "exchanging"
+          | "connected"
+          | "credentials_ready"
+          | "retry_required"
+          | "failed"
+          | "cancelled"
+        readonly expiresAt: number
+        readonly error?:
+          | "invalid"
+          | "auth"
+          | "storage"
+          | "conflict"
+          | "not_found"
+          | "unsupported"
+          | "cancelled"
+          | "expired"
+          | "load"
+      }
+    }
+  }
+}
+
+export type ServerMcpResourcesInput = {
+  readonly location?: {
+    readonly location?: { readonly directory?: string | undefined; readonly workspace?: string | undefined } | undefined
+  }["location"]
+}
+
+export type ServerMcpResourcesOutput = {
+  readonly location: {
+    readonly directory: string
+    readonly workspaceID?: string
+    readonly project: { readonly id: string; readonly directory: string }
+  }
+  readonly data: {
+    readonly resources: ReadonlyArray<{
+      readonly server: string
+      readonly name: string
+      readonly uri: string
+      readonly description?: string
+      readonly mimeType?: string
+    }>
+    readonly errors: ReadonlyArray<{ readonly server: string; readonly code: string; readonly message: string }>
+  }
+}
+
 export type ServerMcpConnectInput = {
   readonly server: { readonly server: string }["server"]
   readonly location?: {
@@ -8411,6 +8691,79 @@ export type FilesFindOutput = {
   readonly data: ReadonlyArray<{ readonly path: string; readonly type: "file" | "directory" }>
 }
 
+export type FilesGrepInput = {
+  readonly location?: {
+    readonly location?: { readonly directory?: string | undefined; readonly workspace?: string | undefined } | undefined
+    readonly pattern: string
+    readonly path?: string | undefined
+    readonly include?: string | undefined
+    readonly limit?: number | undefined
+  }["location"]
+  readonly pattern: {
+    readonly location?: { readonly directory?: string | undefined; readonly workspace?: string | undefined } | undefined
+    readonly pattern: string
+    readonly path?: string | undefined
+    readonly include?: string | undefined
+    readonly limit?: number | undefined
+  }["pattern"]
+  readonly path?: {
+    readonly location?: { readonly directory?: string | undefined; readonly workspace?: string | undefined } | undefined
+    readonly pattern: string
+    readonly path?: string | undefined
+    readonly include?: string | undefined
+    readonly limit?: number | undefined
+  }["path"]
+  readonly include?: {
+    readonly location?: { readonly directory?: string | undefined; readonly workspace?: string | undefined } | undefined
+    readonly pattern: string
+    readonly path?: string | undefined
+    readonly include?: string | undefined
+    readonly limit?: number | undefined
+  }["include"]
+  readonly limit?: {
+    readonly location?: { readonly directory?: string | undefined; readonly workspace?: string | undefined } | undefined
+    readonly pattern: string
+    readonly path?: string | undefined
+    readonly include?: string | undefined
+    readonly limit?: number | undefined
+  }["limit"]
+}
+
+export type FilesGrepOutput = {
+  readonly location: {
+    readonly directory: string
+    readonly workspaceID?: string
+    readonly project: { readonly id: string; readonly directory: string }
+  }
+  readonly data: ReadonlyArray<{
+    readonly entry: { readonly path: string; readonly type: "file" | "directory" }
+    readonly line: number
+    readonly offset: number
+    readonly text: string
+    readonly submatches: ReadonlyArray<{ readonly text: string; readonly start: number; readonly end: number }>
+  }>
+}
+
+export type FilesSymbolsInput = {
+  readonly location?: {
+    readonly location?: { readonly directory?: string | undefined; readonly workspace?: string | undefined } | undefined
+    readonly query: string
+  }["location"]
+  readonly query: {
+    readonly location?: { readonly directory?: string | undefined; readonly workspace?: string | undefined } | undefined
+    readonly query: string
+  }["query"]
+}
+
+export type FilesSymbolsOutput = {
+  readonly location: {
+    readonly directory: string
+    readonly workspaceID?: string
+    readonly project: { readonly id: string; readonly directory: string }
+  }
+  readonly data: ReadonlyArray<JsonValue>
+}
+
 export type CommandsListInput = {
   readonly location?: {
     readonly location?: { readonly directory?: string | undefined; readonly workspace?: string | undefined } | undefined
@@ -8545,6 +8898,21 @@ export type PtysCreateOutput = {
     readonly pid: number
     readonly exitCode?: number
   }
+}
+
+export type PtysShellsInput = {
+  readonly location?: {
+    readonly location?: { readonly directory?: string | undefined; readonly workspace?: string | undefined } | undefined
+  }["location"]
+}
+
+export type PtysShellsOutput = {
+  readonly location: {
+    readonly directory: string
+    readonly workspaceID?: string
+    readonly project: { readonly id: string; readonly directory: string }
+  }
+  readonly data: ReadonlyArray<{ readonly path: string; readonly name: string; readonly acceptable: boolean }>
 }
 
 export type PtysGetInput = {
@@ -8731,6 +9099,194 @@ export type ProjectCopiesRefreshInput = {
 }
 
 export type ProjectCopiesRefreshOutput = void
+
+export type ProjectCopiesGenerateNameInput = {
+  readonly projectID: { readonly projectID: string }["projectID"]
+  readonly location?: {
+    readonly location?: { readonly directory?: string | undefined; readonly workspace?: string | undefined } | undefined
+  }["location"]
+  readonly context?: { readonly context?: string | undefined }["context"]
+}
+
+export type ProjectCopiesGenerateNameOutput = { readonly name: string; readonly directory: string }
+
+export type ServerVcsGetInput = {
+  readonly location?: {
+    readonly location?: { readonly directory?: string | undefined; readonly workspace?: string | undefined } | undefined
+  }["location"]
+}
+
+export type ServerVcsGetOutput = {
+  readonly location: {
+    readonly directory: string
+    readonly workspaceID?: string
+    readonly project: { readonly id: string; readonly directory: string }
+  }
+  readonly data: { readonly branch?: string; readonly default_branch?: string }
+}
+
+export type ServerVcsStatusInput = {
+  readonly location?: {
+    readonly location?: { readonly directory?: string | undefined; readonly workspace?: string | undefined } | undefined
+  }["location"]
+}
+
+export type ServerVcsStatusOutput = {
+  readonly location: {
+    readonly directory: string
+    readonly workspaceID?: string
+    readonly project: { readonly id: string; readonly directory: string }
+  }
+  readonly data: ReadonlyArray<{
+    readonly file: string
+    readonly additions: number
+    readonly deletions: number
+    readonly status: "added" | "deleted" | "modified"
+  }>
+}
+
+export type ServerVcsDiffInput = {
+  readonly location?: {
+    readonly location?: { readonly directory?: string | undefined; readonly workspace?: string | undefined } | undefined
+    readonly mode: "git" | "branch"
+    readonly context?: number | undefined
+  }["location"]
+  readonly mode: {
+    readonly location?: { readonly directory?: string | undefined; readonly workspace?: string | undefined } | undefined
+    readonly mode: "git" | "branch"
+    readonly context?: number | undefined
+  }["mode"]
+  readonly context?: {
+    readonly location?: { readonly directory?: string | undefined; readonly workspace?: string | undefined } | undefined
+    readonly mode: "git" | "branch"
+    readonly context?: number | undefined
+  }["context"]
+}
+
+export type ServerVcsDiffOutput = {
+  readonly location: {
+    readonly directory: string
+    readonly workspaceID?: string
+    readonly project: { readonly id: string; readonly directory: string }
+  }
+  readonly data: ReadonlyArray<{
+    readonly file: string
+    readonly patch?: string
+    readonly additions: number
+    readonly deletions: number
+    readonly status?: "added" | "deleted" | "modified"
+  }>
+}
+
+export type ServerVcsDiffRawInput = {
+  readonly location?: {
+    readonly location?: { readonly directory?: string | undefined; readonly workspace?: string | undefined } | undefined
+  }["location"]
+}
+
+export type ServerVcsDiffRawOutput = {
+  readonly location: {
+    readonly directory: string
+    readonly workspaceID?: string
+    readonly project: { readonly id: string; readonly directory: string }
+  }
+  readonly data: string
+}
+
+export type ServerVcsApplyInput = {
+  readonly location?: {
+    readonly location?: { readonly directory?: string | undefined; readonly workspace?: string | undefined } | undefined
+  }["location"]
+  readonly patch: { readonly patch: string }["patch"]
+}
+
+export type ServerVcsApplyOutput = {
+  readonly location: {
+    readonly directory: string
+    readonly workspaceID?: string
+    readonly project: { readonly id: string; readonly directory: string }
+  }
+  readonly data: { readonly applied: boolean }
+}
+
+export type ServerConfigGetGlobalOutput = { readonly [x: string]: unknown }
+
+export type ServerConfigUpdateGlobalInput = {
+  readonly config: { readonly config: { readonly [x: string]: unknown } }["config"]
+}
+
+export type ServerConfigUpdateGlobalOutput = { readonly [x: string]: unknown }
+
+export type ServerConfigGetInput = {
+  readonly location?: {
+    readonly location?: { readonly directory?: string | undefined; readonly workspace?: string | undefined } | undefined
+  }["location"]
+}
+
+export type ServerConfigGetOutput = {
+  readonly location: {
+    readonly directory: string
+    readonly workspaceID?: string
+    readonly project: { readonly id: string; readonly directory: string }
+  }
+  readonly data: { readonly [x: string]: JsonValue }
+}
+
+export type ServerConfigUpdateInput = {
+  readonly location?: {
+    readonly location?: { readonly directory?: string | undefined; readonly workspace?: string | undefined } | undefined
+  }["location"]
+  readonly config: { readonly config: { readonly [x: string]: unknown } }["config"]
+}
+
+export type ServerConfigUpdateOutput = {
+  readonly location: {
+    readonly directory: string
+    readonly workspaceID?: string
+    readonly project: { readonly id: string; readonly directory: string }
+  }
+  readonly data: { readonly [x: string]: JsonValue }
+}
+
+export type ServerConfigClaudeImportPreviewInput = {
+  readonly location?: {
+    readonly location?: { readonly directory?: string | undefined; readonly workspace?: string | undefined } | undefined
+  }["location"]
+}
+
+export type ServerConfigClaudeImportPreviewOutput = {
+  readonly found: boolean
+  readonly sources: ReadonlyArray<string>
+  readonly sections: ReadonlyArray<{
+    readonly id: "permissions" | "env" | "mcp" | "hooks" | "paths"
+    readonly count: number
+    readonly items: ReadonlyArray<string>
+  }>
+  readonly skipped: ReadonlyArray<string>
+}
+
+export type ServerConfigClaudeImportApplyInput = {
+  readonly location?: {
+    readonly location?: { readonly directory?: string | undefined; readonly workspace?: string | undefined } | undefined
+  }["location"]
+  readonly sections: { readonly sections: ReadonlyArray<"permissions" | "env" | "mcp" | "hooks" | "paths"> }["sections"]
+}
+
+export type ServerConfigClaudeImportApplyOutput = {
+  readonly applied: ReadonlyArray<{
+    readonly id: "permissions" | "env" | "mcp" | "hooks" | "paths"
+    readonly count: number
+    readonly items: ReadonlyArray<string>
+  }>
+  readonly skipped: ReadonlyArray<string>
+  readonly hooksFile?: string
+}
+
+export type ServerLocalQwenStatusOutput = { readonly report: string; readonly status: unknown }
+
+export type ServerLocalQwenRunInput = { readonly action?: { readonly action?: string | undefined }["action"] }
+
+export type ServerLocalQwenRunOutput = { readonly ok: boolean; readonly report: string; readonly status: unknown }
 
 export type ServerCodeReviewCapabilitiesCapabilitiesOutput = { readonly inputFields: ReadonlyArray<string> }
 
