@@ -256,17 +256,13 @@ export function useServerManagementController(options: { onSelect?: () => void; 
           Authorization: `Basic ${authTokenFromCredentials({ username: http.username, password: http.password })}`,
         }
       : undefined
-    for (const path of ["/api/health", "/global/health"]) {
-      const controller = new AbortController()
-      const timer = setTimeout(() => controller.abort(), 1_500)
-      const status = await fetcher(`${http.url}${path}`, { headers, signal: controller.signal })
-        .then((res) => res.status)
-        .catch(() => 0)
-        .finally(() => clearTimeout(timer))
-      if (status === 401 || status === 403) return true
-      if (status === 0 || status !== 404) return false
-    }
-    return false
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), 1_500)
+    const status = await fetcher(`${http.url}/api/health`, { headers, signal: controller.signal })
+      .then((res) => res.status)
+      .catch(() => 0)
+      .finally(() => clearTimeout(timer))
+    return status === 401 || status === 403
   }
 
   const addMutation = useMutation(() => ({
@@ -294,13 +290,6 @@ export function useServerManagementController(options: { onSelect?: () => void; 
             ? language.t("dialog.server.add.authError")
             : language.t("dialog.server.add.error"),
         })
-        return
-      }
-      if (
-        !settings.general.newLayoutDesigns() &&
-        (await detectServerProtocol(conn.http, platform.fetch ?? globalThis.fetch)) === "v2"
-      ) {
-        setStore("addServer", { error: language.t("dialog.server.add.error") })
         return
       }
 
@@ -354,13 +343,6 @@ export function useServerManagementController(options: { onSelect?: () => void; 
         })
         return
       }
-      if (
-        !settings.general.newLayoutDesigns() &&
-        (await detectServerProtocol(conn.http, platform.fetch ?? globalThis.fetch)) === "v2"
-      ) {
-        setStore("editServer", { error: language.t("dialog.server.add.error") })
-        return
-      }
       if (normalized === input.original.http.url) {
         server.add(conn)
       } else {
@@ -398,10 +380,7 @@ export function useServerManagementController(options: { onSelect?: () => void; 
   )
 
   const sortedItems = createMemo(() => {
-    const raw = items()
-    const list = settings.general.newLayoutDesigns()
-      ? raw
-      : raw.filter((x) => global.ensureServerCtx(x).sdk.protocolKind() !== "v2")
+    const list = items()
     if (!list.length) return list
     const active = current()
     const order = new Map(list.map((url, index) => [url, index] as const))

@@ -340,9 +340,9 @@ export function createServerSession(
     const active = generation(sessionID)
     const request = sessionApi
       ? sessionApi.get({ sessionID }).then(normalizeSessionInfo)
-      : client.session.get({ sessionID }).then((result) => {
-          if (!result.data) throw sessionNotFoundError(sessionID)
-          return result.data
+      : client.v2.session.get({ sessionID }).then((result) => {
+          if (!result.data?.data) throw sessionNotFoundError(sessionID)
+          return normalizeSessionInfo(result.data.data as unknown as Parameters<typeof normalizeSessionInfo>[0])
         })
     const resolved = request.then((result) => {
       if (generations.get(sessionID) !== active) return result
@@ -601,78 +601,22 @@ export function createServerSession(
   }
 
   const fetchMessages = async (sessionID: string, limit: number, before?: string, onAttempt?: () => void) => {
-    if (messageApi && ((await options?.protocol) !== "v1" || isNativeSession(sessionID))) {
-      const currentPage = await fetchV2Messages(sessionID, limit, before, onAttempt)
-      if (!currentPage) throw new Error("Missing message API")
-      if (currentPage.source.length > 0 || before) return currentPage
-      const legacy = await (options?.retry ?? retry)(() => {
-        onAttempt?.()
-        return client.session.messages({ sessionID, limit, before })
-      }).catch(() => undefined)
-      if (!legacy) return currentPage
-      const items = (legacy.data ?? []).filter((item) => !!item?.info?.id)
-      if (!items.length) return currentPage
-      return {
-        session: items.map((item) => cleanMessage(item.info)).sort(compareMessages),
-        part: items.map((item) => ({
-          id: item.info.id,
-          part: item.parts.filter((part) => !!part?.id).sort((a, b) => cmp(a.id, b.id)),
-        })),
-        source: legacyMessageSource(items),
-        sourceMode: before ? ("older" as const) : ("latest" as const),
-        cursor: legacy.response.headers.get("x-next-cursor") ?? undefined,
-        complete: !legacy.response.headers.get("x-next-cursor"),
-      }
-    }
-    const response = await (options?.retry ?? retry)(() => {
-      onAttempt?.()
-      return client.session.messages({ sessionID, limit, before })
-    }).catch(async (error) => {
-      if (!messageApi) throw error
-      const v2Page = await fetchV2Messages(sessionID, limit, before, onAttempt).catch(() => undefined)
-      if (!v2Page) throw error
-      return { v2Page }
-    })
-    if ("v2Page" in response) return response.v2Page
-    const items = (response.data ?? []).filter((item) => !!item?.info?.id)
-    if (!items.length && messageApi) {
-      const v2Page = await fetchV2Messages(sessionID, limit, before, onAttempt).catch(() => undefined)
-      if (v2Page && v2Page.source.length > 0) return v2Page
-    }
-    return {
-      session: items.map((item) => cleanMessage(item.info)).sort(compareMessages),
-      part: items.map((item) => ({
-        id: item.info.id,
-        part: item.parts.filter((part) => !!part?.id).sort((a, b) => cmp(a.id, b.id)),
-      })),
-      source: legacyMessageSource(items),
-      sourceMode: before ? ("older" as const) : ("latest" as const),
-      cursor: response.response.headers.get("x-next-cursor") ?? undefined,
-      complete: !response.response.headers.get("x-next-cursor"),
-    }
+    const currentPage = await fetchV2Messages(sessionID, limit, before, onAttempt)
+    if (!currentPage) throw new Error("Missing message API")
+    return currentPage
   }
 
   const fetchMessage = async (sessionID: string, messageID: string, onAttempt?: () => void) => {
-    if (sessionApi && ((await options?.protocol) !== "v1" || isNativeSession(sessionID))) {
-      const response = await (options?.retry ?? retry)(() => {
-        onAttempt?.()
-        return sessionApi.message({ sessionID, messageID })
-      })
-      markNativeSession(sessionID)
-      const normalized = normalizeSessionMessages(sessionID, [response])
-      const message = normalized.messages[0]
-      if (!message) throw new Error(`Message not found: ${messageID}`)
-      return { message, parts: normalized.parts.get(messageID) ?? [] }
-    }
+    if (!sessionApi) throw new Error("Missing session API")
     const response = await (options?.retry ?? retry)(() => {
       onAttempt?.()
-      return client.session.message({ sessionID, messageID })
+      return sessionApi.message({ sessionID, messageID })
     })
-    if (!response.data?.info?.id) throw new Error(`Message not found: ${messageID}`)
-    return {
-      message: cleanMessage(response.data.info),
-      parts: response.data.parts.filter((part) => !!part?.id).sort((a, b) => cmp(a.id, b.id)),
-    }
+    markNativeSession(sessionID)
+    const normalized = normalizeSessionMessages(sessionID, [response])
+    const message = normalized.messages[0]
+    if (!message) throw new Error(`Message not found: ${messageID}`)
+    return { message, parts: normalized.parts.get(messageID) ?? [] }
   }
 
   const replaceMessages = (sessionID: string, messages: Message[]) => {
@@ -1582,16 +1526,17 @@ export function createServerSession(
     async todo(sessionID: string, request?: { force?: boolean }) {
       touch(sessionID)
       if (data.todo[sessionID] !== undefined && !request?.force) return
-      if ((await options?.protocol) === "v2" || isNativeSession(sessionID)) {
-        if (data.todo[sessionID] === undefined) setData("todo", sessionID, [])
-        return
-      }
       return runInflight(inflightTodo, sessionID, () => {
         const active = generation(sessionID)
-        return (options?.retry ?? retry)(() => client.session.todo({ sessionID })).then((result) => {
-          if (generations.get(sessionID) !== active) return
-          setData("todo", sessionID, reconcile(result.data ?? [], { key: "id" }))
-        })
+        return (options?.retry ?? retry)(() => client.v2.session.todo({ sessionID }))
+          .then((result) => {
+            if (generations.get(sessionID) !== active) return
+            setData("todo", sessionID, reconcile(result.data?.data ?? [], { key: "id" }))
+          })
+          .catch(() => {
+            if (generations.get(sessionID) !== active) return
+            if (data.todo[sessionID] === undefined) setData("todo", sessionID, [])
+          })
       })
     },
     history: {

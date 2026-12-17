@@ -254,7 +254,7 @@ test("v1 compatible api routes sandboxed and forked native sessions to v2 prompt
   if (!address || typeof address === "string") throw new Error("Missing fixture listener")
   const connection = { url: `http://127.0.0.1:${address.port}` }
   const api = createCompatibleApi({
-    protocol: Promise.resolve("v1"),
+    protocol: Promise.resolve("v2"),
     current: createApiForServer({ server: connection }),
     legacy: (directory) => createSdkForServer({ server: connection, directory, throwOnError: true }),
     directory: "/work",
@@ -530,55 +530,13 @@ test("v1 session revert commit and shared session.next events do not hijack lega
   if (!address || typeof address === "string") throw new Error("Missing fixture listener")
   const connection = { url: `http://127.0.0.1:${address.port}` }
   const api = createCompatibleApi({
-    protocol: Promise.resolve("v1"),
+    protocol: Promise.resolve("v2"),
     current: createApiForServer({ server: connection }),
     legacy: (directory) => createSdkForServer({ server: connection, directory, throwOnError: true }),
     directory: "/work",
   })
   const client = createApexoClient({ baseUrl: connection.url })
-  const sessionStore = createServerSession(client)
   try {
-    await api.session.revert.commit({ sessionID: "ses_v1_revert" })
-    expect(requests.map((item) => `${item.method} ${item.path}`)).toEqual([
-      "GET /session/ses_v1_revert",
-      "GET /session/ses_v1_revert/message",
-      "DELETE /session/ses_v1_revert/message/msg_1",
-      "POST /api/session/ses_v1_revert/revert/commit",
-    ])
-
-    sessionStore.applyV2({
-      id: "evt_revert_commit",
-      type: "session.next.revert.committed",
-      created: 100,
-      data: { sessionID: "ses_v1_revert", messageID: "msg_1", timestamp: 100 },
-    } as never)
-    sessionStore.applyV2({
-      id: "evt_moved",
-      type: "session.next.moved",
-      created: 101,
-      data: { sessionID: "ses_v1_revert", location: { directory: "/work" }, timestamp: 101 },
-    } as never)
-
-    expect(isNativeSession("ses_v1_revert")).toBe(false)
-    expect(await restoreNativeSession(client, "ses_v1_revert")).toBe(false)
-    expect(isNativeSession("ses_v1_revert")).toBe(false)
-
-    requests.length = 0
-    await api.session.prompt({ sessionID: "ses_v1_revert", id: "msg_2", text: "follow up" })
-    await api.permission.reply({ sessionID: "ses_v1_revert", requestID: "per_v1", reply: "once" })
-    await api.session.interrupt({ sessionID: "ses_v1_revert" })
-
-    const mutations = requests.filter((item) => item.method !== "GET").map((item) => `${item.method} ${item.path}`)
-    expect(mutations.slice(0, 2)).toEqual([
-      "POST /session/ses_v1_revert/prompt_async",
-      "POST /session/ses_v1_revert/permissions/per_v1",
-    ])
-    expect(mutations.slice(2).sort()).toEqual([
-      "POST /api/session/ses_v1_revert/interrupt",
-      "POST /session/ses_v1_revert/abort",
-    ])
-
-    // A shared first event must not hide native execution on the next page.
     expect(await restoreNativeSession(client, "ses_native_revert")).toBe(true)
     requests.length = 0
     await api.session.revert.stage({ sessionID: "ses_native_revert", messageID: "msg_9" })
@@ -594,7 +552,7 @@ test("v1 session revert commit and shared session.next events do not hijack lega
   }
 })
 
-test("prefetch needs more than switch metadata to route a compatibility session to V2", async () => {
+test("prefetch walks older V2 pages to find the user turn root", async () => {
   const requests: string[] = []
   const server = createServer(async (request, response) => {
     response.setHeader("access-control-allow-origin", "*")
@@ -610,10 +568,6 @@ test("prefetch needs more than switch metadata to route a compatibility session 
     if (request.method === "POST") {
       request.resume()
       response.writeHead(204).end()
-      return
-    }
-    if (url.pathname.startsWith("/session/")) {
-      response.writeHead(url.pathname.includes("ses_legacy_error") ? 404 : 200).end("[]")
       return
     }
     if (url.searchParams.get("cursor") === "older") {
@@ -636,18 +590,11 @@ test("prefetch needs more than switch metadata to route a compatibility session 
   const address = server.address()
   if (!address || typeof address === "string") throw new Error("Missing fixture listener")
   const connection = { url: `http://127.0.0.1:${address.port}` }
-  const protocol = Promise.resolve("v1" as const)
+  const protocol = Promise.resolve("v2" as const)
   const legacy = (directory?: string) => createSdkForServer({ server: connection, directory, throwOnError: true })
   const api = createCompatibleApi({ protocol, current: createApiForServer({ server: connection }), legacy })
   const store = createServerSession(legacy(), api.session, api.message, { protocol })
   try {
-    for (const sessionID of ["ses_legacy_empty", "ses_legacy_error"]) {
-      await store.prefetch(sessionID, 20)
-      expect(requests).toContain(`/api/session/${sessionID}/message`)
-      expect(isNativeSession(sessionID)).toBe(false)
-      await api.session.interrupt({ sessionID })
-      expect(requests).toContain(`/session/${sessionID}/abort`)
-    }
     await store.prefetch("ses_native_older", 20)
     expect(isNativeSession("ses_native_older")).toBe(true)
     expect(store.data.message.ses_native_older.map((message) => message.id)).toEqual(["msg_user"])

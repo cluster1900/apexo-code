@@ -184,7 +184,7 @@ export function CustomProviderForm(
       }
       const sdk = serverSDK()
       const useConfigStorage = editing && props.initial?.storage === "config"
-      if ((await sdk.protocol) === "v2" && !useConfigStorage) {
+      if (!useConfigStorage) {
         const options = result.config.options
         const nextHeaders = editing
           ? headersTouched()
@@ -209,10 +209,10 @@ export function CustomProviderForm(
         )
       } else {
         if (result.key)
-          await sdk.client.auth.set(
-            { providerID: result.providerID, auth: { type: "api", key: result.key } },
-            { throwOnError: true },
-          )
+          await sdk.api.integration.connect.key({
+            integrationID: result.providerID,
+            key: result.key,
+          })
         await serverSync().updateConfig(customProviderConfigPatch(result, serverSync().data.config))
       }
       await serverSync()

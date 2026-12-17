@@ -13,7 +13,7 @@ export function FeedbackDialog(props: { sessionID: string; initialMessage?: stri
   const language = useLanguage()
   const platform = usePlatform()
   const sdk = useSDK()()
-  const api = sdk.protocol.then((protocol) => (protocol === "v2" ? sdk.client.v2.feedback : sdk.client.feedback))
+  const api = Promise.resolve(sdk.client.v2.feedback)
   const lifetime = new AbortController()
   let picker: HTMLInputElement | undefined
   const initial = props.initialMessage?.trim() ?? ""

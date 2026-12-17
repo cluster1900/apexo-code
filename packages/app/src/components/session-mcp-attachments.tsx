@@ -15,22 +15,9 @@ export function createSessionMcpAttachments(
   const dialog = useDialog()
   const command = useCommand()
   const language = useLanguage()
-  const [state, setState] = createStore({ native: false, active: true })
+  const [state, setState] = createStore({ active: true })
   onCleanup(() => setState("active", false))
-  createEffect(() => {
-    const scope = sdk()
-    let active = true
-    setState("native", false)
-    void scope.protocol
-      .then((protocol) => {
-        if (active) setState("native", protocol === "v2")
-      })
-      .catch(() => {})
-    onCleanup(() => {
-      active = false
-    })
-  })
-  const available = () => state.native && !!sessionID()
+  const available = () => !!sessionID()
   const open = async () => {
     const id = sessionID()
     const scope = sdk()

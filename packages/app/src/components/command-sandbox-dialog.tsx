@@ -54,7 +54,6 @@ export function CommandSandboxDialog(props: {
     setState({ pending: true, error: false })
     try {
       if (!props.sessionID) {
-        await sdk.protocol
         const catalog = await sdk.client.v2.sandbox
           .catalog(undefined, { signal: lifetime.signal, throwOnError: true })
           .then((res) => res.data)

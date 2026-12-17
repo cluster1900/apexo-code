@@ -43,11 +43,6 @@ try {
   assert.equal(result?.sessionID, "intended")
   assert.equal(restorationMessage(result), "session.restore.permissionRequired")
   assert.deepEqual(calls, ["POST /api/session/intended/restore"])
-  assert.equal(
-    await restoreSession({ client, protocol: Promise.resolve("v1"), sessionID: "compatibility" }, owner.signal),
-    undefined,
-  )
-  assert.equal(calls.length, 1)
   const failed = await restoreSession(
     { client, protocol: Promise.resolve("v2"), sessionID: "failed" },
     owner.signal,

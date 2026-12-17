@@ -261,7 +261,6 @@ function createServerPermissionState(input: { sdk: ServerSDK; sync: ServerSync }
     if (meta.disposed || !ready()) return
     const related = directoryAliases(directory)
     if (!related) return
-    if (input.sdk.protocolKind() !== "v1") return
     const [childStore] = input.sync.child(directory)
     if (childStore.config.permission !== "allow") return
     if (directoryAutoAccept(store.autoAccept, directory, related) !== undefined) return
@@ -300,22 +299,10 @@ function createServerPermissionState(input: { sdk: ServerSDK; sync: ServerSync }
       })
   }
 
-  const list = async (directory: string) => {
-    if ((await input.sdk.protocol) === "v1") {
-      const [legacyList, v2List] = await Promise.all([
-        input.sdk.client.permission.list({ directory }).then((res) => res.data ?? []),
-        input.sdk.api.permission.request
-          .list({ location: { directory } })
-          .then((result) => result.data.map(normalizePermissionRequest))
-          .catch(() => [] as PermissionRequest[]),
-      ])
-      const seen = new Set(legacyList.map((item) => item.id))
-      return [...legacyList, ...v2List.filter((item) => !seen.has(item.id))]
-    }
-    return input.sdk.api.permission.request
+  const list = async (directory: string) =>
+    input.sdk.api.permission.request
       .list({ location: { directory } })
       .then((result) => result.data.map(normalizePermissionRequest))
-  }
 
   function respondOnce(permission: PermissionRequest, directory?: string) {
     const now = Date.now()
@@ -383,7 +370,7 @@ function createServerPermissionState(input: { sdk: ServerSDK; sync: ServerSync }
     Record<string, { mode: "manual" | "review"; revision: number } | undefined>
   >({})
   const modeReads = new Map<string, Promise<{ mode: "manual" | "review"; revision: number } | undefined>>()
-  const nativeSession = (sessionID: string) => input.sdk.protocolKind() === "v2" || isNativeSession(sessionID)
+  const nativeSession = (_sessionID: string) => true
   const updateMode = (sessionID: string, value: { mode: "manual" | "review"; revision: number }) => {
     if (meta.disposed || (nativeModes[sessionID]?.revision ?? -1) > value.revision) return
     setNativeModes(sessionID, value)

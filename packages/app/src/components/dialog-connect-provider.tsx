@@ -1038,12 +1038,6 @@ function ProviderConnection(props: {
         setFormStore("error", formatError(result.error, language.t("common.requestFailed")))
         return
       }
-      await serverSDK()
-        .client.auth.set({
-          providerID: props.provider,
-          auth: { type: "api", key: rawKey.trim() },
-        })
-        .catch(() => undefined)
       await complete()
     }
 

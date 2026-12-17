@@ -50,7 +50,6 @@ import { createWslServersController } from "./wsl/servers"
 import { registerWslIpcHandlers } from "./wsl/ipc"
 import { spawnWslSidecar } from "./wsl/sidecar"
 import { cleanupStoreFiles } from "./store-cleanup"
-import { startBackgroundCli } from "./background-cli"
 import { setNativeTranslations } from "./native-translations"
 import { migrateRendererStorage } from "./renderer-storage"
 import { checkForUpdates, createUpdaterController } from "./updater"
@@ -67,7 +66,6 @@ const APP_IDS: Record<string, string> = {
 }
 
 const TEST_ONBOARDING = process.env.APEXO_TEST_ONBOARDING === "1"
-const SIDECAR_VERSION = process.env.APEXO_SIDECAR_V2 === "1" ? "v2" : "v1"
 const jsCallStackFeature = "DocumentPolicyIncludeJSCallStacksInCrashReports"
 
 let logger: ReturnType<typeof initLogging>
@@ -245,7 +243,7 @@ const main = Effect.gen(function* () {
     read: () => getStore().get(RUNTIME_PROFILE_KEY),
     write: (profile) => getStore().set(RUNTIME_PROFILE_KEY, profile),
     environment: process.env.APEXO_RUNTIME_PROFILE,
-    supported: SIDECAR_VERSION === "v1",
+    supported: true,
   })
   const activeProfile = runtimeProfile.get().active
   if (activeProfile) process.env.APEXO_RUNTIME_PROFILE = activeProfile
@@ -413,27 +411,10 @@ const main = Effect.gen(function* () {
   )
 
   const loadingTask = yield* Effect.gen(function* () {
-    logger.log("sidecar connection started", { version: SIDECAR_VERSION })
+    logger.log("sidecar connection started")
 
     ensureLoopbackNoProxy()
     useEnvProxy()
-
-    if (SIDECAR_VERSION === "v2") {
-      logger.log("spawning v2 sidecar")
-      const sidecar = yield* Effect.promise(() => startBackgroundCli(logger, shellEnv?.XDG_STATE_HOME))
-      yield* Deferred.succeed(serverReady, {
-        url: sidecar.url,
-        username: sidecar.username,
-        password: sidecar.password,
-      })
-
-      if (process.platform === "win32") {
-        void wslServers.initialize().catch((error) => logger.error("wsl server initialization failed", error))
-      }
-
-      logger.log("loading task finished")
-      return
-    }
 
     const port = yield* Effect.gen(function* () {
       const fromEnv = process.env.APEXO_PORT

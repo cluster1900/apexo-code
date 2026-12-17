@@ -559,7 +559,7 @@ const layer = Layer.effect(
           const archived =
             input.archived === undefined
               ? (row.time_archived ?? undefined)
-              : input.archived === null
+              : input.archived === null || input.archived === 0
                 ? undefined
                 : input.archived
           const info = SessionV1.SessionInfo.make({

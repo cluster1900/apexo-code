@@ -163,7 +163,12 @@ export function NativeMcpManager(props: { allowManageConfig?: boolean } = {}) {
       })
       const addRes = await Promise.race([
         sdk()
-          .client.mcp.add({ name, config })
+          .client.v2.mcp.add({
+            location: sdk().directory ? { directory: sdk().directory } : undefined,
+            name,
+            config,
+          })
+          .then((res) => ({ data: res.data }))
           .catch(() => ({ data: undefined })),
         new Promise<{ data: undefined }>((resolve) => setTimeout(() => resolve({ data: undefined }), 5500)),
       ])
@@ -172,7 +177,7 @@ export function NativeMcpManager(props: { allowManageConfig?: boolean } = {}) {
         error: language.t("common.requestFailed"),
       }
       if (addRes.data && typeof addRes.data === "object") {
-        const entries = addRes.data as Record<string, ReturnType<typeof sync>["data"]["mcp"][string]>
+        const entries = addRes.data as unknown as Record<string, ReturnType<typeof sync>["data"]["mcp"][string]>
         if (name in entries && entries[name]) {
           nextStatus = entries[name]
         }

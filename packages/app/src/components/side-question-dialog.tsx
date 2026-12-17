@@ -14,9 +14,7 @@ export function SideQuestionDialog(props: {
 }) {
   const language = useLanguage()
   const sdk = useSDK()()
-  const api = sdk.protocol.then((protocol) =>
-    protocol === "v2" ? sdk.client.v2.sideQuestion : sdk.client.sideQuestion,
-  )
+  const api = Promise.resolve(sdk.client.v2.sideQuestion)
   let imageInput: HTMLInputElement | undefined
   const clearImages = () => {
     setState({ images: [], imageError: false })
