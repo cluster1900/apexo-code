@@ -29,16 +29,22 @@ export const McpHandler = HttpApiBuilder.group(Api, "server.mcp", (handlers) =>
           yield* configStore
             .writeMcp(location.directory, { name: payload.name, config: payload.config })
             .pipe(
-              Effect.mapError((error) => new ServiceUnavailableError({ message: error.message, service: "mcp" })),
+              Effect.mapError((error) =>
+                error.invalid
+                  ? new InvalidRequestError({ message: error.message, kind: "config" })
+                  : new ServiceUnavailableError({ message: error.message, service: "mcp" }),
+              ),
             )
           if (config.reload) yield* config.reload()
-          yield* runtime.reload().pipe(
-            Effect.mapError((error) =>
-              error.code === "invalid" || error.code === "unsupported"
-                ? new InvalidRequestError({ message: error.message, kind: error.code })
-                : new ServiceUnavailableError({ message: error.message, service: "mcp" }),
-            ),
-          )
+          yield* runtime
+            .reload()
+            .pipe(
+              Effect.mapError((error) =>
+                error.code === "invalid" || error.code === "unsupported"
+                  ? new InvalidRequestError({ message: error.message, kind: error.code })
+                  : new ServiceUnavailableError({ message: error.message, service: "mcp" }),
+              ),
+            )
           return yield* mcp.status
         }),
       )
@@ -46,9 +52,9 @@ export const McpHandler = HttpApiBuilder.group(Api, "server.mcp", (handlers) =>
         response(
           Effect.gen(function* () {
             const mcp = yield* MCP.Service
-            const catalog = yield* mcp.resources().pipe(
-              Effect.mapError((error) => new ServiceUnavailableError({ message: error.message, service: "mcp" })),
-            )
+            const catalog = yield* mcp
+              .resources()
+              .pipe(Effect.mapError((error) => new ServiceUnavailableError({ message: error.message, service: "mcp" })))
             return {
               resources: catalog.resources.map((item) => ({
                 server: item.server,

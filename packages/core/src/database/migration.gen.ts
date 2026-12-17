@@ -64,5 +64,6 @@ export const migrations = (
     import("./migration/20261112130620_review-owner"),
     import("./migration/20261113112329_session-input-origin"),
     import("./migration/20261203135118_custom-providers"),
+    import("./migration/20261217061000_legacy-transcripts"),
   ])
 ).map((module) => module.default) satisfies DatabaseMigration.Migration[]

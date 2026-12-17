@@ -34,7 +34,7 @@ export function isV1(input: unknown) {
   if (typeof mcp === "object" && mcp !== null && !Array.isArray(mcp)) {
     return Object.entries(mcp).some(
       ([k, v]) =>
-        (k !== "timeout" && k !== "servers") ||
+        !["timeout", "servers", "codemode", "defer_tools"].includes(k) ||
         (typeof v === "object" && v !== null && "type" in v && (v.type === "local" || v.type === "remote")),
     )
   }
@@ -155,7 +155,7 @@ function mcp(info: typeof ConfigV1.Info.Type) {
   return { timeout: timeout === undefined ? undefined : { request: timeout }, servers }
 }
 
-function migrateMcp(info: ConfigMCPV1.Info) {
+export function migrateMcp(info: ConfigMCPV1.Info) {
   const disabled = info.enabled === undefined ? undefined : !info.enabled
   if (info.type === "local")
     return {

@@ -446,8 +446,8 @@ export function createPromptSubmit(input: PromptSubmitInput) {
 
     if (isNewSession) {
       if (worktreeSelection === "create") {
-        const createdWorktree = await client.worktree
-          .create({ directory: projectDirectory })
+        const createdWorktree = await client.v2.worktree
+          .create({ location: { directory: projectDirectory } }, { throwOnError: true })
           .then((x) => x.data)
           .catch((err) => {
             showToast({

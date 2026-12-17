@@ -8,6 +8,8 @@ Supported platforms (5 targets for both TUI/CLI and Desktop):
 - Windows (`x64`, `arm64`)
 - Linux (`x64`, `arm64`, glibc)
 
+The current CLI builds require glibc on Linux and AVX2 on x64. For Intel Macs, musl Linux, or older x64 CPUs without AVX2, use the matching CLI archive from [v1.3.7](https://github.com/cluster1900/apexo-code/releases/tag/v1.3.7). Keep both executables together. New releases distribute the CLI through npm.
+
 ## Install the TUI / CLI with npm
 
 Install [Node.js](https://nodejs.org/) 22 or newer, then run:

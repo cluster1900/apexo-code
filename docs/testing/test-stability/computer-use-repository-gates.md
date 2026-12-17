@@ -102,3 +102,13 @@ Both generated checks passed with identical output and all 21 Turbo typecheck ta
 - `GITHUB_ACTIONS=false bun turbo test --concurrency=2` failed batch 13 on macOS arm64. `separate private processes preserve choices and serialize independent preference writers` in `test/v2/mcp-preferences-native.test.ts` reached its 30-second deadline. The expected child responses and zero exit statuses must arrive before the deadline.
 - The runner terminated two child processes. The ensuing assertion recorded exit 143. The original stall's cause remains unknown.
 - From `packages/apexo`, `GITHUB_ACTIONS=false APEXO_TEST_SHARD=13/18 bun run test` passed the unchanged 29-file batch. This replay preserved the assertions and deadlines.
+
+## BUG-20261217-010 macOS launcher reached the default timeout once
+
+**Status.** Investigating. The cause is unconfirmed.
+
+**Scope and reproduction.** On macOS ARM64 with Bun 1.4.4, run `bun test test` from `plugins/computer-use`. The repository tests and an isolated release build were also running during this observation.
+
+**Observed and expected behavior.** The launcher test with a quoted path timed out after 5002 ms and Bun reported one dangling process. The three other tests passed. The launcher should run twice with distinct namespaces, then report a missing helper as an error without writing to standard output.
+
+**Verification and disposition.** The same suite passed 4/4 with `--timeout 30000`. Three subsequent unmodified `bun test test` runs each passed 4/4 with launcher times of 1235, 1103 and 1757 ms. `git diff main -- plugins/computer-use` was empty. Neither the launcher nor the deadline was changed. The reruns do not establish a fix or show that system load caused the original timeout.

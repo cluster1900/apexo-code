@@ -11,6 +11,8 @@ find artifacts/desktop -type f | grep -q .
 cat > release-notes.md <<EOF
 Install the TUI / CLI with \`npm install -g $package_name@${tag#v}\` (macOS Apple Silicon, Windows x64/ARM64, Linux x64/ARM64).
 
+The CLI requires Node.js 22+, glibc on Linux, and AVX2 on x64. For Intel Mac, musl Linux, or x64 baseline archives, see [v1.3.7](https://github.com/$GH_REPO/releases/tag/v1.3.7).
+
 Desktop installers are attached below for macOS Apple Silicon (\`arm64\`), Windows (\`x64\`, \`arm64\`), and Linux (\`x64\`, \`arm64\`). The current macOS build uses an ad-hoc signature without notarization; the Windows build has no publisher certificate.
 
 [Detailed installation guide](https://github.com/$GH_REPO/blob/$tag/docs/installation.md) · [Release automation guide](https://github.com/$GH_REPO/blob/main/docs/releases.md)

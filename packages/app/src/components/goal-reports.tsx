@@ -8,7 +8,7 @@ export default function GoalReports(props: {
   sessionID: string
   goalID: string
   canCleanup: boolean
-  api: Promise<ApexoClient["goal"] | ApexoClient["v2"]["goal"]>
+  api: Promise<ApexoClient["v2"]["goal"]>
 }) {
   const language = useLanguage()
   const lifetime = new AbortController()

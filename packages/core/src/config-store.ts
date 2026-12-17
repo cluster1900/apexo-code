@@ -4,6 +4,7 @@ import path from "path"
 import { applyEdits, modify, parse, type ParseError } from "jsonc-parser"
 import { Context, Effect, Layer, Option, RcMap, Schema } from "effect"
 import { Config } from "./config"
+import { ConfigMCP } from "./config/mcp"
 import { ClaudeImport } from "./config/claude-import"
 import { makeGlobalNode } from "./effect/app-node"
 import { Flag } from "./flag/flag"
@@ -13,6 +14,7 @@ import { LEGACY_CONFIG_NAME } from "./legacy-compat"
 import { Location } from "./location"
 import { LocationServiceMap } from "./location-service-map"
 import { AbsolutePath } from "./schema"
+import { ConfigMCPV1 } from "./v1/config/mcp"
 import { ConfigV1 } from "./v1/config/config"
 import { ConfigMigrateV1 } from "./v1/config/migrate"
 
@@ -55,50 +57,62 @@ function deepMerge(target: Record<string, unknown>, source: Record<string, unkno
   return out
 }
 
-function redactSecret<T>(value: T): T {
-  if (typeof value !== "string" || !value.length) return value
-  if (/^\{(env|file):[^}]+\}$/.test(value)) return value
-  return "***" as T
-}
-
-function redactProvidersMap(value: unknown) {
-  if (!isRecord(value)) return value
-  return Object.fromEntries(
-    Object.entries(value).map(([key, item]) => {
-      if (!isRecord(item) || !isRecord(item.options) || !("apiKey" in item.options)) return [key, item]
-      return [key, { ...item, options: { ...item.options, apiKey: redactSecret(item.options.apiKey) } }]
-    }),
+function sensitive(keys: string[]) {
+  if (!["provider", "providers", "mcp"].includes(keys[0])) return false
+  return (
+    ["headers", "environment"].includes(keys.at(-2) ?? "") ||
+    /(?:api.?key|secret|password|token$|authorization$|cookie$|credential|private.?key)/i.test(keys.at(-1) ?? "")
   )
 }
 
-function redactMcpMap(value: unknown) {
-  if (!isRecord(value)) return value
-  return Object.fromEntries(
-    Object.entries(value).map(([key, item]) => {
-      if (!isRecord(item) || !isRecord(item.oauth) || !("clientSecret" in item.oauth)) return [key, item]
-      return [key, { ...item, oauth: { ...item.oauth, clientSecret: redactSecret(item.oauth.clientSecret) } }]
-    }),
-  )
+function mapSecrets(value: unknown, keys: string[], previous?: unknown, writing = false): unknown {
+  if (Array.isArray(value))
+    return value.map((item, index) =>
+      mapSecrets(item, keys, Array.isArray(previous) ? previous[index] : undefined, writing),
+    )
+  if (isRecord(value))
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]) => [
+        key,
+        mapSecrets(item, [...keys, key], isRecord(previous) ? previous[key] : undefined, writing),
+      ]),
+    )
+  if (typeof value !== "string" || !value || !sensitive(keys) || /^\{(env|file):[^}]+\}$/.test(value)) return value
+  if (writing) return value === "***" ? previous : value
+  return "***"
 }
 
 export function redactConfigSecrets(config: ConfigRecord): ConfigRecord {
-  const out: ConfigRecord = { ...config }
-  if ("provider" in out) out.provider = redactProvidersMap(out.provider)
-  if ("providers" in out) out.providers = redactProvidersMap(out.providers)
-  if ("mcp" in out) out.mcp = redactMcpMap(out.mcp)
-  return out
+  return Object.fromEntries(Object.entries(config).map(([key, value]) => [key, mapSecrets(value, [key])]))
 }
 
-function patchJsonc(raw: string, patch: Record<string, unknown>, keyPath: string[] = []): string {
+function patchJsonc(
+  raw: string,
+  current: ConfigRecord,
+  patch: ConfigRecord,
+  native: boolean,
+  keyPath: string[] = [],
+): string {
   let content = raw
   for (const [key, value] of Object.entries(patch)) {
     if (value === undefined) continue
     const nextPath = [...keyPath, key]
-    if (isRecord(value) && Object.keys(value).length > 0) {
-      content = patchJsonc(content, value, nextPath)
+    const previous = current[key]
+    // A redacted GET response must be safe to send back unedited.
+    if (value === "***" && sensitive(nextPath)) continue
+    const server =
+      keyPath[0] === "mcp" && (native ? keyPath.length === 2 && keyPath[1] === "servers" : keyPath.length === 1)
+    const remove = server && value === null
+    if (remove && !Object.hasOwn(current, key)) continue
+    if (
+      isRecord(value) &&
+      (isRecord(previous) || (previous === undefined && Object.keys(value).length)) &&
+      !(server && isRecord(previous) && value.type && previous.type !== value.type)
+    ) {
+      content = patchJsonc(content, isRecord(previous) ? previous : {}, value, native, nextPath)
       continue
     }
-    const edits = modify(content, nextPath, value, {
+    const edits = modify(content, nextPath, remove ? undefined : mapSecrets(value, nextPath, previous, true), {
       formattingOptions: { tabSize: 2, insertSpaces: true, eol: "\n" },
     })
     content = applyEdits(content, edits)
@@ -108,6 +122,8 @@ function patchJsonc(raw: string, patch: Record<string, unknown>, keyPath: string
 
 const CONFIG_NAMES = ["apexo.jsonc", "apexo.json", `${LEGACY_CONFIG_NAME}.jsonc`, `${LEGACY_CONFIG_NAME}.json`]
 const decodeOptions = { errors: "all", onExcessProperty: "ignore", propertyOrder: "original" } as const
+const decodeServer = Schema.decodeUnknownOption(ConfigMCP.Server, { onExcessProperty: "error" })
+const decodeLegacyServer = Schema.decodeUnknownOption(ConfigMCPV1.Info, { onExcessProperty: "error" })
 const decodeInfo = Schema.decodeUnknownOption(Config.Info, decodeOptions)
 const decodeV1Info = Schema.decodeUnknownOption(ConfigV1.Info, decodeOptions)
 
@@ -125,6 +141,43 @@ function parseRecordText(raw: string): ConfigRecord | undefined {
   return parsed
 }
 
+// CLI and Desktop send flat server edits. Keep the destination document in its own dialect.
+export function patchConfig(raw: string, patch: ConfigRecord) {
+  const current = parseRecordText(raw)
+  if (!current) throw new Error("Invalid configuration")
+  const changes = { ...patch }
+  if (
+    isRecord(patch.mcp) &&
+    Object.values(patch.mcp).every(
+      (value) => value === null || (isRecord(value) && (value.type === "local" || value.type === "remote")),
+    )
+  ) {
+    const edits = Object.entries(patch.mcp)
+    const legacy = ConfigMigrateV1.isV1(current) || ConfigMigrateV1.isV1({ ...patch, mcp: undefined })
+    // Keep fresh CLI files compatible with flat clients unless a native option was requested.
+    const native =
+      !legacy &&
+      (Object.keys(current).length > 0 ||
+        edits.some(([, value]) => value !== null && Option.isNone(decodeLegacyServer(value))))
+    if (native) {
+      changes.mcp = {
+        servers: Object.fromEntries(
+          edits.map(([name, value]) => {
+            if (value === null || Option.isSome(decodeServer(value))) return [name, value]
+            const server = decodeLegacyServer(value)
+            if (Option.isNone(server)) throw new Error("Invalid MCP configuration")
+            return [name, ConfigMigrateV1.migrateMcp(server.value)]
+          }),
+        ),
+      }
+    }
+  }
+  const next = patchJsonc(raw, current, changes, !ConfigMigrateV1.isV1(current) && !ConfigMigrateV1.isV1(changes))
+  const candidate = parseRecordText(next)
+  if (!candidate || !isValidConfigDocument(candidate)) throw new Error("Invalid configuration")
+  return next
+}
+
 const layer = Layer.effect(
   Service,
   Effect.gen(function* () {
@@ -138,10 +191,9 @@ const layer = Layer.effect(
       const raw = yield* fs
         .readFileString(file)
         .pipe(Effect.mapError((error) => new Failure({ message: `Failed to read config ${file}: ${String(error)}` })))
-      const errors: ParseError[] = []
-      const parsed = parse(raw, errors, { allowTrailingComma: true })
-      if (errors.length > 0 || !isRecord(parsed)) return { file, raw, data: {} as ConfigRecord }
-      return { file, raw, data: parsed }
+      const data = parseRecordText(raw)
+      if (!data) return yield* new Failure({ message: "Invalid configuration", invalid: true })
+      return { file, raw, data }
     })
 
     const resolveExistingFile = Effect.fnUntraced(function* (dir: string) {
@@ -166,18 +218,16 @@ const layer = Layer.effect(
       const existing = yield* resolveExistingFile(dir)
       const target = existing ?? path.join(dir, "apexo.json")
       const loaded = existing ? yield* readConfigFile(existing) : undefined
-      const candidate = deepMerge(loaded?.data ?? {}, patch)
-      // Validate before writing without expanding `{env:...}` placeholders so
-      // malformed patches never touch disk or echo resolved secrets.
-      if (!isValidConfigDocument(candidate)) {
-        return yield* Effect.fail(new Failure({ message: "Invalid configuration", invalid: true }))
-      }
-      const next = target.endsWith(".jsonc") && loaded
-        ? patchJsonc(loaded.raw, patch)
-        : JSON.stringify(candidate, null, 2) + "\n"
+      // Validate the actual edits without expanding environment or file references.
+      const next = yield* Effect.try({
+        try: () => patchConfig(loaded?.raw ?? "{}\n", patch),
+        catch: () => new Failure({ message: "Invalid configuration", invalid: true }),
+      })
       yield* fs
         .writeFileString(target, next)
-        .pipe(Effect.mapError((error) => new Failure({ message: `Failed to write config ${target}: ${String(error)}` })))
+        .pipe(
+          Effect.mapError((error) => new Failure({ message: `Failed to write config ${target}: ${String(error)}` })),
+        )
       const reloaded = yield* readDirConfig(dir)
       return reloaded
     })

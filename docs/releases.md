@@ -19,6 +19,8 @@ an explicit version for a build without publishing.
   versions come from the tag, independently of development workspace versions.
   Consumers need Node.js 22 or newer, without a separate Bun installation.
 
+The current CLI builds require glibc on Linux and AVX2 on x64. For Intel Macs, musl Linux, or older x64 CPUs without AVX2, use the matching CLI archive from [v1.3.7](https://github.com/cluster1900/apexo-code/releases/tag/v1.3.7). Keep both executables together. New releases distribute the CLI through npm.
+
 The release job waits for all five native CLI npm installation smoke tests and
 all five Desktop packaging jobs. It verifies `--version` through the installed
 launcher before publishing artifacts.

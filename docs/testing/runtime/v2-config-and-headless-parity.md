@@ -70,3 +70,27 @@ All 7 CI verification gates executed sequentially and passed on branch `remove-v
 5. `(cd packages/app && bun run test:unit)` — exit 0 (139/139 passed across 31 files)
 6. `(cd packages/apexo && bun run test:httpapi)` — exit 0 (`coverage`, `auth`, `effect`: `pass=224 fail=0 skip=0 missing=0 extra=0`, 204 V2 routes)
 7. `(cd packages/apexo && bun script/build-node.ts) && node packages/apexo/bin/apexo --version` — exit 0 (`packages/apexo/dist/node/node.js` built cleanly)
+
+## BUG-20261217-006 Config edits exposed credentials and replaced malformed files
+
+**Scope.** Global and location configuration GET/PATCH, CLI MCP edits and the config file writer.
+
+**Observed and expected behavior.** The V2 response included literal provider API keys and MCP OAuth client secrets. A username change replaced an unreadable JSON document. Reads and update responses should mask secrets, round trips should preserve real credentials, and failed edits should leave the file unchanged.
+
+**Reproduction.** Store synthetic secrets in `providers.demo.api.settings.apiKey`, a model override, request headers, MCP environment and `mcp.servers.demo.oauth.client_secret`. Inspect the PATCH and GET results, submit the masked config again, and inspect the file. Repeat a username patch with truncated JSON and with an array as the JSONC root.
+
+**Cause and fix.** Masking only visited compatibility fields. Invalid documents were treated as empty objects. ConfigStore now traverses both provider and MCP shapes, retains environment/file references, and preserves stored values when masked fields are sent back. It rejects parse errors and non-object roots and validates the rendered JSONC before writing.
+
+**Verification.** From `packages/apexo`, `bun test ./test/server/httpapi-v2-cleanup.test.ts` passed. Response bodies contained no synthetic credentials, the saved secrets survived a read/write cycle and malformed files remained byte-identical after HTTP 400.
+
+## BUG-20261217-007 MCP settings crossed configuration scopes and dialects
+
+**Scope.** CLI MCP editing, the V2 MCP add route, global settings and the Desktop MCP manager.
+
+**Observed and expected behavior.** Adding a server to a native file could fail with HTTP 503. Adding through Settings wrote both the project and global files. Deleting an item removed it from the display, then it returned after a reload. An edit should persist once at the selected scope, preserve unrelated servers and retain the destination dialect.
+
+**Reproduction.** With an existing disabled server under `mcp.servers`, submit a flat server edit with a numeric timeout and OAuth client secret. Add, rename and delete a server through Settings, then inspect both the global and project documents after reloading the browser.
+
+**Cause and fix.** The writes mixed flat and native keys, and omitted names survived deep merges. The manager updated local state before either write succeeded. It now waits for the global update, uses explicit null entries for removal, and refreshes the runtime after success. The CLI and API share a JSONC editor which translates compatibility edits on native files and preserves the disabled flag, timeouts, OAuth settings and comments.
+
+**Verification.** From `packages/apexo`, `bun test ./test/server/httpapi-v2-cleanup.test.ts ./test/cli/mcp-add.test.ts` covered both dialects and native disabled startup. The focused four-file run passed 11 tests. A production App browser run against an isolated CLI server confirmed global add, rename and deletion, retained a sibling after reload, and created no project configuration file.

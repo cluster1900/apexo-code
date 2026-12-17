@@ -126,6 +126,13 @@ export const SessionHandler = HttpApiBuilder.group(Api, "server.session", (handl
                 messages: ctx.payload.messages,
               })
               .pipe(
+                Effect.catchTag("Session.ArchiveError", (error) =>
+                  Effect.fail(
+                    error.conflict
+                      ? new ConflictError({ message: error.message })
+                      : new InvalidRequestError({ message: error.message }),
+                  ),
+                ),
                 Effect.catchTag("Session.NotFoundError", (error) =>
                   Effect.fail(new SessionNotFoundError({ sessionID: error.sessionID, message: "Session not found" })),
                 ),
@@ -336,8 +343,7 @@ export const SessionHandler = HttpApiBuilder.group(Api, "server.session", (handl
                   ),
                 "MoveSession.CaptureChangesError": (error) =>
                   Effect.fail(new ConflictError({ message: error.message })),
-                "MoveSession.ApplyChangesError": (error) =>
-                  Effect.fail(new ConflictError({ message: error.message })),
+                "MoveSession.ApplyChangesError": (error) => Effect.fail(new ConflictError({ message: error.message })),
                 "MoveSession.ResetSourceChangesError": (error) =>
                   Effect.fail(new UnknownError({ message: error.message })),
               }),

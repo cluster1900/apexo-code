@@ -92,6 +92,29 @@ const layer = Layer.effect(
       yield* proc.run(cmd, { timeout: "5 minutes" }).pipe(Effect.ignore)
     })
 
+    const failure = (error: { message: string }) => new Failure({ code: "failed", message: error.message })
+    const linkedWorktree = Effect.fnUntraced(function* (repo: Git.Repository, input: string) {
+      const invalid = new Failure({ code: "failed", message: "Expected a linked worktree of this project" })
+      if (!path.isAbsolute(input)) return yield* invalid
+      const directory = AbsolutePath.make(yield* fs.realPath(input).pipe(Effect.mapError(() => invalid)))
+      const entries = yield* git.worktree.list(repo).pipe(Effect.mapError(failure))
+      const linked = entries.some(
+        (entry) => entry.kind === "linked" && path.relative(entry.directory, directory) === "",
+      )
+      if (!linked) return yield* invalid
+
+      // A stale registration may now point into another checkout or its parent.
+      const target = yield* git.repo.discover(directory)
+      if (!target || path.relative(target.worktree, directory) !== "") return yield* invalid
+      const common = yield* fs.realPath(repo.commonDirectory).pipe(Effect.mapError(() => invalid))
+      if (
+        (yield* fs.realPath(target.commonDirectory).pipe(Effect.mapError(() => invalid))) !== common ||
+        (yield* fs.realPath(target.gitDirectory).pipe(Effect.mapError(() => invalid))) === common
+      )
+        return yield* invalid
+      return directory
+    })
+
     return Service.of({
       create: Effect.fn("WorktreeV2.create")(function* (input) {
         const repo = yield* git.repo.discover(location.project.directory)
@@ -167,21 +190,14 @@ const layer = Layer.effect(
         if (!repo) {
           return yield* new Failure({ code: "not_git", message: "Worktrees are only supported for git projects" })
         }
-        const directory = AbsolutePath.make(path.resolve(input.directory))
+        const directory = yield* linkedWorktree(repo, input.directory)
         const branchRes = yield* proc
           .run(ChildProcess.make("git", ["symbolic-ref", "--quiet", "--short", "HEAD"], { cwd: directory }))
           .pipe(Effect.catch(() => Effect.succeed(undefined)))
         const branch = branchRes && branchRes.exitCode === 0 ? branchRes.stdout.toString("utf8").trim() : undefined
 
-        const removeRes = yield* proc
-          .run(ChildProcess.make("git", ["worktree", "remove", "--force", directory], { cwd: repo.worktree }))
-          .pipe(Effect.mapError((error) => new Failure({ code: "failed", message: error.message })))
-        if (removeRes.exitCode !== 0 && (yield* fs.existsSafe(directory))) {
-          yield* fs
-            .remove(directory, { recursive: true, force: true })
-            .pipe(Effect.mapError((error) => new Failure({ code: "failed", message: String(error) })))
-          yield* proc.run(ChildProcess.make("git", ["worktree", "prune"], { cwd: repo.worktree })).pipe(Effect.ignore)
-        }
+        // Git owns removal, including the protections for locked worktrees.
+        yield* git.worktree.remove({ repository: repo, directory, force: true }).pipe(Effect.mapError(failure))
         if (branch && branch.startsWith("apexo/")) {
           yield* proc
             .run(ChildProcess.make("git", ["branch", "-D", branch], { cwd: repo.worktree }))
@@ -226,10 +242,7 @@ const layer = Layer.effect(
         if (!repo) {
           return yield* new Failure({ code: "not_git", message: "Worktrees are only supported for git projects" })
         }
-        const directory = AbsolutePath.make(path.resolve(input.directory))
-        if (directory === repo.worktree) {
-          return yield* new Failure({ code: "failed", message: "Cannot reset the primary project worktree" })
-        }
+        const directory = yield* linkedWorktree(repo, input.directory)
         const defaultBranch = (yield* git.history.defaultRemoteBranch(repo)) ?? "HEAD"
         const resetRes = yield* proc
           .run(ChildProcess.make("git", ["reset", "--hard", defaultBranch], { cwd: directory }))
@@ -240,7 +253,11 @@ const layer = Layer.effect(
             message: resetRes.stderr.toString("utf8").trim() || "Failed to reset worktree",
           })
         }
-        yield* proc.run(ChildProcess.make("git", ["clean", "-fdx"], { cwd: directory })).pipe(Effect.ignore)
+        const clean = yield* proc
+          .run(ChildProcess.make("git", ["clean", "-fdx"], { cwd: directory }))
+          .pipe(Effect.mapError(failure))
+        if (clean.exitCode !== 0)
+          return yield* failure({ message: clean.stderr.toString("utf8").trim() || "Failed to clean worktree" })
         yield* database.db
           .insert(ProjectTable)
           .values({
@@ -268,5 +285,14 @@ const layer = Layer.effect(
 export const node = makeLocationNode({
   service: Service,
   layer,
-  deps: [Location.node, Global.node, FSUtil.node, Git.node, AppProcess.node, Database.node, ProjectDirectories.node, EventV2.node],
+  deps: [
+    Location.node,
+    Global.node,
+    FSUtil.node,
+    Git.node,
+    AppProcess.node,
+    Database.node,
+    ProjectDirectories.node,
+    EventV2.node,
+  ],
 })

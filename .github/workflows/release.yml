@@ -192,6 +192,7 @@ jobs:
     env:
       APEXO_VERSION: ${{ needs.version.outputs.version }}
       APEXO_CHANNEL: prod
+      APEXO_NPM_PACKAGE: ${{ vars.NPM_PACKAGE || 'apexo-code' }}
       APEXO_UNSIGNED: "1"
       NODE_OPTIONS: --max-old-space-size=6144
       CSC_IDENTITY_AUTO_DISCOVERY: "false"

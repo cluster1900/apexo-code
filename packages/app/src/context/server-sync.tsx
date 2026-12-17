@@ -136,12 +136,7 @@ export const loadMcpResourcesQuery = (
     placeholderData: {},
   })
 
-export const loadLspQuery = (
-  scope: ServerScope,
-  directory: string,
-  sdk: ApexoClient,
-  _protocol?: Promise<"v2">,
-) =>
+export const loadLspQuery = (scope: ServerScope, directory: string, sdk: ApexoClient, _protocol?: Promise<"v2">) =>
   queryOptions<LspConnectionStatus[]>({
     queryKey: [scope, directory, "lsp"] as const,
     queryFn: async ({ signal }) =>
@@ -416,7 +411,8 @@ export function createServerSyncContextInner(serverSDK: ServerSDK) {
             api: serverSDK.api.session,
             directory,
             limit,
-          }).then((x) => {
+          })
+            .then((x) => {
               const nonArchived = (x.data ?? [])
                 .filter((s) => !!s?.id)
                 .filter((s) => !s.time?.archived)
@@ -669,9 +665,10 @@ export function createServerSyncContextInner(serverSDK: ServerSDK) {
   }
 
   const updateConfigMutation = useMutation(() => ({
-    mutationFn: (config: Config) =>
-      serverSDK.client.v2.config.updateGlobal({ config: config as Record<string, unknown> }),
-    onSuccess: () => {
+    mutationFn: (config: Config | { mcp: Record<string, unknown> }) =>
+      serverSDK.client.v2.config.updateGlobal({ config }, { throwOnError: true }),
+    onSuccess: (response) => {
+      queryClient.setQueryData(queryOptionsApi.globalConfig().queryKey, response.data as Config)
       bootstrap.refetch()
       // Invalidate all provider queries so newly configured custom providers
       // appear immediately in the available provider list across all directories.

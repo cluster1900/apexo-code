@@ -14,7 +14,7 @@ import { Global } from "@apexo/core/global"
 import { LEGACY_APP_DIR_NAME, LEGACY_CONFIG_DIR, LEGACY_CONFIG_NAME } from "@apexo/core/legacy-compat"
 import { rm } from "node:fs/promises"
 import path from "path"
-import { modify, applyEdits, parse } from "jsonc-parser"
+import { ConfigStore } from "@apexo/core/config-store"
 import { Filesystem } from "@/util/filesystem"
 
 type McpServerConfig = typeof ConfigMCP.Server.Type
@@ -72,42 +72,15 @@ async function resolveConfigPath(baseDir: string, global = false) {
 }
 
 async function addMcpToConfig(name: string, mcpConfig: Record<string, unknown>, configPath: string) {
-  let text = "{}"
-  if (await Filesystem.exists(configPath)) {
-    const existing = await Filesystem.readText(configPath)
-    if (existing.trim()) text = existing
-  }
-
-  const edits = modify(text, ["mcp", name], mcpConfig, {
-    formattingOptions: { tabSize: 2, insertSpaces: true },
-  })
-  const result = applyEdits(text, edits)
-
-  await Filesystem.write(configPath, result)
+  const text = (await Filesystem.exists(configPath)) ? await Filesystem.readText(configPath) : "{}\n"
+  await Filesystem.write(configPath, ConfigStore.patchConfig(text, { mcp: { [name]: mcpConfig } }))
   return configPath
 }
 
 async function removeMcpFromConfig(name: string, configPath: string) {
   if (!(await Filesystem.exists(configPath))) return false
   const text = await Filesystem.readText(configPath)
-  if (!text.trim()) return false
-  const parsed = parse(text, [], { allowTrailingComma: true })
-  if (!parsed || typeof parsed !== "object" || !("mcp" in parsed) || !parsed.mcp || typeof parsed.mcp !== "object") {
-    return false
-  }
-  const mcpObj = parsed.mcp as Record<string, unknown>
-  const keyPath =
-    name in mcpObj
-      ? ["mcp", name]
-      : mcpObj.servers && typeof mcpObj.servers === "object" && name in (mcpObj.servers as Record<string, unknown>)
-        ? ["mcp", "servers", name]
-        : undefined
-  if (!keyPath) return false
-  const edits = modify(text, keyPath, undefined, {
-    formattingOptions: { tabSize: 2, insertSpaces: true },
-  })
-  if (edits.length === 0) return false
-  const next = applyEdits(text, edits)
+  const next = ConfigStore.patchConfig(text, { mcp: { [name]: null } })
   if (next === text) return false
   await Filesystem.write(configPath, next)
   return true
@@ -363,7 +336,11 @@ export const McpLogoutCommand = effectCmd({
       return
     }
 
-    const identity = McpOAuth.identity({ directory: location.directory, workspaceID: location.workspaceID }, match[0], match[1])
+    const identity = McpOAuth.identity(
+      { directory: location.directory, workspaceID: location.workspaceID },
+      match[0],
+      match[1],
+    )
     yield* Effect.promise(() => rm(McpOAuthStore.file(global.data, identity), { force: true }))
     prompts.log.success(`Removed OAuth credentials for ${serverName}`)
     prompts.outro("Done")
@@ -563,7 +540,7 @@ export const McpAddCommand = effectCmd({
               if (prompts.isCancel(secret)) throw new UI.CancelledError()
               clientSecret = secret
             }
-            mcpConfig.oauth = { client_id: clientId, ...(clientSecret ? { client_secret: clientSecret } : {}) }
+            mcpConfig.oauth = { clientId, ...(clientSecret ? { clientSecret } : {}) }
           } else {
             mcpConfig.oauth = {}
           }
@@ -627,9 +604,7 @@ export const McpDebugCommand = effectCmd({
     prompts.log.info(`URL: ${serverConfig.url}`)
     prompts.log.info(`Status: ${status?.status ?? "unknown"}`)
     if (status?.authentication) {
-      prompts.log.info(
-        `Stored OAuth credentials: ${status.authentication.credentials === "available" ? "yes" : "no"}`,
-      )
+      prompts.log.info(`Stored OAuth credentials: ${status.authentication.credentials === "available" ? "yes" : "no"}`)
       if (status.authentication.flow) {
         prompts.log.info(`Auth flow: ${status.authentication.flow.phase}`)
       }

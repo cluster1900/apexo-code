@@ -42,26 +42,6 @@ export const ImportCommand = effectCmd({
         () => new CliError({ message: "Invalid session archive: expected session info, messages and parts." }),
       ),
     )
-    const infoId = typeof archive.info.id === "string" ? archive.info.id : undefined
-    if (infoId) {
-      for (const raw of archive.messages) {
-        if (!raw || typeof raw !== "object" || !("info" in raw) || !("parts" in raw)) continue
-        const msgInfo = raw.info as { id?: unknown; sessionID?: unknown } | undefined
-        const msgParts = Array.isArray(raw.parts) ? (raw.parts as Array<{ sessionID?: unknown; messageID?: unknown }>) : []
-        if (
-          (msgInfo?.sessionID !== undefined && msgInfo.sessionID !== infoId) ||
-          msgParts.some(
-            (part) =>
-              (part.sessionID !== undefined && part.sessionID !== msgInfo?.sessionID) ||
-              (part.messageID !== undefined && part.messageID !== msgInfo?.id),
-          )
-        ) {
-          return yield* new CliError({
-            message: "Invalid session archive: message or part ownership does not match.",
-          })
-        }
-      }
-    }
     const created = yield* sessions
       .importArchive({
         location: { directory: location.directory, workspaceID: location.workspaceID },

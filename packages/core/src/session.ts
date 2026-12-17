@@ -7,7 +7,7 @@ import { CommandSandboxPaths } from "./command-sandbox/paths"
 import { CommandSandboxPolicy } from "./command-sandbox/policy"
 import { SessionCommandSandbox } from "./session/command-sandbox"
 import { SessionHistoryCopy } from "./session/history-copy"
-import { SessionIncarnation } from "./session/incarnation"
+import { convertImportedMessage } from "./session/archive"
 import { Sandbox } from "@apexo/schema/sandbox"
 import { SessionRemoval } from "./session/removal"
 export * as SessionV2 from "./session"
@@ -117,6 +117,11 @@ type CompactInput = {
   sessionID: SessionSchema.ID
 }
 
+export class ArchiveError extends Schema.TaggedErrorClass<ArchiveError>()("Session.ArchiveError", {
+  message: Schema.String,
+  conflict: Schema.Boolean,
+}) {}
+
 export class NotFoundError extends Schema.TaggedErrorClass<NotFoundError>()("Session.NotFoundError", {
   sessionID: SessionSchema.ID,
 }) {}
@@ -188,7 +193,7 @@ export interface Interface {
     title?: string
     info?: Record<string, unknown>
     messages: ReadonlyArray<unknown>
-  }) => Effect.Effect<SessionSchema.Info, NotFoundError | CommandSandboxPolicy.Failure>
+  }) => Effect.Effect<SessionSchema.Info, NotFoundError | CommandSandboxPolicy.Failure | ArchiveError>
   readonly children: (sessionID: SessionSchema.ID) => Effect.Effect<SessionSchema.Info[], NotFoundError>
   readonly diff: (sessionID: SessionSchema.ID) => Effect.Effect<FileDiff.Info[], NotFoundError>
   readonly messages: (input: {
@@ -318,130 +323,169 @@ const layer = Layer.effect(
             Effect.fail(new NotFoundError({ sessionID: target.sessionID })),
           ),
         )
+    const createSession = Effect.fn("V2Session.create")(function* (
+      input: CreateInput,
+      messages?: readonly SessionMessage.Message[],
+    ) {
+      const sessionID = input.id ?? SessionSchema.ID.create()
+      const claim = yield* lifecycle.capture(sessionID).pipe(Effect.mapError(() => new NotFoundError({ sessionID })))
+      return yield* lifecycle
+        .owned(
+          claim,
+          Effect.gen(function* () {
+            const adopt = (recorded: SessionSchema.Info) =>
+              messages
+                ? Effect.succeed(recorded)
+                : policies.adopt(sessionID, input.commandSandbox).pipe(Effect.as(recorded))
+            const recorded = yield* store.get(sessionID)
+            if (recorded) return { existing: true, session: yield* adopt(recorded) }
+            const parent = input.parentID
+              ? yield* Effect.gen(function* () {
+                  if (!(yield* store.get(input.parentID!)))
+                    return yield* new NotFoundError({ sessionID: input.parentID! })
+                  const captured = yield* policies.capture(input.parentID!)
+                  yield* policies.adopt(input.parentID!, input.commandSandbox)
+                  return captured
+                })
+              : undefined
+            // Backend probing and Location construction never hold a Session write lease.
+            const policy =
+              parent || !input.commandSandbox || input.commandSandbox === "off"
+                ? CommandSandboxPolicy.off
+                : yield* Effect.gen(function* () {
+                    const sandbox = yield* CommandSandbox.Service
+                    return yield* sandbox.preflight(input.commandSandbox!)
+                  }).pipe(
+                    Effect.provide(locations.get(input.location)),
+                    Effect.mapError((error) =>
+                      error instanceof CommandSandboxPolicy.Failure
+                        ? error
+                        : new CommandSandboxPolicy.Failure({
+                            code: "unavailable",
+                            message: "The command sandbox Location could not be prepared.",
+                          }),
+                    ),
+                  )
+            const project = yield* projects.resolve(input.location.directory)
+            const prepared = parent
+              ? yield* policies.prepareChild(parent, sessionID)
+              : yield* policies.prepareRoot(sessionID, policy)
+            const create = Effect.gen(function* () {
+              const recorded = yield* store.get(sessionID)
+              if (recorded) return { existing: true, session: yield* adopt(recorded) }
+              yield* db
+                .insert(ProjectTable)
+                .values({ id: project.id, worktree: project.directory, vcs: project.vcs?.type, sandboxes: [] })
+                .onConflictDoNothing()
+                .run()
+                .pipe(Effect.orDie)
+              const now = Date.now()
+              const info = SessionV1.SessionInfo.make({
+                id: sessionID,
+                parentID: input.parentID,
+                metadata: input.metadata,
+                slug: Slug.create(),
+                version: InstallationVersion,
+                projectID: project.id,
+                directory: input.location.directory,
+                path: path.relative(project.directory, input.location.directory).replaceAll("\\", "/"),
+                workspaceID: input.location.workspaceID ? WorkspaceV2.ID.make(input.location.workspaceID) : undefined,
+                title: input.title ?? `New session - ${new Date(now).toISOString()}`,
+                agent: input.agent,
+                model: input.model
+                  ? {
+                      id: ModelV2.ID.make(input.model.id),
+                      providerID: input.model.providerID,
+                      variant: input.model.variant,
+                    }
+                  : undefined,
+                cost: 0,
+                tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
+                permission: input.permissions?.length
+                  ? input.permissions.map((rule) => ({
+                      permission: rule.action,
+                      pattern: rule.resource,
+                      action: rule.effect,
+                    }))
+                  : undefined,
+                time: { created: now, updated: now },
+              })
+              const projected = yield* events
+                .publish(
+                  SessionV1.Event.Created,
+                  { sessionID, info },
+                  {
+                    location: input.location,
+                    id: prepared.eventID,
+                    commit: () => prepared.commit.pipe(Effect.orDie),
+                  },
+                )
+                .pipe(
+                  Effect.as({ type: "created" } as const),
+                  Effect.catchDefect((defect) => {
+                    if (defect instanceof CommandSandboxPolicy.Failure) return Effect.fail(defect)
+                    if (!(defect instanceof SessionProjector.SessionAlreadyProjected)) return Effect.die(defect)
+                    return store
+                      .get(sessionID)
+                      .pipe(
+                        Effect.flatMap((session) =>
+                          session
+                            ? adopt(session).pipe(Effect.map((session) => ({ type: "existing", session }) as const))
+                            : Effect.die(defect),
+                        ),
+                      )
+                  }),
+                )
+              if (projected.type === "existing") return { existing: true, session: projected.session }
+              if (messages?.length) {
+                const timestamp = yield* DateTime.now
+                const source = {
+                  sessionID,
+                  created: prepared.eventID,
+                  revision: NonNegativeInt.make(yield* EventV2.latestSequence(db, sessionID)),
+                }
+                const count = NonNegativeInt.make(messages.length)
+                yield* events.publish(SessionEvent.HistoryCopy.Started, {
+                  sessionID,
+                  timestamp,
+                  source,
+                  count,
+                })
+                for (const message of messages) {
+                  yield* events.publish(SessionEvent.HistoryCopy.Message, {
+                    sessionID,
+                    timestamp,
+                    source,
+                    sourceMessageID: message.id,
+                    message,
+                  })
+                }
+                yield* events.publish(SessionEvent.HistoryCopy.Completed, {
+                  sessionID,
+                  timestamp,
+                  source,
+                  count,
+                  todos: [],
+                })
+              }
+              const session = yield* store.get(sessionID)
+              if (!session) return yield* new NotFoundError({ sessionID })
+              return { existing: false, session }
+            })
+            return yield* input.parentID
+              ? lifecycle.child(input.parentID, sessionID, create)
+              : lifecycle.use(sessionID, create)
+          }),
+        )
+        .pipe(Effect.catchTag("SessionLifecycle.Closed", () => Effect.fail(new NotFoundError({ sessionID }))))
+    })
     const result = Service.of({
       inputExecution: (target) => readInput(target, inputExecutions.get(target)),
       waitInput: (target, timeoutMs) => readInput(target, inputExecutions.wait(target, timeoutMs)),
       interruptInput: (target) =>
         readInput(target, inputExecutions.interrupt(target, execution.interrupt)).pipe(Effect.uninterruptible),
       remove: removal.remove,
-      create: Effect.fn("V2Session.create")(function* (input) {
-        const sessionID = input.id ?? SessionSchema.ID.create()
-        const claim = yield* lifecycle.capture(sessionID).pipe(Effect.mapError(() => new NotFoundError({ sessionID })))
-        return yield* lifecycle
-          .owned(
-            claim,
-            Effect.gen(function* () {
-              const adopt = (recorded: SessionSchema.Info) =>
-                policies.adopt(sessionID, input.commandSandbox).pipe(Effect.as(recorded))
-              const recorded = yield* store.get(sessionID)
-              if (recorded) return yield* adopt(recorded)
-              const parent = input.parentID
-                ? yield* Effect.gen(function* () {
-                    if (!(yield* store.get(input.parentID!)))
-                      return yield* new NotFoundError({ sessionID: input.parentID! })
-                    const captured = yield* policies.capture(input.parentID!)
-                    yield* policies.adopt(input.parentID!, input.commandSandbox)
-                    return captured
-                  })
-                : undefined
-              // Backend probing and Location construction never hold a Session write lease.
-              const policy =
-                parent || !input.commandSandbox || input.commandSandbox === "off"
-                  ? CommandSandboxPolicy.off
-                  : yield* Effect.gen(function* () {
-                      const sandbox = yield* CommandSandbox.Service
-                      return yield* sandbox.preflight(input.commandSandbox!)
-                    }).pipe(
-                      Effect.provide(locations.get(input.location)),
-                      Effect.mapError((error) =>
-                        error instanceof CommandSandboxPolicy.Failure
-                          ? error
-                          : new CommandSandboxPolicy.Failure({
-                              code: "unavailable",
-                              message: "The command sandbox Location could not be prepared.",
-                            }),
-                      ),
-                    )
-              const project = yield* projects.resolve(input.location.directory)
-              const prepared = parent
-                ? yield* policies.prepareChild(parent, sessionID)
-                : yield* policies.prepareRoot(sessionID, policy)
-              const create = Effect.gen(function* () {
-                const recorded = yield* store.get(sessionID)
-                if (recorded) return yield* adopt(recorded)
-                yield* db
-                  .insert(ProjectTable)
-                  .values({ id: project.id, worktree: project.directory, vcs: project.vcs?.type, sandboxes: [] })
-                  .onConflictDoNothing()
-                  .run()
-                  .pipe(Effect.orDie)
-                const now = Date.now()
-                const info = SessionV1.SessionInfo.make({
-                  id: sessionID,
-                  parentID: input.parentID,
-                  metadata: input.metadata,
-                  slug: Slug.create(),
-                  version: InstallationVersion,
-                  projectID: project.id,
-                  directory: input.location.directory,
-                  path: path.relative(project.directory, input.location.directory).replaceAll("\\", "/"),
-                  workspaceID: input.location.workspaceID ? WorkspaceV2.ID.make(input.location.workspaceID) : undefined,
-                  title: input.title ?? `New session - ${new Date(now).toISOString()}`,
-                  agent: input.agent,
-                  model: input.model
-                    ? {
-                        id: ModelV2.ID.make(input.model.id),
-                        providerID: input.model.providerID,
-                        variant: input.model.variant,
-                      }
-                    : undefined,
-                  cost: 0,
-                  tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
-                  permission: input.permissions?.length
-                    ? input.permissions.map((rule) => ({
-                        permission: rule.action,
-                        pattern: rule.resource,
-                        action: rule.effect,
-                      }))
-                    : undefined,
-                  time: { created: now, updated: now },
-                })
-                const projected = yield* events
-                  .publish(
-                    SessionV1.Event.Created,
-                    { sessionID, info },
-                    {
-                      location: input.location,
-                      id: prepared.eventID,
-                      commit: () => prepared.commit.pipe(Effect.orDie),
-                    },
-                  )
-                  .pipe(
-                    Effect.as({ type: "created" } as const),
-                    Effect.catchDefect((defect) => {
-                      if (defect instanceof CommandSandboxPolicy.Failure) return Effect.fail(defect)
-                      if (!(defect instanceof SessionProjector.SessionAlreadyProjected)) return Effect.die(defect)
-                      return store
-                        .get(sessionID)
-                        .pipe(
-                          Effect.flatMap((session) =>
-                            session
-                              ? adopt(session).pipe(Effect.map((session) => ({ type: "existing", session }) as const))
-                              : Effect.die(defect),
-                          ),
-                        )
-                    }),
-                  )
-                if (projected.type === "existing") return projected.session
-                return yield* result.get(sessionID)
-              })
-              return yield* input.parentID
-                ? lifecycle.child(input.parentID, sessionID, create)
-                : lifecycle.use(sessionID, create)
-            }),
-          )
-          .pipe(Effect.catchTag("SessionLifecycle.Closed", () => Effect.fail(new NotFoundError({ sessionID }))))
-      }),
+      create: (input) => createSession(input).pipe(Effect.map((outcome) => outcome.session)),
       fork: Effect.fn("V2Session.fork")(
         function* (input) {
           const source = yield* result.get(input.sessionID)
@@ -631,59 +675,31 @@ const layer = Layer.effect(
         (effect, input) => mutate(input.sessionID, effect),
       ),
       importArchive: Effect.fn("V2Session.importArchive")(function* (input) {
-        const archiveID = Option.getOrUndefined(Schema.decodeUnknownOption(SessionSchema.ID)(input.info?.id))
-        const created = yield* result.create({
-          ...(archiveID ? { id: archiveID } : {}),
-          location: input.location,
-        })
-        const rawTitle =
-          typeof input.title === "string" && input.title.trim()
-            ? input.title.trim()
-            : typeof input.info?.title === "string" && input.info.title.trim()
-              ? input.info.title.trim()
-              : undefined
-        if (rawTitle) {
-          yield* result.update({ sessionID: created.id, title: rawTitle })
-        }
-        const messages = input.messages.flatMap((entry) => {
-          const converted = convertImportedMessage(created.id, entry)
-          return converted ? [converted] : []
-        })
-        if (messages.length > 0) {
-          const createdEventID = yield* SessionIncarnation.created(db, created.id).pipe(Effect.orDie)
-          if (createdEventID) {
-            const timestamp = yield* DateTime.now
-            const source = {
-              sessionID: created.id,
-              created: createdEventID,
-              revision: NonNegativeInt.make(yield* EventV2.latestSequence(db, created.id)),
-            }
-            const count = NonNegativeInt.make(messages.length)
-            yield* events.publish(SessionEvent.HistoryCopy.Started, {
-              sessionID: created.id,
-              timestamp,
-              source,
-              count,
+        const sessionID =
+          Option.getOrUndefined(Schema.decodeUnknownOption(SessionSchema.ID)(input.info?.id)) ??
+          SessionSchema.ID.create()
+        const messages: SessionMessage.Message[] = []
+        for (const raw of input.messages) {
+          const message = yield* Effect.try({
+            try: () => convertImportedMessage(sessionID, raw),
+            catch: () => new ArchiveError({ conflict: false, message: "Invalid archived message" }),
+          })
+          if (!message)
+            return yield* new ArchiveError({
+              conflict: false,
+              message: "Invalid session archive: message or part ownership does not match or the message is malformed.",
             })
-            for (const message of messages) {
-              yield* events.publish(SessionEvent.HistoryCopy.Message, {
-                sessionID: created.id,
-                timestamp,
-                source,
-                sourceMessageID: message.id,
-                message,
-              })
-            }
-            yield* events.publish(SessionEvent.HistoryCopy.Completed, {
-              sessionID: created.id,
-              timestamp,
-              source,
-              count,
-              todos: [],
-            })
-          }
+          messages.push(message)
         }
-        return yield* result.get(created.id)
+        const title =
+          input.title?.trim() || (typeof input.info?.title === "string" ? input.info.title.trim() : undefined)
+        const outcome = yield* createSession(
+          { id: sessionID, location: input.location, title: title || undefined },
+          messages,
+        )
+        if (outcome.existing)
+          return yield* new ArchiveError({ conflict: true, message: "A session with this ID already exists" })
+        return outcome.session
       }),
       children: Effect.fn("V2Session.children")(function* (sessionID) {
         yield* result.get(sessionID)
@@ -1071,123 +1087,6 @@ function forkedTitle(title: string) {
   const match = title.match(/^(.+) \(fork #(\d+)\)$/)
   if (match) return `${match[1]} (fork #${Number.parseInt(match[2], 10) + 1})`
   return `${title} (fork #1)`
-}
-
-const decodeV2Message = Schema.decodeUnknownOption(SessionMessage.Message)
-
-function convertImportedMessage(sessionID: SessionSchema.ID, raw: unknown): SessionMessage.Message | undefined {
-  if (!raw || typeof raw !== "object") return undefined
-  const record = raw as Record<string, unknown>
-  const direct = decodeV2Message(record)
-  if (Option.isSome(direct)) {
-    const id = SessionMessage.ID.create()
-    return direct.value.type === "synthetic" ? { ...direct.value, id, sessionID } : { ...direct.value, id }
-  }
-  const info = record.info
-  if (!info || typeof info !== "object") return undefined
-  const meta = info as Record<string, unknown>
-  const parts = Array.isArray(record.parts)
-    ? record.parts.filter((part): part is Record<string, unknown> => Boolean(part) && typeof part === "object")
-    : []
-  const timeRecord = meta.time && typeof meta.time === "object" ? (meta.time as Record<string, unknown>) : undefined
-  const createdMs = typeof timeRecord?.created === "number" && Number.isFinite(timeRecord.created) ? timeRecord.created : Date.now()
-  const completedMs =
-    typeof timeRecord?.completed === "number" && Number.isFinite(timeRecord.completed) ? timeRecord.completed : undefined
-  const id = SessionMessage.ID.create()
-  if (meta.role === "user") {
-    const text = parts
-      .flatMap((part) => (part.type === "text" && typeof part.text === "string" ? [part.text] : []))
-      .join("\n")
-    return SessionMessage.User.make({
-      id,
-      type: "user",
-      text,
-      time: { created: DateTime.makeUnsafe(createdMs) },
-    })
-  }
-  if (meta.role !== "assistant") return undefined
-  const content: SessionMessage.AssistantContent[] = []
-  for (const [index, part] of parts.entries()) {
-    const partID = typeof part.id === "string" && part.id ? part.id : `prt_${index}`
-    if (part.type === "text" && typeof part.text === "string") {
-      content.push({ type: "text", id: partID, text: part.text })
-      continue
-    }
-    if (part.type === "reasoning" && typeof part.text === "string") {
-      content.push({ type: "reasoning", id: partID, text: part.text })
-      continue
-    }
-    if (part.type === "tool" && typeof part.tool === "string") {
-      const state = part.state && typeof part.state === "object" ? (part.state as Record<string, unknown>) : {}
-      const toolInput =
-        state.input && typeof state.input === "object" && !Array.isArray(state.input)
-          ? (state.input as Record<string, unknown>)
-          : {}
-      const outputText = typeof state.output === "string" ? state.output : ""
-      content.push({
-        type: "tool",
-        id: typeof part.callID === "string" && part.callID ? part.callID : partID,
-        name: part.tool,
-        state:
-          state.status === "error"
-            ? {
-                status: "error",
-                input: toolInput,
-                content: [],
-                structured: {},
-                error: {
-                  type: "unknown",
-                  message: typeof state.error === "string" ? state.error : "Tool failed",
-                },
-              }
-            : {
-                status: "completed",
-                input: toolInput,
-                content: outputText ? [{ type: "text", text: outputText }] : [],
-                structured: {},
-              },
-        time: { created: DateTime.makeUnsafe(createdMs) },
-      })
-    }
-  }
-  const providerID = typeof meta.providerID === "string" && meta.providerID ? meta.providerID : "imported"
-  const modelID = typeof meta.modelID === "string" && meta.modelID ? meta.modelID : "imported"
-  const agent = typeof meta.agent === "string" && meta.agent ? meta.agent : typeof meta.mode === "string" && meta.mode ? meta.mode : "build"
-  const tokensRaw = meta.tokens && typeof meta.tokens === "object" ? (meta.tokens as Record<string, unknown>) : undefined
-  const cacheRaw =
-    tokensRaw?.cache && typeof tokensRaw.cache === "object" ? (tokensRaw.cache as Record<string, unknown>) : undefined
-  const tokens =
-    tokensRaw &&
-    typeof tokensRaw.input === "number" &&
-    typeof tokensRaw.output === "number" &&
-    typeof tokensRaw.reasoning === "number"
-      ? {
-          input: tokensRaw.input,
-          output: tokensRaw.output,
-          reasoning: tokensRaw.reasoning,
-          cache: {
-            read: typeof cacheRaw?.read === "number" ? cacheRaw.read : 0,
-            write: typeof cacheRaw?.write === "number" ? cacheRaw.write : 0,
-          },
-        }
-      : undefined
-  return SessionMessage.Assistant.make({
-    id,
-    type: "assistant",
-    agent,
-    model: {
-      providerID: ProviderV2.ID.make(providerID),
-      id: ModelV2.ID.make(modelID),
-      ...(typeof meta.variant === "string" && meta.variant ? { variant: ModelV2.VariantID.make(meta.variant) } : {}),
-    },
-    content,
-    ...(typeof meta.cost === "number" && Number.isFinite(meta.cost) ? { cost: meta.cost } : {}),
-    ...(tokens ? { tokens } : {}),
-    time: {
-      created: DateTime.makeUnsafe(createdMs),
-      ...(completedMs !== undefined ? { completed: DateTime.makeUnsafe(completedMs) } : {}),
-    },
-  })
 }
 
 export const node = makeGlobalNode({

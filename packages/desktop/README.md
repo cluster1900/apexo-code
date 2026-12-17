@@ -1,7 +1,7 @@
 # Apexo Desktop
 
 The Apexo desktop app, built with Electron. It bundles the `apexo` server as a sidecar and
-shows the same UI as `apexo web`, with the Grove theme by default.
+uses the SolidJS interface from [the app package](../app), with the Grove theme by default.
 
 ## Development
 
