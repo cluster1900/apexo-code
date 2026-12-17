@@ -1,27 +1,5 @@
 // Bun Snapshot v1, https://bun.sh/docs/test/snapshots
 
-exports[`apexo CLI help-text snapshots every documented command emits stable help text: apexo acp --help 1`] = `
-"apexo acp
-
-start an ACP server
-
-Options:
-  -h, --help         show help                                                             [boolean]
-  -v, --version      show version number                                                   [boolean]
-      --print-logs   print logs to stderr                                                  [boolean]
-      --log-level    log level                  [string] [choices: "DEBUG", "INFO", "WARN", "ERROR"]
-      --pure         run without external plugins                                          [boolean]
-      --memory       enable memory; --no-memory force-disables it for this process         [boolean]
-      --port         port to listen on                                         [number] [default: 0]
-      --hostname     hostname to listen on                           [string] [default: "127.0.0.1"]
-      --mdns         enable mDNS service discovery (defaults hostname to 0.0.0.0)
-                                                                          [boolean] [default: false]
-      --mdns-domain  custom domain name for mDNS service (default: apexo.local)
-                                                                   [string] [default: "apexo.local"]
-      --cors         additional domains to allow for CORS                      [array] [default: []]
-      --cwd          working directory [string] [default: "<HOME>"]"
-`;
-
 exports[`apexo CLI help-text snapshots every documented command emits stable help text: apexo mcp --help 1`] = `
 "apexo mcp
 
@@ -404,27 +382,6 @@ exports[`apexo CLI help-text snapshots every documented command emits stable hel
 "apexo serve
 
 starts a headless apexo server
-
-Options:
-  -h, --help         show help                                                             [boolean]
-  -v, --version      show version number                                                   [boolean]
-      --print-logs   print logs to stderr                                                  [boolean]
-      --log-level    log level                  [string] [choices: "DEBUG", "INFO", "WARN", "ERROR"]
-      --pure         run without external plugins                                          [boolean]
-      --memory       enable memory; --no-memory force-disables it for this process         [boolean]
-      --port         port to listen on                                         [number] [default: 0]
-      --hostname     hostname to listen on                           [string] [default: "127.0.0.1"]
-      --mdns         enable mDNS service discovery (defaults hostname to 0.0.0.0)
-                                                                          [boolean] [default: false]
-      --mdns-domain  custom domain name for mDNS service (default: apexo.local)
-                                                                   [string] [default: "apexo.local"]
-      --cors         additional domains to allow for CORS                      [array] [default: []]"
-`;
-
-exports[`apexo CLI help-text snapshots every documented command emits stable help text: apexo web --help 1`] = `
-"apexo web
-
-start apexo server and open web interface
 
 Options:
   -h, --help         show help                                                             [boolean]

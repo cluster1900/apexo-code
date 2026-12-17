@@ -50,7 +50,6 @@ export class Service extends ConfigService.Service<Service>()("@apexo/RuntimeFla
   grokMemory: grokBoolean("GROK_MEMORY"),
   pure: bool("APEXO_PURE"),
   disableDefaultPlugins: bool("APEXO_DISABLE_DEFAULT_PLUGINS"),
-  disableEmbeddedWebUi: bool("APEXO_DISABLE_EMBEDDED_WEB_UI"),
   disableExternalSkills: bool("APEXO_DISABLE_EXTERNAL_SKILLS"),
   disableLspDownload: bool("APEXO_DISABLE_LSP_DOWNLOAD"),
   disableClaudeCodePrompt: Config.all({

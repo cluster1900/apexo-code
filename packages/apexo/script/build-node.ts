@@ -26,9 +26,6 @@ await Bun.build({
     APEXO_CHANNEL: `'${Script.channel}'`,
     APEXO_WORKFLOW_JS_WORKER_FILENAME: JSON.stringify(workflowWorker),
   },
-  files: {
-    "apexo-web-ui.gen.ts": "",
-  },
 })
 
 await Bun.build({

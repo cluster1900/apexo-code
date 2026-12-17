@@ -134,8 +134,6 @@ const main = Effect.gen(function* () {
     process.chdir(homedir())
   } catch {}
 
-  process.env.APEXO_DISABLE_EMBEDDED_WEB_UI = "true"
-
   const appId = app.isPackaged ? APP_IDS[CHANNEL] : "com.apexolab.desktop.dev"
   const onboardingTestRoot = ((): string | undefined => {
     if (!TEST_ONBOARDING) return

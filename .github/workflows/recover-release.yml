@@ -31,6 +31,7 @@ jobs:
       GH_REPO: ${{ github.repository }}
       RELEASE_TAG: ${{ inputs.tag }}
       RELEASE_RUN_ID: ${{ inputs.run_id }}
+      APEXO_NPM_PACKAGE: ${{ vars.NPM_PACKAGE || 'apexo-code' }}
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
@@ -48,13 +49,7 @@ jobs:
           gh api "repos/$GH_REPO/actions/runs/$RELEASE_RUN_ID" > original-run.json
           jq -e --arg commit "$commit" '.head_sha == $commit and .event == "push" and .status == "completed" and .path == ".github/workflows/release.yml"' original-run.json
           gh api "repos/$GH_REPO/actions/runs/$RELEASE_RUN_ID/jobs?per_page=100" > original-jobs.json
-          jq -e '[.jobs[] | select(.name == "cli" or (.name | startswith("desktop (")) or (.name | startswith("cli-smoke (")))] | length == 10 and all(.conclusion == "success")' original-jobs.json
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          name: cli-release
-          path: artifacts/cli
-          run-id: ${{ inputs.run_id }}
-          github-token: ${{ github.token }}
+          jq -e '[.jobs[] | select(.name == "cli" or (.name | startswith("desktop (")) or (.name | startswith("cli-smoke (")))] | length == 11 and all(.conclusion == "success")' original-jobs.json
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           pattern: desktop-*

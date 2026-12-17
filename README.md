@@ -1,7 +1,7 @@
 <p align="center">
   <img src="docs/assets/apexo-wordmark.png" alt="Apexo" width="420">
 </p>
-<p align="center"><b>An open-source, general-purpose coding agent</b> for the terminal, the browser, and the desktop.</p>
+<p align="center"><b>An open-source, general-purpose coding agent</b> for the terminal (TUI) and the desktop.</p>
 <p align="center">
   <a href="https://cluster1900.github.io/apexo-code/">Website</a> |
   <a href="docs/manual/README.md">User Manual</a> |
@@ -14,7 +14,7 @@
 
 ## What is Apexo?
 
-Apexo is a **general-purpose coding agent** with a unified terminal UI (TUI), web UI, and Electron desktop app powered by a single local agent runtime.
+Apexo is a **general-purpose coding agent** with a unified terminal UI (TUI) and Electron desktop app powered by a single local agent runtime.
 
 Rather than being tied to a single model vendor or acting as a thin wrapper, Apexo provides its own deeply engineered agent architecture — including a durable session runtime, autonomous goals (`/goal`), multi-session workflows (`/workflow`), background task & subagent orchestration (`/tasks`), persistent project memory (`/memory`), native command sandboxing (`/sandbox`), lifecycle hooks (`/hooks`), and side-channel queries (`/btw`) — while offering first-class support across major model ecosystems:
 
@@ -22,8 +22,8 @@ Rather than being tied to a single model vendor or acting as a thin wrapper, Ape
 - **xAI Grok & Grok Build workflows.** Sign in with your xAI account (SuperGrok or X Premium) using xAI's OAuth device-code flow, or use `XAI_API_KEY`. All current Grok models (`grok-4.7`, `grok-4.6`, `grok-4.20`, `grok-build-0.1`) and Grok Build-style agent capabilities work natively.
 - **Universal multi-provider & OpenAI-compatible runtime.** Connect OpenAI, Anthropic (Claude), MiniMax, DeepSeek, Qwen, or any self-hosted endpoint (vLLM, Ollama, LM Studio) with automatic `<think>` reasoning extraction, incremental streaming, and tool execution.
 - **100% local, no middleman subscription, no ads.** There is no hosted model gateway, mandatory account console, telemetry relay, or upsell. Everything runs on your machine and communicates directly with the providers you configure.
-- **One server, three interfaces.** Terminal UI, Web UI, and Desktop App share the same local server, live event stream, and durable session history.
-- **Grove theme:** a warm-dark/green default theme across TUI, Web, and Desktop, alongside classic built-in and custom themes.
+- **One server, two interfaces.** Terminal UI and Desktop App share the same local server, live event stream, and durable session history.
+- **Grove theme:** a warm-dark/green default theme across TUI and Desktop, alongside classic built-in and custom themes.
 
 ### Authentication & OAuth Philosophy
 
@@ -69,13 +69,11 @@ npm install -g apexo-code
 apexo --version
 ```
 
-The npm package installs a prebuilt CLI for macOS, Linux (glibc or musl), or Windows
-on x64 and arm64. Desktop installers and standalone CLI archives are available from
+The npm package installs a prebuilt TUI/CLI binary for macOS Apple Silicon (`arm64`), Windows (`x64`, `arm64`), and Linux (`x64`, `arm64`). Desktop installers for those same five targets are available from
 [GitHub Releases](https://github.com/cluster1900/apexo-code/releases).
 
-See the [detailed installation guide](docs/installation.md) for platform and CPU
-selection, npm-free installation, Windows PowerShell commands, checksums, PATH,
-Desktop installation, updates, and removal.
+See the [detailed installation guide](docs/installation.md) for npm setup,
+Desktop installation, checksum verification, updates, and removal.
 
 ### Build from source
 
@@ -85,7 +83,7 @@ To build Apexo from source, install [Bun](https://bun.sh) 1.4.4 (the repo pins `
 git clone https://github.com/cluster1900/apexo-code.git apexo && cd apexo
 bun install
 
-# Build a single native binary for this machine (the web UI is embedded)
+# Build a single native CLI/TUI binary for this machine
 bun run --cwd packages/apexo build --single
 
 # The binary lands in packages/apexo/dist/apexo-<os>-<arch>/bin/apexo
@@ -96,14 +94,9 @@ export PATH="$HOME/.local/bin:$PATH"
 apexo --version
 ```
 
-Pushing a `vX.Y.Z` tag runs `.github/workflows/release.yml`, which builds and smoke-tests the CLI npm packages, packages Desktop for macOS, Linux, and Windows,
-and attaches the archives to a [GitHub Release](https://github.com/cluster1900/apexo-code/releases).
+Pushing a `vX.Y.Z` tag runs `.github/workflows/release.yml`, which builds and smoke-tests the CLI npm packages (`macOS arm64`, `Windows x64/arm64`, `Linux x64/arm64`), packages Desktop installers for those five targets,
+and publishes Desktop installers to [GitHub Releases](https://github.com/cluster1900/apexo-code/releases) alongside npm publication of the TUI/CLI.
 See [Releasing Apexo](docs/releases.md) for publishing setup and the release checklist.
-Once a release exists, the install script can fetch it instead (`--version X.Y.Z` pins a release):
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/cluster1900/apexo-code/main/install | bash
-```
 
 To run from source without building:
 
@@ -120,9 +113,7 @@ apexo auth login                # sign in to Google Antigravity, xAI Grok (OAuth
 apexo auth list                 # show configured credentials
 apexo models                    # list available models across all configured providers
 apexo run "explain this repo"   # one-shot, non-interactive CLI execution
-apexo web                       # start the local server and open the web UI
-apexo serve                     # headless local server (for desktop app, editors, scripts)
-apexo acp                       # run Apexo as an Agent Client Protocol (ACP) server for editors like Zed
+apexo serve                     # headless local server (for desktop app and scripts)
 ```
 
 In the TUI and Desktop composer, `/connect` opens the provider dialog, `/models` switches models, `/themes` switches
