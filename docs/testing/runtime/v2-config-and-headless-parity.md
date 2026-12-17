@@ -2,7 +2,7 @@
 
 - **Bug ID:** `BUG-20261217-002`
 - **Type:** `runtime`
-- **Status:** Fixed and verified locally (pending full CI gate rerun)
+- **Status:** Fixed and verified
 - **Affected Scope:**
   - `packages/core/src/flag/flag.ts`
   - `packages/core/src/config.ts`
@@ -61,4 +61,12 @@ Each capability lived only in the deleted V1 server/CLI/config runtime and had n
 
 ## Verification
 
-Pending full sequential verification across targeted suites and all 7 CI gates.
+All 7 CI verification gates executed sequentially and passed on branch `remove-v1`:
+
+1. `(cd packages/client && bun run check:generated)` — exit 0
+2. `(cd packages/sdk/js && bun run check:generated)` — exit 0
+3. `bun turbo typecheck --concurrency=2` — exit 0 (21/21 packages, 0 errors)
+4. `GITHUB_ACTIONS=false bun turbo test --concurrency=2` — exit 0 (7/7 packages, 12/12 `apexo` test batches)
+5. `(cd packages/app && bun run test:unit)` — exit 0 (139/139 passed across 31 files)
+6. `(cd packages/apexo && bun run test:httpapi)` — exit 0 (`coverage`, `auth`, `effect`: `pass=224 fail=0 skip=0 missing=0 extra=0`, 204 V2 routes)
+7. `(cd packages/apexo && bun script/build-node.ts) && node packages/apexo/bin/apexo --version` — exit 0 (`packages/apexo/dist/node/node.js` built cleanly)

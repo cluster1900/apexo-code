@@ -47,7 +47,7 @@ export const Plugin = define({
   id: "command",
   effect: Effect.fn(function* (ctx) {
     const location = yield* Location.Service
-    const flags = yield* MemoryPolicy.flags
+    const flags = yield* MemoryPolicy.flags.pipe(Effect.orDie)
     yield* ctx.command.transform((draft) => {
       draft.update("loop", (command) => {
         command.template = PROMPT_LOOP
