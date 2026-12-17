@@ -43,7 +43,7 @@ describe("v2 SDK error shape", () => {
 
     let caught: unknown
     try {
-      await sdk.v2.session.create({ location: { directory: "" } }, { throwOnError: true })
+      await sdk.v2.session.create({ commandSandbox: "invalid" as never }, { throwOnError: true })
     } catch (e) {
       caught = e
     }

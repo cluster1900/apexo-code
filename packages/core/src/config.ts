@@ -5,6 +5,7 @@ import path from "path"
 import { type ParseError, parse } from "jsonc-parser"
 import { Context, Effect, Layer, Option, Schema } from "effect"
 import { Permission } from "@apexo/schema/permission"
+import { Flag } from "./flag/flag"
 import { FSUtil } from "./fs-util"
 import { Global } from "./global"
 import { LEGACY_CONFIG_DIR, LEGACY_CONFIG_NAME } from "./legacy-compat"
@@ -150,9 +151,7 @@ const layer = Layer.effect(
     const decodeInfo = Schema.decodeUnknownOption(Info, decodeOptions)
     const decodeV1Info = Schema.decodeUnknownOption(ConfigV1.Info, decodeOptions)
 
-    const loadFile = Effect.fnUntraced(function* (filepath: string) {
-      const raw = yield* fs.readFileStringSafe(filepath)
-      if (!raw) return
+    const parseText = (raw: string, filepath?: string) => {
       const text = raw.replace(/\{env:([^}]+)\}/g, (_, varName) => process.env[varName] || "")
 
       const errors: ParseError[] = []
@@ -168,14 +167,20 @@ const layer = Layer.effect(
         if (input && typeof input === "object" && (Object.hasOwn(input, "media") || Object.hasOwn(input, "task")))
           return new Document({
             type: "document",
-            path: filepath,
+            ...(filepath ? { path: filepath } : {}),
             info: new Info({}),
             mediaInvalid: Object.hasOwn(input, "media") || undefined,
             taskInvalid: Object.hasOwn(input, "task") || undefined,
           })
         return
       }
-      return new Document({ type: "document", path: filepath, info })
+      return new Document({ type: "document", ...(filepath ? { path: filepath } : {}), info })
+    }
+
+    const loadFile = Effect.fnUntraced(function* (filepath: string) {
+      const raw = yield* fs.readFileStringSafe(filepath)
+      if (!raw) return
+      return parseText(raw, filepath)
     })
 
     const loadDirectory = Effect.fnUntraced(function* (directory: AbsolutePath) {
@@ -190,21 +195,28 @@ const layer = Layer.effect(
     const globalDirectory = AbsolutePath.make(global.config)
     const locationIsGlobal = path.resolve(location.directory) === path.resolve(global.config)
     const loadConfigs = Effect.fnUntraced(function* () {
-      const discovered = locationIsGlobal
-        ? []
-        : yield* fs
-            .up({
-              targets: [...configDirs, ...names.toReversed()],
-              start: location.directory,
-              stop: location.project.directory,
-            })
-            .pipe(Effect.orDie)
+      const discovered =
+        locationIsGlobal || Flag.APEXO_DISABLE_PROJECT_CONFIG
+          ? []
+          : yield* fs
+              .up({
+                targets: [...configDirs, ...names.toReversed()],
+                start: location.directory,
+                stop: location.project.directory,
+              })
+              .pipe(Effect.orDie)
+      const homeConfigDirs = yield* fs
+        .up({
+          targets: [...configDirs],
+          start: global.home,
+          stop: global.home,
+        })
+        .pipe(Effect.orDie)
+      const discoveredDirs = discovered
+        .filter((item) => configDirs.includes(path.basename(item)))
+        .toReversed()
       const directories = [
-        globalDirectory,
-        ...discovered
-          .filter((item) => configDirs.includes(path.basename(item)))
-          .toReversed()
-          .map((directory) => AbsolutePath.make(directory)),
+        ...new Set([globalDirectory, ...homeConfigDirs, ...discoveredDirs].map((directory) => AbsolutePath.make(directory))),
       ]
       // A config closer to the opened directory should win over one higher up.
       // Search starts nearby, so reverse the results before applying them.
@@ -214,9 +226,17 @@ const layer = Layer.effect(
         Effect.map((configs) => configs.filter((config): config is Document => config !== undefined)),
       )
       const supplementary = yield* Effect.forEach(directories, loadDirectory).pipe(Effect.orDie)
+      const explicit = Flag.APEXO_CONFIG ? yield* loadFile(Flag.APEXO_CONFIG).pipe(Effect.orDie) : undefined
+      const inline = Flag.APEXO_CONFIG_CONTENT ? parseText(Flag.APEXO_CONFIG_CONTENT) : undefined
       // Apply general settings first and more specific settings last:
-      // global config, project files, then `.apexo` files.
-      const next = [...(supplementary[0] ?? []), ...direct, ...supplementary.slice(1).flat()]
+      // global config, project files, `.apexo` files, explicit file, then inline content.
+      const next = [
+        ...(supplementary[0] ?? []),
+        ...direct,
+        ...supplementary.slice(1).flat(),
+        ...(explicit ? [explicit] : []),
+        ...(inline ? [inline] : []),
+      ]
       // Rules use the opposite order so a user-global rule can override a
       // repository rule. Statement order inside each file stays unchanged.
       yield* policy.load(

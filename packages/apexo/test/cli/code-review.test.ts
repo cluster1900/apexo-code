@@ -46,8 +46,9 @@ cliIt.live(
         env: reviewEnv,
       })
       apexo.expectExit(incompatible, 1)
-      expect(incompatible.stderr + incompatible.stdout).toContain("--session-protocol compatibility")
-      expect(incompatible.stderr + incompatible.stdout).not.toContain("--output-schema")
+      expect(incompatible.stderr + incompatible.stdout).toContain(
+        'Argument: session-protocol, Given: "compatibility", Choices: "auto", "native"',
+      )
     }),
   60000,
 )

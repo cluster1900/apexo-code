@@ -541,9 +541,9 @@ it.instance(
       const file = Bun.file(path.join(instance.directory, "apexo.json"))
       const original = yield* Effect.promise(() => file.text())
       const response = yield* HttpClientRequest.patch(
-        `/config?directory=${encodeURIComponent(instance.directory)}`,
+        `/api/config?location[directory]=${encodeURIComponent(instance.directory)}`,
       ).pipe(
-        HttpClientRequest.bodyJson({ media: { video_output: { type: "s3", bucket: "incomplete" } } }),
+        HttpClientRequest.bodyJson({ config: { media: { video_output: { type: "s3", bucket: "incomplete" } } } }),
         Effect.flatMap(HttpClient.execute),
       )
       expect(response.status).toBe(400)

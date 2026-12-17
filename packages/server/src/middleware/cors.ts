@@ -1,6 +1,8 @@
 import { Effect, Layer } from "effect"
-import { HttpMiddleware, HttpRouter, HttpServerResponse } from "effect/unstable/http"
-import { CorsConfig, isAllowedCorsOrigin } from "../cors"
+import { HttpMiddleware, HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/unstable/http"
+import { CorsConfig, isAllowedCorsOrigin, isAllowedLoopbackHostHeader, isLoopbackHostname } from "../cors"
+
+const NO_STORE_PATHS = new Set(["/api/config", "/api/global/config", "/api/provider"])
 
 // The preflight implementation overwrites Vary: Origin when it also echoes
 // request headers. Preserve both cache keys when the allowed origin is dynamic.
@@ -20,16 +22,30 @@ export const corsVaryFix = HttpRouter.middleware(
 )
 
 export const corsLayer = Layer.unwrap(
-  Effect.map(CorsConfig, (options) =>
-    Layer.mergeAll(
+  Effect.map(CorsConfig, (options) => {
+    const applyCors = HttpMiddleware.cors({
+      allowedOrigins: (origin) => isAllowedCorsOrigin(origin, options),
+      maxAge: 86_400,
+    })
+    return Layer.mergeAll(
       corsVaryFix,
       HttpRouter.middleware(
-        HttpMiddleware.cors({
-          allowedOrigins: (origin) => isAllowedCorsOrigin(origin, options),
-          maxAge: 86_400,
-        }),
+        (effect) =>
+          Effect.gen(function* () {
+            const request = yield* HttpServerRequest.HttpServerRequest
+            const host = request.headers.host
+            if (isLoopbackHostname(options?.hostname) && typeof host === "string" && !isAllowedLoopbackHostHeader(host)) {
+              return HttpServerResponse.text("Forbidden: Invalid Host header", { status: 403 })
+            }
+            const response = yield* applyCors(effect)
+            const pathname = new URL(request.url, "http://localhost").pathname
+            if (NO_STORE_PATHS.has(pathname) && !response.headers["cache-control"]) {
+              return HttpServerResponse.setHeader(response, "Cache-Control", "no-store")
+            }
+            return response
+          }),
         { global: true },
       ),
-    ),
-  ),
+    )
+  }),
 )

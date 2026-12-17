@@ -102,23 +102,11 @@ it.instance(
           .from(SessionInputTable)
           .where(eq(SessionInputTable.session_id, SessionID.make(child.id)))
       const admitted = yield* inbox()
-      const directory = `?directory=${encodeURIComponent(instance.directory)}`
-      const marker = path.join(instance.directory, "UNAUTHORIZED_SHELL")
       const probes: readonly [string, unknown, number][] = [
         [`/api/session/${child.id}/prompt`, { prompt: { text: "UNAUTHORIZED_NATIVE" } }, 409],
         [`/api/session/${child.id}/side-question`, { question: "UNAUTHORIZED_BTW" }, 400],
         [`/api/session/${child.id}/goal`, { id: "goal_taskguard", objective: "UNAUTHORIZED_GOAL" }, 409],
         [`/api/session/${child.id}/workflow/launch`, { source: { type: "builtin", name: "deep-research" } }, 400],
-        [`/session/${child.id}/message${directory}`, { parts: [{ type: "text", text: "UNAUTHORIZED_LEGACY" }] }, 400],
-        [
-          `/session/${child.id}/prompt_async${directory}`,
-          { parts: [{ type: "text", text: "UNAUTHORIZED_ASYNC" }] },
-          400,
-        ],
-        [`/session/${child.id}/command${directory}`, { command: "init", arguments: "" }, 400],
-        [`/session/${child.id}/shell${directory}`, { agent: "build", command: `touch '${marker}'` }, 400],
-        [`/session/${child.id}/summarize${directory}`, { providerID: "task-fixture", modelID: "model" }, 400],
-        [`/session/${child.id}/side-question${directory}`, { question: "UNAUTHORIZED_LEGACY_BTW" }, 400],
       ]
       for (const [url, body, status] of probes) {
         const response = yield* post(url, body)
@@ -134,7 +122,6 @@ it.instance(
       expect((yield* HttpClient.post(`/api/session/${child.id}/compact`)).status).toBe(503)
       expect(yield* inbox()).toEqual(admitted)
       expect(yield* read(child.id)).toEqual(before)
-      expect(yield* Effect.promise(() => Bun.file(marker).exists())).toBe(false)
       expect(yield* llm.calls).toBe(3)
       expect(
         yield* HttpClient.get(`/api/session/${child.id}/side-question`).pipe(
@@ -195,10 +182,9 @@ it.instance(
       const parent = (yield* Schema.decodeUnknownEffect(SessionResponse)(yield* created.json)).data
       const child = { id: "" }
       const grant = (id: string) =>
-        HttpClientRequest.patch(`/session/${id}?directory=${encodeURIComponent(instance.directory)}`).pipe(
+        HttpClientRequest.patch(`/api/session/${id}`).pipe(
           HttpClientRequest.bodyJson({
-            metadata: { taskAuthority: "allow-all" },
-            permission: [{ permission: "read", pattern: "*", action: "allow" }],
+            permissions: [{ action: "read", resource: "*", effect: "allow" }],
           }),
           Effect.flatMap(HttpClient.execute),
         )

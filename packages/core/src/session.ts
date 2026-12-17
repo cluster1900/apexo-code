@@ -631,7 +631,11 @@ const layer = Layer.effect(
         (effect, input) => mutate(input.sessionID, effect),
       ),
       importArchive: Effect.fn("V2Session.importArchive")(function* (input) {
-        const created = yield* result.create({ location: input.location })
+        const archiveID = Option.getOrUndefined(Schema.decodeUnknownOption(SessionSchema.ID)(input.info?.id))
+        const created = yield* result.create({
+          ...(archiveID ? { id: archiveID } : {}),
+          location: input.location,
+        })
         const rawTitle =
           typeof input.title === "string" && input.title.trim()
             ? input.title.trim()

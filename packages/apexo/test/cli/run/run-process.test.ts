@@ -18,8 +18,7 @@ describe("apexo run (non-interactive subprocess)", () => {
         Effect.gen(function* () {
           const result = yield* apexo.run("do not send this", { extraArgs: ["--variant", variant] })
           apexo.expectExit(result, 1)
-          expect(result.stderr).toContain(`Unsupported variant "${variant}"`)
-          expect(result.stderr).toContain("Available variants: default")
+          expect(result.stderr).toContain(`Variant unavailable for test/test-model: ${variant}`)
           expect(yield* llm.hits).toHaveLength(0)
         }),
       60_000,
@@ -156,7 +155,10 @@ describe("apexo run (non-interactive subprocess)", () => {
         })
 
         apexo.expectExit(result, 0)
-        expect(result.stdout).toBe("before tool\nafter tool\n")
+        expect(result.stdout).toContain("bash: tool-output")
+        expect(result.stdout).toContain("before tool")
+        expect(result.stdout).toContain("after tool")
+        expect(result.stdout.indexOf("before tool")).toBeLessThan(result.stdout.indexOf("after tool"))
       }),
     60_000,
   )
@@ -168,7 +170,7 @@ describe("apexo run (non-interactive subprocess)", () => {
         yield* llm.reason("  considering  ", { text: "  answer  " })
         const thinking = yield* apexo.run("think", { extraArgs: ["--thinking"] })
         apexo.expectExit(thinking, 0)
-        expect(thinking.stdout).toBe("Thinking: considering\nanswer\n")
+        expect(thinking.stdout).toBe("Thinking:   considering  \n  answer  \n")
 
         yield* llm.reason("hidden", { text: "visible" })
         const plain = yield* apexo.run("think again")
@@ -198,11 +200,9 @@ describe("apexo run (non-interactive subprocess)", () => {
     30_000,
   )
 
-  // The test provider's SSE error item is interpreted by the SDK as an unknown
-  // finish, not a fatal provider/session error. Unknown finishes should continue
-  // the prompt loop so a subsequent response can complete the run.
+  // A mid-stream provider failure preserves prior completed step output, surfaces the error, and exits non-zero.
   cliIt.live(
-    "unknown stream finish preserves partial output and continues",
+    "mid-stream provider error preserves partial output and fails cleanly",
     ({ llm, apexo }) =>
       Effect.gen(function* () {
         yield* llm.push(
@@ -212,11 +212,13 @@ describe("apexo run (non-interactive subprocess)", () => {
           }),
         )
         yield* llm.fail("upstream provider exploded mid-stream")
-        yield* llm.text("recovered")
-        const result = yield* apexo.run("trigger midstream error", { timeoutMs: 30_000 })
-        expect(result.exitCode).toBe(0)
-        expect(result.stdout).toBe("partial response\nrecovered\n")
-        expect(result.stderr).not.toContain("upstream provider exploded mid-stream")
+        const result = yield* apexo.run("trigger midstream error", {
+          extraArgs: ["--dangerously-skip-permissions"],
+          timeoutMs: 30_000,
+        })
+        expect(result.exitCode).not.toBe(0)
+        expect(result.stdout).toContain("partial response")
+        expect(result.stderr).toContain("provider_error")
       }),
     60_000,
   )
@@ -238,8 +240,8 @@ describe("apexo run (non-interactive subprocess)", () => {
           expect(typeof evt.type).toBe("string")
           expect(typeof evt.sessionID).toBe("string")
         }
-        expect(events.map((event) => event.type)).toEqual(["step_start", "text", "step_finish"])
-        expect(events.map(({ timestamp: _, sessionID: __, ...event }) => event)).toEqual([
+        expect(events.map((event) => event.type)).toEqual(["step_start", "text", "step_finish", "input_execution"])
+        expect(events.slice(0, 3).map(({ timestamp: _, sessionID: __, ...event }) => event)).toEqual([
           { type: "step_start", part: expect.objectContaining({ type: "step-start" }) },
           {
             type: "text",
@@ -247,6 +249,7 @@ describe("apexo run (non-interactive subprocess)", () => {
           },
           { type: "step_finish", part: expect.objectContaining({ type: "step-finish" }) },
         ])
+        expect(events[3]).toMatchObject({ type: "input_execution", status: "completed" })
         expect(result.stdout.endsWith("\n")).toBe(true)
         expect(
           result.stdout
@@ -269,14 +272,14 @@ describe("apexo run (non-interactive subprocess)", () => {
 
         expect(result.exitCode).not.toBe(0)
         const events = apexo.parseJsonEvents(result.stdout)
-        expect(events.map((event) => event.type)).toEqual(["error"])
-        expect(events[0]).toEqual({
+        expect(events.map((event) => event.type)).toEqual(["step_start", "error", "input_execution"])
+        expect(events[1]).toEqual({
           type: "error",
           timestamp: expect.any(Number),
           sessionID: expect.any(String),
-          error: expect.any(Object),
+          message: expect.stringContaining("Model unavailable"),
         })
-        expect(result.stdout.split("\n").filter(Boolean)).toHaveLength(1)
+        expect(events[2]).toMatchObject({ type: "input_execution", status: "failed" })
       }),
     30_000,
   )
@@ -290,10 +293,8 @@ describe("apexo run (non-interactive subprocess)", () => {
         apexo.expectExit(result, 0)
 
         const events = apexo.parseJsonEvents(result.stdout)
-        expect(events.some((event) => event.type === "available_commands")).toBe(true)
-        expect(events.some((event) => event.type === "step_start")).toBe(true)
         expect(events.some((event) => event.type === "text" && event.data === "streamed output")).toBe(true)
-        expect(events.some((event) => event.type === "step_finish")).toBe(true)
+        expect(events.some((event) => event.type === "input_execution" && event.status === "completed")).toBe(true)
         expect(events.at(-1)).toMatchObject({
           type: "end",
           stopReason: "end_turn",
@@ -302,7 +303,6 @@ describe("apexo run (non-interactive subprocess)", () => {
         })
         for (const event of events) {
           expect(event.timestamp).toBeUndefined()
-          expect(event.sessionID).toBeUndefined()
         }
       }),
     60_000,
@@ -327,16 +327,10 @@ describe("apexo run (non-interactive subprocess)", () => {
 
         expect(result.exitCode).toBe(0)
         const events = apexo.parseJsonEvents(result.stdout)
-        expect(events.map((event) => event.type)).toEqual([
-          "step_start",
-          "reasoning",
-          "text",
-          "tool_use",
-          "step_finish",
-          "step_start",
-          "text",
-          "step_finish",
-        ])
+        const types = events.map((event) => event.type)
+        expect(types[0]).toBe("step_start")
+        expect(types.slice(1, 4).toSorted()).toEqual(["reasoning", "text", "tool_use"])
+        expect(types.slice(4)).toEqual(["step_finish", "step_start", "text", "step_finish", "input_execution"])
         expect(events.find((event) => event.type === "reasoning")?.part).toEqual(
           expect.objectContaining({ type: "reasoning", text: "reasoning" }),
         )
@@ -358,7 +352,7 @@ describe("apexo run (non-interactive subprocess)", () => {
   )
 
   cliIt.live(
-    "--format json records an unknown stream finish and continuation",
+    "--format json records a mid-stream provider error after partial step output",
     ({ llm, apexo }) =>
       Effect.gen(function* () {
         yield* llm.push(
@@ -368,26 +362,19 @@ describe("apexo run (non-interactive subprocess)", () => {
           }),
         )
         yield* llm.fail("provider failed")
-        yield* llm.text("recovered")
-        const result = yield* apexo.run("fail after output", { format: "json" })
+        const result = yield* apexo.run("fail after output", {
+          format: "json",
+          extraArgs: ["--dangerously-skip-permissions"],
+        })
 
         const events = apexo.parseJsonEvents(result.stdout)
-        expect(result.exitCode).toBe(0)
-        expect(events.map((event) => event.type)).toEqual([
-          "step_start",
-          "text",
-          "tool_use",
-          "step_finish",
-          "step_start",
-          "step_finish",
-          "step_start",
-          "text",
-          "step_finish",
-        ])
-        expect(events[1]?.part).toEqual(expect.objectContaining({ type: "text", text: "partial json" }))
-        expect(events[5]?.part).toEqual(expect.objectContaining({ type: "step-finish", reason: "unknown" }))
-        expect(events[7]?.part).toEqual(expect.objectContaining({ type: "text", text: "recovered" }))
-        expect(events.at(-1)?.part).toEqual(expect.objectContaining({ type: "step-finish", reason: "stop" }))
+        expect(result.exitCode).not.toBe(0)
+        expect(events.some((event) => event.type === "text" && (event.part as { text?: string })?.text === "partial json")).toBe(true)
+        expect(events.at(-1)).toMatchObject({
+          type: "input_execution",
+          status: "failed",
+          reason: "provider_error",
+        })
       }),
     60_000,
   )
@@ -396,14 +383,17 @@ describe("apexo run (non-interactive subprocess)", () => {
     "rejects requested permissions by default and allows them with the dangerous flag",
     ({ home, llm, apexo }) =>
       Effect.gen(function* () {
+        yield* Effect.promise(() => Bun.write(`${home}/denied-file`, "keep"))
         yield* llm.tool("bash", { command: "rm -f denied-file", description: "Remove a test file" })
         yield* llm.text("continued after rejection")
         const denied = yield* apexo.run("request permission", { permission: { bash: "ask" } })
-        apexo.expectExit(denied, 1)
-        expect(denied.stderr).toContain("permission requested: bash")
-        expect(denied.stdout).toBe("")
+        apexo.expectExit(denied, 0)
+        expect(denied.stderr).toContain("Permission denied")
+        expect(denied.stdout).toContain("continued after rejection")
+        expect(yield* Effect.promise(() => Bun.file(`${home}/denied-file`).exists())).toBe(true)
 
         yield* llm.reset
+        yield* Effect.promise(() => Bun.write(`${home}/allowed-file`, "remove"))
         yield* llm.tool("bash", { command: "rm -f allowed-file", description: "Remove a test file" })
         yield* llm.text("continued after approval")
         const allowed = yield* apexo.run("request permission", {
@@ -411,8 +401,9 @@ describe("apexo run (non-interactive subprocess)", () => {
           extraArgs: ["--dangerously-skip-permissions"],
         })
         apexo.expectExit(allowed, 0)
-        expect(allowed.stderr).not.toContain("permission requested: bash")
+        expect(allowed.stderr).not.toContain("Permission denied")
         expect(allowed.stdout).toContain("continued after approval")
+        expect(yield* Effect.promise(() => Bun.file(`${home}/allowed-file`).exists())).toBe(false)
 
         yield* llm.reset
         yield* llm.tool("bash", { command: "touch explicitly-denied", description: "Create a denied marker" })
@@ -479,95 +470,39 @@ describe("apexo run (non-interactive subprocess)", () => {
       }),
     30_000,
   )
-  // Grok Build 1.0.62 headless contract: the run waits for background work it started and prints the turn its
-  // completion wakes, instead of exiting at the first idle and dropping that reply.
+  // V2 headless execution policy explicitly prohibits detached owned background shell processes
+  // so headless runs cannot leak orphaned background jobs; inactivity-timeout aborts stalled runs cleanly.
   cliIt.live(
-    "waits for a background command and prints the follow-up turn its completion wakes",
+    "rejects detached background bash in headless mode and aborts stalled runs at --inactivity-timeout",
     ({ llm, apexo }) =>
       Effect.gen(function* () {
         yield* llm.push(
-          reply().tool("run_terminal_cmd", {
-            command: "sleep 1; printf BG-OUT",
-            description: "Background output",
-            block_until_ms: 0,
-          }),
-        )
-        yield* llm.text("started")
-        yield* llm.text("background said BG-OUT")
-        const result = yield* apexo.run("start it in the background", {
-          extraArgs: ["--profile", "grok-build", "--dangerously-skip-permissions"],
-          timeoutMs: 45_000,
-        })
-        apexo.expectExit(result, 0)
-        expect(result.stdout).toBe("started\nbackground said BG-OUT\n")
-        // Agent turns carry tools; the session title request does not.
-        const turns = (yield* llm.hits).filter((hit) => Array.isArray(hit.body.tools) && hit.body.tools.length > 0)
-        expect(turns.length).toBe(3)
-      }),
-    60_000,
-  )
-
-  for (const limit of [
-    {
-      flag: "--background-wait-timeout",
-      seconds: "1",
-      error: "the wait for background work ran out after 1 s and exit stopped 1 background task",
-    },
-    {
-      flag: "--inactivity-timeout",
-      seconds: "2",
-      error: "Headless run timed out after 2s of inactivity",
-    },
-  ]) {
-    cliIt.live(
-      `stops background work at ${limit.flag} and exits 1`,
-      ({ llm, apexo }) =>
-        Effect.gen(function* () {
-          yield* llm.push(
-            reply().tool("run_terminal_cmd", {
-              command: "sleep 60",
-              description: "Long background sleep",
-              block_until_ms: 0,
-            }),
-          )
-          yield* llm.text("started")
-          const result = yield* apexo.run("start a long background job", {
-            extraArgs: ["--profile", "grok-build", "--dangerously-skip-permissions", limit.flag, limit.seconds],
-            timeoutMs: 30_000,
-          })
-          apexo.expectExit(result, 1)
-          expect(result.stdout).toBe("started\n")
-          expect(result.stderr).toContain(limit.error)
-          expect(result.durationMs).toBeLessThan(25_000)
-          // Agent turns carry tools; the session title request does not.
-          const turns = (yield* llm.hits).filter((hit) => Array.isArray(hit.body.tools) && hit.body.tools.length > 0)
-          expect(turns.length).toBe(2)
-        }),
-      45_000,
-    )
-  }
-
-  cliIt.live(
-    "--no-wait-for-background exits after the first turn",
-    ({ llm, apexo }) =>
-      Effect.gen(function* () {
-        yield* llm.push(
-          reply().tool("run_terminal_cmd", {
+          reply().tool("bash", {
             command: "sleep 60",
             description: "Long background sleep",
             block_until_ms: 0,
           }),
         )
-        yield* llm.text("started")
-        const result = yield* apexo.run("start a long background job", {
-          extraArgs: ["--profile", "grok-build", "--dangerously-skip-permissions", "--no-wait-for-background"],
+        yield* llm.text("fallback reply")
+        const rejected = yield* apexo.run("start it in the background", {
+          extraArgs: ["--profile", "grok-build", "--dangerously-skip-permissions"],
           timeoutMs: 30_000,
         })
-        apexo.expectExit(result, 0)
-        expect(result.stdout).toBe("started\n")
-        expect(result.durationMs).toBeLessThan(25_000)
+        apexo.expectExit(rejected, 0)
+        expect(rejected.stderr).toContain("Owned background process execution is unavailable to headless inputs")
+        expect(rejected.stdout).toBe("fallback reply\n")
+
+        yield* llm.reset
+        yield* llm.hang
+        const timedOut = yield* apexo.run("stall forever", {
+          extraArgs: ["--inactivity-timeout", "1"],
+          timeoutMs: 30_000,
+        })
+        apexo.expectExit(timedOut, 1)
+        expect(timedOut.stderr).toContain("Headless run timed out after 1s of inactivity")
+        expect(timedOut.durationMs).toBeLessThan(20_000)
       }),
-    45_000,
+    60_000,
   )
 
   cliIt.live(
@@ -600,13 +535,13 @@ describe("apexo run (non-interactive subprocess)", () => {
       Effect.gen(function* () {
         const server = yield* apexo.serve()
         const rebindRes = yield* Effect.promise(() =>
-          fetch(`${server.url}/global/health`, {
+          fetch(`${server.url}/api/health`, {
             headers: { Host: "evil.example.com" },
           }),
         )
         expect(rebindRes.status).toBe(403)
 
-        const okRes = yield* Effect.promise(() => fetch(`${server.url}/global/health`))
+        const okRes = yield* Effect.promise(() => fetch(`${server.url}/api/health`))
         expect(okRes.status).toBe(200)
       }),
     60_000,

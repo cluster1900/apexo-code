@@ -94,13 +94,15 @@ export function createRoutes(passwordOrOptions?: string | CreateRoutesOptions) {
           password: options.password ? Option.some(options.password) : Option.none(),
         })
       : ServerAuth.Config.layer
-  return makeRoutes(auth, options?.cors ? { cors: options.cors } : undefined)
+  const cors = options?.cors || options?.hostname ? { cors: options.cors, hostname: options.hostname } : undefined
+  return makeRoutes(auth, cors)
 }
 
 export function createEmbeddedRoutes(options?: CorsOptions) {
+  const cors = options?.cors || options?.hostname ? { cors: options.cors, hostname: options.hostname } : undefined
   return makeRoutes(
     ServerAuth.Config.configLayer({ username: "apexo", password: Option.none() }),
-    options?.cors ? { cors: options.cors } : undefined,
+    cors,
   )
 }
 

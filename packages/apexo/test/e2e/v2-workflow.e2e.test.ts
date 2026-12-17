@@ -70,10 +70,8 @@ it.instance("Workflow Git evidence preserves configured denials after Session gr
     expect(created.status).toBe(200)
     const session = (yield* Schema.decodeUnknownEffect(SessionResponse)(yield* created.json)).data
     const root = `/api/session/${session.id}/workflow`
-    const grant = yield* HttpClientRequest.patch(
-      `/session/${session.id}?directory=${encodeURIComponent(instance.directory)}`,
-    ).pipe(
-      HttpClientRequest.bodyJson({ permission: [{ permission: "read", pattern: "*", action: "allow" }] }),
+    const grant = yield* HttpClientRequest.patch(`/api/session/${session.id}`).pipe(
+      HttpClientRequest.bodyJson({ permissions: [{ action: "read", resource: "*", effect: "allow" }] }),
       Effect.flatMap(HttpClient.execute),
     )
     expect(grant.status).toBe(200)

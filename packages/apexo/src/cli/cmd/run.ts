@@ -422,6 +422,7 @@ export const RunCommand = cmd({
     await runNativeHeadless({
       sdk,
       directory: args.dir,
+      explicitDirectory: args.dir,
       session,
       continue: args.continue,
       fork: args.fork,

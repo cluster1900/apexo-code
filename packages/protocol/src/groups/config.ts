@@ -2,7 +2,7 @@ import { ClaudeImport } from "@apexo/schema/claude-import"
 import { Location } from "@apexo/schema/location"
 import { Context, Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiMiddleware, OpenApi } from "effect/unstable/httpapi"
-import { ServiceUnavailableError } from "../errors"
+import { InvalidRequestError, ServiceUnavailableError } from "../errors"
 import { LocationQuery, locationQueryOpenApi } from "./location"
 
 const ConfigRecord = Schema.Record(Schema.String, Schema.Unknown)
@@ -25,7 +25,7 @@ export const makeConfigGroup = <LocationId extends HttpApiMiddleware.AnyId, Loca
       HttpApiEndpoint.patch("config.updateGlobal", "/api/global/config", {
         payload: Schema.Struct({ config: ConfigRecord }),
         success: ConfigRecord,
-        error: ServiceUnavailableError,
+        error: [InvalidRequestError, ServiceUnavailableError],
       }).annotateMerge(
         OpenApi.annotations({
           identifier: "v2.config.updateGlobal",
@@ -51,7 +51,7 @@ export const makeConfigGroup = <LocationId extends HttpApiMiddleware.AnyId, Loca
         query: LocationQuery,
         payload: Schema.Struct({ config: ConfigRecord }),
         success: Location.response(ConfigRecord),
-        error: ServiceUnavailableError,
+        error: [InvalidRequestError, ServiceUnavailableError],
       })
         .middleware(locationMiddleware)
         .annotateMerge(locationQueryOpenApi)

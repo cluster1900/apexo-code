@@ -12,6 +12,7 @@ export async function readRunAttachment(filename: string) {
   const handle = await open(filename, constants.O_RDONLY | constants.O_NONBLOCK)
   try {
     const stat = await handle.stat()
+    if (stat.isDirectory()) throw new Error(`Cannot attach local directory without a shared filesystem: ${filename}`)
     if (!stat.isFile() || Number(stat.size) > 10 * 1024 * 1024)
       throw new Error(`Cannot attach local file larger than 10 MiB or a special file: ${filename}`)
     const buffer = Buffer.alloc(Number(stat.size))

@@ -50,6 +50,24 @@ const settledOutput = (value: ToolOutput | undefined, result: ToolResultValue): 
   return { structured: record(settled.structured), content: settled.content }
 }
 
+const OPEN_THINK_TAG = "<think>"
+const CLOSE_THINK_TAG = "</think>"
+
+function partialCloseTagLength(text: string) {
+  const maxLen = Math.min(text.length, CLOSE_THINK_TAG.length - 1)
+  for (let len = maxLen; len > 0; len--) {
+    if (CLOSE_THINK_TAG.startsWith(text.slice(text.length - len))) return len
+  }
+  return 0
+}
+
+type InlineThinkState = {
+  mode: "detect" | "thinking" | "text"
+  buffer: string
+  textStarted: boolean
+  thinkingStarted: boolean
+}
+
 /** Persist one provider turn without executing tools or starting a continuation turn. */
 export const createLLMEventPublisher = (events: EventV2.Interface, input: Input) => {
   const tools = new Map<
@@ -158,7 +176,92 @@ export const createLLMEventPublisher = (events: EventV2.Interface, input: Input)
     }),
   )
 
+  const inlineThink = new Map<string, InlineThinkState>()
+
+  const startTextFragment = Effect.fnUntraced(function* (id: string, state: InlineThinkState) {
+    if (state.textStarted) return
+    state.textStarted = true
+    yield* text.start(id)
+    yield* events.publish(SessionEvent.Text.Started, {
+      sessionID: input.sessionID,
+      assistantMessageID: yield* startAssistant(),
+      timestamp: yield* timestamp,
+      textID: id,
+    })
+  })
+
+  const emitTextChunk = Effect.fnUntraced(function* (id: string, state: InlineThinkState, chunk: string) {
+    if (!chunk) return
+    yield* startTextFragment(id, state)
+    yield* text.append(id, chunk)
+    yield* events.publish(SessionEvent.Text.Delta, {
+      sessionID: input.sessionID,
+      assistantMessageID: yield* currentAssistantMessageID(),
+      timestamp: yield* timestamp,
+      textID: id,
+      delta: chunk,
+    })
+  })
+
+  const startThinkReasoning = Effect.fnUntraced(function* (id: string, state: InlineThinkState) {
+    if (state.thinkingStarted) return
+    state.thinkingStarted = true
+    const reasoningID = `${id}:think`
+    yield* reasoning.start(reasoningID)
+    yield* events.publish(SessionEvent.Reasoning.Started, {
+      sessionID: input.sessionID,
+      assistantMessageID: yield* startAssistant(),
+      timestamp: yield* timestamp,
+      reasoningID,
+    })
+  })
+
+  const emitThinkReasoning = Effect.fnUntraced(function* (id: string, state: InlineThinkState, chunk: string) {
+    if (!chunk) return
+    yield* startThinkReasoning(id, state)
+    const reasoningID = `${id}:think`
+    yield* reasoning.append(reasoningID, chunk)
+    yield* events.publish(SessionEvent.Reasoning.Delta, {
+      sessionID: input.sessionID,
+      assistantMessageID: yield* currentAssistantMessageID(),
+      timestamp: yield* timestamp,
+      reasoningID,
+      delta: chunk,
+    })
+  })
+
+  const finishThinkReasoning = Effect.fnUntraced(function* (id: string, state: InlineThinkState) {
+    if (!state.thinkingStarted) return
+    state.thinkingStarted = false
+    yield* reasoning.end(`${id}:think`)
+  })
+
+  const endInlineThink = Effect.fnUntraced(function* (id: string) {
+    const state = inlineThink.get(id)
+    if (!state) return yield* text.end(id)
+    inlineThink.delete(id)
+    if (state.mode === "detect") {
+      const pending = state.buffer
+      state.buffer = ""
+      state.mode = "text"
+      yield* startTextFragment(id, state)
+      if (pending) yield* emitTextChunk(id, state, pending)
+      yield* text.end(id)
+      return
+    }
+    if (state.mode === "thinking") {
+      const pending = state.buffer
+      state.buffer = ""
+      state.mode = "text"
+      if (pending) yield* emitThinkReasoning(id, state, pending)
+      yield* finishThinkReasoning(id, state)
+      return
+    }
+    if (state.textStarted) yield* text.end(id)
+  })
+
   const flushFragments = Effect.fnUntraced(function* () {
+    for (const id of Array.from(inlineThink.keys())) yield* endInlineThink(id)
     yield* text.flush()
     yield* reasoning.flush()
     yield* toolInput.flush()
@@ -246,26 +349,54 @@ export const createLLMEventPublisher = (events: EventV2.Interface, input: Input)
       case "step-start":
         return
       case "text-start":
-        yield* text.start(event.id)
-        yield* events.publish(SessionEvent.Text.Started, {
-          sessionID: input.sessionID,
-          assistantMessageID: yield* startAssistant(),
-          timestamp: yield* timestamp,
-          textID: event.id,
-        })
+        if (inlineThink.has(event.id)) return yield* Effect.die(`Duplicate text start: ${event.id}`)
+        inlineThink.set(event.id, { mode: "detect", buffer: "", textStarted: false, thinkingStarted: false })
         return
-      case "text-delta":
-        yield* text.append(event.id, event.text)
-        yield* events.publish(SessionEvent.Text.Delta, {
-          sessionID: input.sessionID,
-          assistantMessageID: yield* currentAssistantMessageID(),
-          timestamp: yield* timestamp,
-          textID: event.id,
-          delta: event.text,
-        })
+      case "text-delta": {
+        const state = inlineThink.get(event.id)
+        if (!state) return yield* Effect.die(`text delta before start: ${event.id}`)
+        if (state.mode === "text") {
+          yield* emitTextChunk(event.id, state, event.text)
+          return
+        }
+        state.buffer += event.text
+        if (state.mode === "detect") {
+          const trimmed = state.buffer.trimStart()
+          if (trimmed.length === 0 || (OPEN_THINK_TAG.startsWith(trimmed) && trimmed.length < OPEN_THINK_TAG.length)) {
+            return
+          }
+          if (!trimmed.startsWith(OPEN_THINK_TAG)) {
+            const pending = state.buffer
+            state.buffer = ""
+            state.mode = "text"
+            yield* emitTextChunk(event.id, state, pending)
+            return
+          }
+          state.mode = "thinking"
+          state.buffer = trimmed.slice(OPEN_THINK_TAG.length).replace(/^\r?\n/, "")
+          yield* startThinkReasoning(event.id, state)
+        }
+        if (state.mode === "thinking") {
+          const closeIdx = state.buffer.indexOf(CLOSE_THINK_TAG)
+          if (closeIdx !== -1) {
+            const thinkChunk = state.buffer.slice(0, closeIdx)
+            const rest = state.buffer.slice(closeIdx + CLOSE_THINK_TAG.length).replace(/^\s+/, "")
+            state.buffer = ""
+            state.mode = "text"
+            if (thinkChunk) yield* emitThinkReasoning(event.id, state, thinkChunk)
+            yield* finishThinkReasoning(event.id, state)
+            if (rest) yield* emitTextChunk(event.id, state, rest)
+            return
+          }
+          const holdLen = partialCloseTagLength(state.buffer)
+          const safeChunk = holdLen > 0 ? state.buffer.slice(0, state.buffer.length - holdLen) : state.buffer
+          state.buffer = holdLen > 0 ? state.buffer.slice(state.buffer.length - holdLen) : ""
+          if (safeChunk) yield* emitThinkReasoning(event.id, state, safeChunk)
+        }
         return
+      }
       case "text-end":
-        yield* text.end(event.id)
+        yield* endInlineThink(event.id)
         return
       case "reasoning-start":
         yield* reasoning.start(event.id)

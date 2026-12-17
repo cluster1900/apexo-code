@@ -40,8 +40,8 @@ Options:
       --memory            enable memory; --no-memory force-disables it for this process    [boolean]
       --dir               directory to run in                                               [string]
   -c, --continue          continue the last session                                        [boolean]
-      --session-protocol  Session API transport for attach (auto preserves server detection)
-                                      [choices: "auto", "native", "compatibility"] [default: "auto"]
+      --session-protocol  Session API transport for attach
+                                                       [choices: "auto", "native"] [default: "auto"]
   -s, --session           session id to continue                                            [string]
       --fork              fork the session when continuing (use with --continue or --session)
                                                                                            [boolean]
@@ -70,15 +70,14 @@ Options:
                                                                                            [boolean]
       --command                  the command to run, use message for args                   [string]
   -c, --continue                 continue the last session                                 [boolean]
-      --session-protocol         Session API transport (native also enables local execution)
-                                      [choices: "auto", "native", "compatibility"] [default: "auto"]
+      --session-protocol         Session API transport [choices: "auto", "native"] [default: "auto"]
   -s, --session                  session id or title to continue                            [string]
       --input-id                 exact native headless input retry (requires --session)     [string]
       --fork                     fork the session before continuing (requires --continue or
                                  --session)                                                [boolean]
   -m, --model                    model to use in the format of provider/model               [string]
       --agent                    agent to use                                               [string]
-      --sandbox                  command sandbox profile for new native sessions            [string]
+      --sandbox                  command sandbox profile for new sessions                   [string]
       --format                   format: default (formatted), json (completed events), or
                                  streaming-json (streaming event JSONL)
                         [string] [choices: "default", "json", "streaming-json"] [default: "default"]
@@ -164,8 +163,7 @@ Options:
       --dir                      directory to run in, path on remote server if attaching    [string]
       --attach                   attach to a running apexo server (e.g., http://localhost:4096)
                                                                                             [string]
-      --session-protocol         Session API transport (native also enables local execution)
-                                      [choices: "auto", "native", "compatibility"] [default: "auto"]
+      --session-protocol         Session API transport [choices: "auto", "native"] [default: "auto"]
   -p, --password                 basic auth password (defaults to APEXO_SERVER_PASSWORD)    [string]
   -u, --username                 basic auth username (defaults to APEXO_SERVER_USERNAME or 'apexo')
                                                                                             [string]

@@ -2,18 +2,23 @@ export * as ConfigStore from "./config-store"
 
 import path from "path"
 import { applyEdits, modify, parse, type ParseError } from "jsonc-parser"
-import { Context, Effect, Layer, RcMap, Schema } from "effect"
+import { Context, Effect, Layer, Option, RcMap, Schema } from "effect"
+import { Config } from "./config"
 import { ClaudeImport } from "./config/claude-import"
 import { makeGlobalNode } from "./effect/app-node"
+import { Flag } from "./flag/flag"
 import { FSUtil } from "./fs-util"
 import { Global } from "./global"
 import { LEGACY_CONFIG_NAME } from "./legacy-compat"
 import { Location } from "./location"
 import { LocationServiceMap } from "./location-service-map"
 import { AbsolutePath } from "./schema"
+import { ConfigV1 } from "./v1/config/config"
+import { ConfigMigrateV1 } from "./v1/config/migrate"
 
 export class Failure extends Schema.TaggedErrorClass<Failure>()("ConfigStore.Failure", {
   message: Schema.String,
+  invalid: Schema.optional(Schema.Boolean),
 }) {}
 
 export type ConfigRecord = Record<string, unknown>
@@ -102,6 +107,23 @@ function patchJsonc(raw: string, patch: Record<string, unknown>, keyPath: string
 }
 
 const CONFIG_NAMES = ["apexo.jsonc", "apexo.json", `${LEGACY_CONFIG_NAME}.jsonc`, `${LEGACY_CONFIG_NAME}.json`]
+const decodeOptions = { errors: "all", onExcessProperty: "ignore", propertyOrder: "original" } as const
+const decodeInfo = Schema.decodeUnknownOption(Config.Info, decodeOptions)
+const decodeV1Info = Schema.decodeUnknownOption(ConfigV1.Info, decodeOptions)
+
+function isValidConfigDocument(candidate: ConfigRecord) {
+  const decoded = ConfigMigrateV1.isV1(candidate)
+    ? decodeV1Info(candidate).pipe(Option.map(ConfigMigrateV1.migrate), Option.flatMap(decodeInfo))
+    : decodeInfo(candidate)
+  return Option.isSome(decoded)
+}
+
+function parseRecordText(raw: string): ConfigRecord | undefined {
+  const errors: ParseError[] = []
+  const parsed = parse(raw, errors, { allowTrailingComma: true })
+  if (errors.length > 0 || !isRecord(parsed)) return undefined
+  return parsed
+}
 
 const layer = Layer.effect(
   Service,
@@ -144,9 +166,15 @@ const layer = Layer.effect(
       const existing = yield* resolveExistingFile(dir)
       const target = existing ?? path.join(dir, "apexo.json")
       const loaded = existing ? yield* readConfigFile(existing) : undefined
+      const candidate = deepMerge(loaded?.data ?? {}, patch)
+      // Validate before writing without expanding `{env:...}` placeholders so
+      // malformed patches never touch disk or echo resolved secrets.
+      if (!isValidConfigDocument(candidate)) {
+        return yield* Effect.fail(new Failure({ message: "Invalid configuration", invalid: true }))
+      }
       const next = target.endsWith(".jsonc") && loaded
         ? patchJsonc(loaded.raw, patch)
-        : JSON.stringify(deepMerge(loaded?.data ?? {}, patch), null, 2) + "\n"
+        : JSON.stringify(candidate, null, 2) + "\n"
       yield* fs
         .writeFileString(target, next)
         .pipe(Effect.mapError((error) => new Failure({ message: `Failed to write config ${target}: ${String(error)}` })))
@@ -171,9 +199,18 @@ const layer = Layer.effect(
 
     const get = Effect.fn("ConfigStore.get")(function* (location: Location.Ref) {
       const globalConfig = yield* readDirConfig(global.config)
-      const projectConfig = yield* readDirConfig(location.directory)
-      const dotApexoConfig = yield* readDirConfig(path.join(location.directory, ".apexo"))
-      return redactConfigSecrets(deepMerge(deepMerge(globalConfig, projectConfig), dotApexoConfig))
+      const projectConfig = Flag.APEXO_DISABLE_PROJECT_CONFIG ? {} : yield* readDirConfig(location.directory)
+      const dotApexoConfig = Flag.APEXO_DISABLE_PROJECT_CONFIG
+        ? {}
+        : yield* readDirConfig(path.join(location.directory, ".apexo"))
+      const explicitConfig = Flag.APEXO_CONFIG ? ((yield* readConfigFile(Flag.APEXO_CONFIG))?.data ?? {}) : {}
+      const inlineConfig = Flag.APEXO_CONFIG_CONTENT ? (parseRecordText(Flag.APEXO_CONFIG_CONTENT) ?? {}) : {}
+      return redactConfigSecrets(
+        deepMerge(
+          deepMerge(deepMerge(deepMerge(globalConfig, projectConfig), dotApexoConfig), explicitConfig),
+          inlineConfig,
+        ),
+      )
     })
 
     const update = Effect.fn("ConfigStore.update")(function* (location: Location.Ref, patch: ConfigRecord) {

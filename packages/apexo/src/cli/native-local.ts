@@ -82,7 +82,8 @@ export function validateNativeLocal(input: NativeLocalOptions) {
 }
 
 export async function nativeLocalDirectory(directory?: string) {
-  const resolved = await realpath(path.resolve(process.env.PWD ?? process.cwd(), directory ?? "."))
+  const base = directory ? (process.env.PWD ?? process.cwd()) : process.cwd()
+  const resolved = await realpath(path.resolve(base, directory ?? "."))
   if (!(await stat(resolved)).isDirectory()) throw new Error("Native local startup requires a directory")
   return resolved
 }
@@ -196,6 +197,7 @@ export async function runNativeLocalMini(input: NativeLocalOptions) {
       return await runNativeHeadless({
         sdk: createApexoClient({ baseUrl: "http://apexo.local", fetch: host.fetch, directory }),
         directory,
+        explicitDirectory: input.dir ? directory : undefined,
         session: input.session,
         continue: input.continue,
         fork: input.fork,

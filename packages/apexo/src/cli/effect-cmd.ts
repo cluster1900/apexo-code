@@ -77,6 +77,8 @@ async function buildCliGlobalLayer() {
     { SessionExecution },
     { SessionExecutionLocal },
     { LocationServiceMap },
+    { Observability },
+    { Layer },
   ] = await Promise.all([
     import("@apexo/core/effect/app-node-builder"),
     import("@apexo/core/effect/layer-node"),
@@ -99,6 +101,8 @@ async function buildCliGlobalLayer() {
     import("@apexo/core/session/execution"),
     import("@apexo/core/session/execution/local"),
     import("@apexo/core/location-service-map"),
+    import("@apexo/core/observability"),
+    import("effect"),
   ])
 
   const services = LayerNode.group([
@@ -122,7 +126,11 @@ async function buildCliGlobalLayer() {
     LocationServiceMap.node,
   ])
 
-  return AppNodeBuilder.build(services, [[SessionExecution.node, SessionExecutionLocal.node]])
+  // Keep Observability last so CLI commands and eagerly forked service fibers
+  // route Effect logs through the configured logger instead of polluting stdout.
+  return AppNodeBuilder.build(services, [[SessionExecution.node, SessionExecutionLocal.node]]).pipe(
+    Layer.provideMerge(Observability.layer),
+  )
 }
 
 interface EffectCmdOpts<Args, A> {

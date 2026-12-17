@@ -19,8 +19,6 @@ export const Flag = {
 
   APEXO_AUTO_HEAP_SNAPSHOT: truthy("APEXO_AUTO_HEAP_SNAPSHOT"),
   APEXO_GIT_BASH_PATH: process.env["APEXO_GIT_BASH_PATH"],
-  APEXO_CONFIG: process.env["APEXO_CONFIG"],
-  APEXO_CONFIG_CONTENT: process.env["APEXO_CONFIG_CONTENT"],
   APEXO_ALWAYS_NOTIFY_UPDATE: truthy("APEXO_ALWAYS_NOTIFY_UPDATE"),
   APEXO_DISABLE_PRUNE: truthy("APEXO_DISABLE_PRUNE"),
   APEXO_DISABLE_TERMINAL_TITLE: truthy("APEXO_DISABLE_TERMINAL_TITLE"),
@@ -49,6 +47,12 @@ export const Flag = {
 
   // Evaluated at access time (not module load) because tests, the CLI, and
   // external tooling set these env vars at runtime.
+  get APEXO_CONFIG() {
+    return process.env["APEXO_CONFIG"]
+  },
+  get APEXO_CONFIG_CONTENT() {
+    return process.env["APEXO_CONFIG_CONTENT"]
+  },
   get APEXO_DISABLE_PROJECT_CONFIG() {
     return truthy("APEXO_DISABLE_PROJECT_CONFIG")
   },

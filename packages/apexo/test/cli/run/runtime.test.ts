@@ -94,30 +94,29 @@ describe("run interactive runtime", () => {
           commands: [],
         }
       },
+      get: async (sessionID: string) => ({ id: sessionID, title: "Session" }),
       history: async () => ({
-        snapshot: () => ({
-          messages: [
-            {
-              info: {
-                id: "msg-user-1",
-                sessionID: "ses-1",
-                role: "user",
-                time: { created: 1 },
-                agent: "build",
-                model: { providerID: "openai", modelID: "gpt-5", variant: undefined },
-              },
-              parts: [
-                {
-                  id: "part-user-1",
-                  sessionID: "ses-1",
-                  messageID: "msg-user-1",
-                  type: "text",
-                  text: "hello",
-                },
-              ],
+        snapshot: () => [
+          {
+            info: {
+              id: "msg-user-1",
+              sessionID: "ses-1",
+              role: "user",
+              time: { created: 1 },
+              agent: "build",
+              model: { providerID: "openai", modelID: "gpt-5", variant: undefined },
             },
-          ],
-        }),
+            parts: [
+              {
+                id: "part-user-1",
+                sessionID: "ses-1",
+                messageID: "msg-user-1",
+                type: "text",
+                text: "hello",
+              },
+            ],
+          },
+        ],
       }),
       resources: async () => ({}),
     } as unknown as NonNullable<RunInput["native"]>

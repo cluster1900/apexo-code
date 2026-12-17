@@ -140,7 +140,7 @@ describe("apexo run and apexo review CLI subprocess integration", () => {
           ),
         )
 
-        yield* llm.tool("StructuredOutput", { summary: "clean pass", score: 99 })
+        yield* llm.text(JSON.stringify({ summary: "clean pass", score: 99 }))
         const result = yield* apexo.run("produce structured summary", {
           extraArgs: ["--output-schema", schemaPath, "-o", outPath, "--ephemeral"],
           env: { APEXO_DB: dbPath },
@@ -256,18 +256,32 @@ describe("apexo run and apexo review CLI subprocess integration", () => {
   )
 
   cliIt.live(
-    "compatibility apexo review preserves target prompts, plain-text export and ephemeral cleanup",
+    "apexo review with --output-schema preserves target prompts, export and ephemeral cleanup",
     ({ llm, apexo, home }) =>
       Effect.gen(function* () {
-        const reportPath = path.join(home, "review-report.md")
+        const schemaPath = path.join(home, "review.schema.json")
+        const reportPath = path.join(home, "review-report.json")
         const dbPath = path.join(home, "review.db")
-        yield* llm.text("No blocking defects found in diff.")
+        yield* Effect.promise(() =>
+          Bun.write(
+            schemaPath,
+            JSON.stringify({
+              type: "object",
+              properties: { summary: { type: "string" } },
+              required: ["summary"],
+              additionalProperties: false,
+            }),
+          ),
+        )
+        yield* llm.text(JSON.stringify({ summary: "No blocking defects found in diff." }))
 
         const result = yield* apexo.spawn(
           [
             "review",
             "--session-protocol",
-            "compatibility",
+            "native",
+            "--output-schema",
+            schemaPath,
             "--model",
             testModelID,
             "--base",
@@ -282,9 +296,9 @@ describe("apexo run and apexo review CLI subprocess integration", () => {
           { env: { APEXO_DB: dbPath } },
         )
         apexo.expectExit(result, 0)
-        expect((yield* Effect.promise(() => Bun.file(reportPath).text())).trim()).toBe(
-          "No blocking defects found in diff.",
-        )
+        expect(JSON.parse(yield* Effect.promise(() => Bun.file(reportPath).text()))).toEqual({
+          summary: "No blocking defects found in diff.",
+        })
 
         const hits = yield* llm.hits
         expect(hits).toHaveLength(1)

@@ -5,7 +5,7 @@ import path from "node:path"
 import { cliIt } from "../lib/cli-process"
 
 cliIt.live(
-  "debug skill attach lists and reloads V1 and V2 skills",
+  "debug skill attach lists and reloads V2 skills",
   ({ home, apexo }) =>
     Effect.gen(function* () {
       const directory = path.join(home, ".apexo", "skills", "debug-skill")
@@ -18,22 +18,20 @@ cliIt.live(
       )
       const server = yield* apexo.serve()
 
-      for (const protocol of ["v1", "v2"] as const) {
-        const listed = yield* apexo.spawn([
-          "debug",
-          "skill",
-          "--attach",
-          server.url,
-          "--protocol",
-          protocol,
-          "--directory",
-          home,
-        ])
-        apexo.expectExit(listed, 0, `${protocol} skill list`)
-        expect(JSON.parse(listed.stdout)).toContainEqual(
-          expect.objectContaining({ name: "debug-skill", description: "before" }),
-        )
-      }
+      const listed = yield* apexo.spawn([
+        "debug",
+        "skill",
+        "--attach",
+        server.url,
+        "--protocol",
+        "v2",
+        "--directory",
+        home,
+      ])
+      apexo.expectExit(listed, 0, "v2 skill list")
+      expect(JSON.parse(listed.stdout)).toContainEqual(
+        expect.objectContaining({ name: "debug-skill", description: "before" }),
+      )
 
       yield* Effect.promise(() =>
         Bun.write(path.join(directory, "SKILL.md"), "---\nname: debug-skill\ndescription: after\n---\n\nafter\n"),

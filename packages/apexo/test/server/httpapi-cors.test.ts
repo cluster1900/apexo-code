@@ -69,7 +69,7 @@ describe("HttpApi CORS", () => {
       try {
         const response = yield* Effect.promise(() =>
           web.handler(
-            new Request(new URL("/api/config/global", "http://localhost"), {
+            new Request(new URL("/api/global/config", "http://localhost"), {
               headers: { origin: "http://localhost:3000" },
             }),
           ),

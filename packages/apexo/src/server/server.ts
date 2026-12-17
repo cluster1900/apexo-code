@@ -105,6 +105,7 @@ function listenerLayer(opts: ListenOptions, port: number) {
   return HttpRouter.serve(
     createRoutes({
       cors: opts.cors,
+      hostname: opts.hostname,
       username: opts.username,
       password: opts.password,
     }),
