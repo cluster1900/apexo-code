@@ -8601,7 +8601,7 @@ export type ProjectCopyCopy = {
   directory: string
 }
 
-export type VcsMode = "git" | "branch"
+export type VcsMode = "git" | "working" | "branch"
 
 export type VcsApplyInput = {
   patch: string
@@ -8609,6 +8609,12 @@ export type VcsApplyInput = {
 
 export type VcsApplyResult = {
   applied: boolean
+}
+
+export type WorktreeInfo = {
+  name: string
+  branch?: string
+  directory: string
 }
 
 export type StatusLineType = "builtin" | "command"
@@ -16005,6 +16011,35 @@ export type V2LocationDisposeResponses = {
 }
 
 export type V2LocationDisposeResponse = V2LocationDisposeResponses[keyof V2LocationDisposeResponses]
+
+export type V2LocationDisposeAllData = {
+  body?: never
+  path?: never
+  query?: never
+  url: "/api/global/dispose"
+}
+
+export type V2LocationDisposeAllErrors = {
+  /**
+   * InvalidRequestError
+   */
+  400: InvalidRequestError
+  /**
+   * UnauthorizedError
+   */
+  401: UnauthorizedError
+}
+
+export type V2LocationDisposeAllError = V2LocationDisposeAllErrors[keyof V2LocationDisposeAllErrors]
+
+export type V2LocationDisposeAllResponses = {
+  /**
+   * Success
+   */
+  200: boolean
+}
+
+export type V2LocationDisposeAllResponse = V2LocationDisposeAllResponses[keyof V2LocationDisposeAllResponses]
 
 export type V2AgentListData = {
   body?: never
@@ -23589,6 +23624,115 @@ export type V2VcsApplyResponses = {
 }
 
 export type V2VcsApplyResponse = V2VcsApplyResponses[keyof V2VcsApplyResponses]
+
+export type V2WorktreeRemoveData = {
+  body: {
+    directory: string
+  }
+  path?: never
+  query?: {
+    location?: {
+      directory?: string
+      workspace?: string
+    }
+  }
+  url: "/api/worktree"
+}
+
+export type V2WorktreeRemoveErrors = {
+  /**
+   * InvalidRequestError
+   */
+  400: InvalidRequestError
+  /**
+   * UnauthorizedError
+   */
+  401: UnauthorizedError
+}
+
+export type V2WorktreeRemoveError = V2WorktreeRemoveErrors[keyof V2WorktreeRemoveErrors]
+
+export type V2WorktreeRemoveResponses = {
+  /**
+   * Success
+   */
+  200: boolean
+}
+
+export type V2WorktreeRemoveResponse = V2WorktreeRemoveResponses[keyof V2WorktreeRemoveResponses]
+
+export type V2WorktreeCreateData = {
+  body: {
+    name?: string
+    startCommand?: string
+  }
+  path?: never
+  query?: {
+    location?: {
+      directory?: string
+      workspace?: string
+    }
+  }
+  url: "/api/worktree"
+}
+
+export type V2WorktreeCreateErrors = {
+  /**
+   * InvalidRequestError
+   */
+  400: InvalidRequestError
+  /**
+   * UnauthorizedError
+   */
+  401: UnauthorizedError
+}
+
+export type V2WorktreeCreateError = V2WorktreeCreateErrors[keyof V2WorktreeCreateErrors]
+
+export type V2WorktreeCreateResponses = {
+  /**
+   * Worktree.Info
+   */
+  200: WorktreeInfo
+}
+
+export type V2WorktreeCreateResponse = V2WorktreeCreateResponses[keyof V2WorktreeCreateResponses]
+
+export type V2WorktreeResetData = {
+  body: {
+    directory: string
+  }
+  path?: never
+  query?: {
+    location?: {
+      directory?: string
+      workspace?: string
+    }
+  }
+  url: "/api/worktree/reset"
+}
+
+export type V2WorktreeResetErrors = {
+  /**
+   * InvalidRequestError
+   */
+  400: InvalidRequestError
+  /**
+   * UnauthorizedError
+   */
+  401: UnauthorizedError
+}
+
+export type V2WorktreeResetError = V2WorktreeResetErrors[keyof V2WorktreeResetErrors]
+
+export type V2WorktreeResetResponses = {
+  /**
+   * Success
+   */
+  200: boolean
+}
+
+export type V2WorktreeResetResponse = V2WorktreeResetResponses[keyof V2WorktreeResetResponses]
 
 export type V2ConfigGetGlobalData = {
   body?: never

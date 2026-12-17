@@ -46,6 +46,7 @@ import { SkillV2 } from "./skill"
 import { SkillGuidance } from "./skill/guidance"
 import { Snapshot } from "./snapshot"
 import { Vcs } from "./vcs"
+import { WorktreeV2 } from "./worktree"
 import { SystemContextBuiltIns } from "./system-context/builtins"
 import { SystemContextRegistry } from "./system-context/registry"
 import { BuiltInTools } from "./tool/builtins"
@@ -109,6 +110,7 @@ export const locationServices = LayerNode.group([
   WorkflowSources.node,
   Snapshot.node,
   Vcs.node,
+  WorktreeV2.node,
   SessionRunnerLLM.node,
 ])
 

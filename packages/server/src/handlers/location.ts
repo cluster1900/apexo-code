@@ -3,7 +3,7 @@ import { Global } from "@apexo/core/global"
 import { Location } from "@apexo/core/location"
 import { LocationServiceMap } from "@apexo/core/location-service-map"
 import { AbsolutePath } from "@apexo/core/schema"
-import { Effect } from "effect"
+import { Effect, RcMap } from "effect"
 import { HttpApiBuilder } from "effect/unstable/httpapi"
 import { Api } from "../api"
 
@@ -46,6 +46,14 @@ export const LocationHandler = HttpApiBuilder.group(Api, "server.location", (han
             directory: location.directory,
             workspaceID: location.workspaceID,
           })
+          return true
+        }),
+      )
+      .handle(
+        "location.disposeAll",
+        Effect.fn(function* () {
+          const refs = Array.from(yield* RcMap.keys(locations.rcMap))
+          yield* Effect.forEach(refs, (ref) => locations.invalidate(ref), { discard: true })
           return true
         }),
       )

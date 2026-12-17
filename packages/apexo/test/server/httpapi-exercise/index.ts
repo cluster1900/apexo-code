@@ -1324,6 +1324,35 @@ const scenarios: Scenario[] = [
     check(typeof body.config === "string", "path should include config")
   }),
   http.protected.post("/api/location/dispose", "v2.location.dispose").mutating().json(200, boolean),
+  http.protected.post("/api/global/dispose", "v2.location.disposeAll").global().mutating().json(200, boolean),
+  http.protected
+    .post("/api/worktree", "v2.worktree.create")
+    .mutating()
+    .at((ctx) => ({ path: "/api/worktree", headers: ctx.headers(), body: {} }))
+    .jsonEffect(200, (body, ctx) =>
+      Effect.gen(function* () {
+        object(body)
+        check(typeof body.directory === "string" && body.directory.length > 0, "worktree create should return directory")
+        yield* ctx.worktreeRemove(String(body.directory))
+      }),
+    ),
+  http.protected
+    .delete("/api/worktree", "v2.worktree.remove")
+    .mutating()
+    .seeded((ctx) => ctx.worktree())
+    .at((ctx) => ({ path: "/api/worktree", headers: ctx.headers(), body: { directory: ctx.state.directory } }))
+    .json(200, boolean),
+  http.protected
+    .post("/api/worktree/reset", "v2.worktree.reset")
+    .mutating()
+    .seeded((ctx) => ctx.worktree())
+    .at((ctx) => ({ path: "/api/worktree/reset", headers: ctx.headers(), body: { directory: ctx.state.directory } }))
+    .jsonEffect(200, (body, ctx) =>
+      Effect.gen(function* () {
+        boolean(body)
+        yield* ctx.worktreeRemove(ctx.state.directory)
+      }),
+    ),
   http.protected.get("/api/pty/shells", "v2.pty.shells").json(200, locationData(array)),
   http.protected
     .post("/api/project/git/init", "v2.project.initGit")

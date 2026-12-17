@@ -272,6 +272,8 @@ export type LocationDisposeInput = {
 
 export type LocationDisposeOutput = boolean
 
+export type LocationDisposeAllOutput = boolean
+
 export type AgentsListInput = {
   readonly location?: {
     readonly location?: { readonly directory?: string | undefined; readonly workspace?: string | undefined } | undefined
@@ -9148,17 +9150,17 @@ export type ServerVcsStatusOutput = {
 export type ServerVcsDiffInput = {
   readonly location?: {
     readonly location?: { readonly directory?: string | undefined; readonly workspace?: string | undefined } | undefined
-    readonly mode: "git" | "branch"
+    readonly mode: "git" | "working" | "branch"
     readonly context?: number | undefined
   }["location"]
   readonly mode: {
     readonly location?: { readonly directory?: string | undefined; readonly workspace?: string | undefined } | undefined
-    readonly mode: "git" | "branch"
+    readonly mode: "git" | "working" | "branch"
     readonly context?: number | undefined
   }["mode"]
   readonly context?: {
     readonly location?: { readonly directory?: string | undefined; readonly workspace?: string | undefined } | undefined
-    readonly mode: "git" | "branch"
+    readonly mode: "git" | "working" | "branch"
     readonly context?: number | undefined
   }["context"]
 }
@@ -9208,6 +9210,34 @@ export type ServerVcsApplyOutput = {
   }
   readonly data: { readonly applied: boolean }
 }
+
+export type ServerWorktreeCreateInput = {
+  readonly location?: {
+    readonly location?: { readonly directory?: string | undefined; readonly workspace?: string | undefined } | undefined
+  }["location"]
+  readonly name?: { readonly name?: string; readonly startCommand?: string }["name"]
+  readonly startCommand?: { readonly name?: string; readonly startCommand?: string }["startCommand"]
+}
+
+export type ServerWorktreeCreateOutput = { readonly name: string; readonly branch?: string; readonly directory: string }
+
+export type ServerWorktreeRemoveInput = {
+  readonly location?: {
+    readonly location?: { readonly directory?: string | undefined; readonly workspace?: string | undefined } | undefined
+  }["location"]
+  readonly directory: { readonly directory: string }["directory"]
+}
+
+export type ServerWorktreeRemoveOutput = boolean
+
+export type ServerWorktreeResetInput = {
+  readonly location?: {
+    readonly location?: { readonly directory?: string | undefined; readonly workspace?: string | undefined } | undefined
+  }["location"]
+  readonly directory: { readonly directory: string }["directory"]
+}
+
+export type ServerWorktreeResetOutput = boolean
 
 export type ServerConfigGetGlobalOutput = { readonly [x: string]: unknown }
 

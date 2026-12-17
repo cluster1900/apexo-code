@@ -36,6 +36,7 @@ import { CredentialHandler } from "./handlers/credential"
 import { ProjectCopyHandler } from "./handlers/project-copy"
 import { ProjectHandler } from "./handlers/project"
 import { VcsHandler } from "./handlers/vcs"
+import { WorktreeHandler } from "./handlers/worktree"
 import { ConfigHandler } from "./handlers/config"
 import { LocalQwenHandler } from "./handlers/local-qwen"
 import { StatusLineHandler } from "./handlers/status-line"
@@ -79,6 +80,7 @@ export const handlers = Layer.mergeAll(
   ProjectCopyHandler,
   ProjectHandler,
   VcsHandler,
+  WorktreeHandler,
   ConfigHandler,
   LocalQwenHandler,
   StatusLineHandler,

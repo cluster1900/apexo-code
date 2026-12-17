@@ -15,6 +15,7 @@ import type {
   LocationPathOutput,
   LocationDisposeInput,
   LocationDisposeOutput,
+  LocationDisposeAllOutput,
   AgentsListInput,
   AgentsListOutput,
   SessionsListInput,
@@ -362,6 +363,12 @@ import type {
   ServerVcsDiffRawOutput,
   ServerVcsApplyInput,
   ServerVcsApplyOutput,
+  ServerWorktreeCreateInput,
+  ServerWorktreeCreateOutput,
+  ServerWorktreeRemoveInput,
+  ServerWorktreeRemoveOutput,
+  ServerWorktreeResetInput,
+  ServerWorktreeResetOutput,
   ServerConfigGetGlobalOutput,
   ServerConfigUpdateGlobalInput,
   ServerConfigUpdateGlobalOutput,
@@ -609,6 +616,17 @@ export function make(options: ClientOptions) {
             method: "POST",
             path: `/api/location/dispose`,
             query: { location: input?.["location"] },
+            successStatus: 200,
+            declaredStatuses: [401, 400],
+            empty: false,
+          },
+          requestOptions,
+        ),
+      disposeAll: (requestOptions?: RequestOptions) =>
+        request<LocationDisposeAllOutput>(
+          {
+            method: "POST",
+            path: `/api/global/dispose`,
             successStatus: 200,
             declaredStatuses: [401, 400],
             empty: false,
@@ -2801,6 +2819,47 @@ export function make(options: ClientOptions) {
             path: `/api/vcs/apply`,
             query: { location: input["location"] },
             body: { patch: input["patch"] },
+            successStatus: 200,
+            declaredStatuses: [400, 401],
+            empty: false,
+          },
+          requestOptions,
+        ),
+    },
+    "server.worktree": {
+      create: (input?: ServerWorktreeCreateInput, requestOptions?: RequestOptions) =>
+        request<ServerWorktreeCreateOutput>(
+          {
+            method: "POST",
+            path: `/api/worktree`,
+            query: { location: input?.["location"] },
+            body: { name: input?.["name"], startCommand: input?.["startCommand"] },
+            successStatus: 200,
+            declaredStatuses: [400, 401],
+            empty: false,
+          },
+          requestOptions,
+        ),
+      remove: (input: ServerWorktreeRemoveInput, requestOptions?: RequestOptions) =>
+        request<ServerWorktreeRemoveOutput>(
+          {
+            method: "DELETE",
+            path: `/api/worktree`,
+            query: { location: input["location"] },
+            body: { directory: input["directory"] },
+            successStatus: 200,
+            declaredStatuses: [400, 401],
+            empty: false,
+          },
+          requestOptions,
+        ),
+      reset: (input: ServerWorktreeResetInput, requestOptions?: RequestOptions) =>
+        request<ServerWorktreeResetOutput>(
+          {
+            method: "POST",
+            path: `/api/worktree/reset`,
+            query: { location: input["location"] },
+            body: { directory: input["directory"] },
             successStatus: 200,
             declaredStatuses: [400, 401],
             empty: false,

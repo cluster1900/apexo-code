@@ -72,10 +72,14 @@ type Endpoint2_2Input = { readonly location?: Endpoint2_2Request["query"]["locat
 const Endpoint2_2 = (raw: RawClient["server.location"]) => (input?: Endpoint2_2Input) =>
   raw["location.dispose"]({ query: { location: input?.["location"] } }).pipe(Effect.mapError(mapClientError))
 
+const Endpoint2_3 = (raw: RawClient["server.location"]) => () =>
+  raw["location.disposeAll"]({}).pipe(Effect.mapError(mapClientError))
+
 const adaptGroup2 = (raw: RawClient["server.location"]) => ({
   get: Endpoint2_0(raw),
   path: Endpoint2_1(raw),
   dispose: Endpoint2_2(raw),
+  disposeAll: Endpoint2_3(raw),
 })
 
 type Endpoint3_0Request = Parameters<RawClient["server.agent"]["agent.list"]>[0]
@@ -2154,81 +2158,119 @@ const adaptGroup36 = (raw: RawClient["server.vcs"]) => ({
   apply: Endpoint36_4(raw),
 })
 
-const Endpoint37_0 = (raw: RawClient["server.config"]) => () =>
+type Endpoint37_0Request = Parameters<RawClient["server.worktree"]["worktree.create"]>[0]
+type Endpoint37_0Input = {
+  readonly location?: Endpoint37_0Request["query"]["location"]
+  readonly name?: Endpoint37_0Request["payload"]["name"]
+  readonly startCommand?: Endpoint37_0Request["payload"]["startCommand"]
+}
+const Endpoint37_0 = (raw: RawClient["server.worktree"]) => (input?: Endpoint37_0Input) =>
+  raw["worktree.create"]({
+    query: { location: input?.["location"] },
+    payload: { name: input?.["name"], startCommand: input?.["startCommand"] },
+  }).pipe(Effect.mapError(mapClientError))
+
+type Endpoint37_1Request = Parameters<RawClient["server.worktree"]["worktree.remove"]>[0]
+type Endpoint37_1Input = {
+  readonly location?: Endpoint37_1Request["query"]["location"]
+  readonly directory: Endpoint37_1Request["payload"]["directory"]
+}
+const Endpoint37_1 = (raw: RawClient["server.worktree"]) => (input: Endpoint37_1Input) =>
+  raw["worktree.remove"]({ query: { location: input["location"] }, payload: { directory: input["directory"] } }).pipe(
+    Effect.mapError(mapClientError),
+  )
+
+type Endpoint37_2Request = Parameters<RawClient["server.worktree"]["worktree.reset"]>[0]
+type Endpoint37_2Input = {
+  readonly location?: Endpoint37_2Request["query"]["location"]
+  readonly directory: Endpoint37_2Request["payload"]["directory"]
+}
+const Endpoint37_2 = (raw: RawClient["server.worktree"]) => (input: Endpoint37_2Input) =>
+  raw["worktree.reset"]({ query: { location: input["location"] }, payload: { directory: input["directory"] } }).pipe(
+    Effect.mapError(mapClientError),
+  )
+
+const adaptGroup37 = (raw: RawClient["server.worktree"]) => ({
+  create: Endpoint37_0(raw),
+  remove: Endpoint37_1(raw),
+  reset: Endpoint37_2(raw),
+})
+
+const Endpoint38_0 = (raw: RawClient["server.config"]) => () =>
   raw["config.getGlobal"]({}).pipe(Effect.mapError(mapClientError))
 
-type Endpoint37_1Request = Parameters<RawClient["server.config"]["config.updateGlobal"]>[0]
-type Endpoint37_1Input = { readonly config: Endpoint37_1Request["payload"]["config"] }
-const Endpoint37_1 = (raw: RawClient["server.config"]) => (input: Endpoint37_1Input) =>
+type Endpoint38_1Request = Parameters<RawClient["server.config"]["config.updateGlobal"]>[0]
+type Endpoint38_1Input = { readonly config: Endpoint38_1Request["payload"]["config"] }
+const Endpoint38_1 = (raw: RawClient["server.config"]) => (input: Endpoint38_1Input) =>
   raw["config.updateGlobal"]({ payload: { config: input["config"] } }).pipe(Effect.mapError(mapClientError))
 
-type Endpoint37_2Request = Parameters<RawClient["server.config"]["config.get"]>[0]
-type Endpoint37_2Input = { readonly location?: Endpoint37_2Request["query"]["location"] }
-const Endpoint37_2 = (raw: RawClient["server.config"]) => (input?: Endpoint37_2Input) =>
+type Endpoint38_2Request = Parameters<RawClient["server.config"]["config.get"]>[0]
+type Endpoint38_2Input = { readonly location?: Endpoint38_2Request["query"]["location"] }
+const Endpoint38_2 = (raw: RawClient["server.config"]) => (input?: Endpoint38_2Input) =>
   raw["config.get"]({ query: { location: input?.["location"] } }).pipe(Effect.mapError(mapClientError))
 
-type Endpoint37_3Request = Parameters<RawClient["server.config"]["config.update"]>[0]
-type Endpoint37_3Input = {
-  readonly location?: Endpoint37_3Request["query"]["location"]
-  readonly config: Endpoint37_3Request["payload"]["config"]
+type Endpoint38_3Request = Parameters<RawClient["server.config"]["config.update"]>[0]
+type Endpoint38_3Input = {
+  readonly location?: Endpoint38_3Request["query"]["location"]
+  readonly config: Endpoint38_3Request["payload"]["config"]
 }
-const Endpoint37_3 = (raw: RawClient["server.config"]) => (input: Endpoint37_3Input) =>
+const Endpoint38_3 = (raw: RawClient["server.config"]) => (input: Endpoint38_3Input) =>
   raw["config.update"]({ query: { location: input["location"] }, payload: { config: input["config"] } }).pipe(
     Effect.mapError(mapClientError),
   )
 
-type Endpoint37_4Request = Parameters<RawClient["server.config"]["config.claudeImportPreview"]>[0]
-type Endpoint37_4Input = { readonly location?: Endpoint37_4Request["query"]["location"] }
-const Endpoint37_4 = (raw: RawClient["server.config"]) => (input?: Endpoint37_4Input) =>
+type Endpoint38_4Request = Parameters<RawClient["server.config"]["config.claudeImportPreview"]>[0]
+type Endpoint38_4Input = { readonly location?: Endpoint38_4Request["query"]["location"] }
+const Endpoint38_4 = (raw: RawClient["server.config"]) => (input?: Endpoint38_4Input) =>
   raw["config.claudeImportPreview"]({ query: { location: input?.["location"] } }).pipe(Effect.mapError(mapClientError))
 
-type Endpoint37_5Request = Parameters<RawClient["server.config"]["config.claudeImportApply"]>[0]
-type Endpoint37_5Input = {
-  readonly location?: Endpoint37_5Request["query"]["location"]
-  readonly sections: Endpoint37_5Request["payload"]["sections"]
+type Endpoint38_5Request = Parameters<RawClient["server.config"]["config.claudeImportApply"]>[0]
+type Endpoint38_5Input = {
+  readonly location?: Endpoint38_5Request["query"]["location"]
+  readonly sections: Endpoint38_5Request["payload"]["sections"]
 }
-const Endpoint37_5 = (raw: RawClient["server.config"]) => (input: Endpoint37_5Input) =>
+const Endpoint38_5 = (raw: RawClient["server.config"]) => (input: Endpoint38_5Input) =>
   raw["config.claudeImportApply"]({
     query: { location: input["location"] },
     payload: { sections: input["sections"] },
   }).pipe(Effect.mapError(mapClientError))
 
-const adaptGroup37 = (raw: RawClient["server.config"]) => ({
-  getGlobal: Endpoint37_0(raw),
-  updateGlobal: Endpoint37_1(raw),
-  get: Endpoint37_2(raw),
-  update: Endpoint37_3(raw),
-  claudeImportPreview: Endpoint37_4(raw),
-  claudeImportApply: Endpoint37_5(raw),
+const adaptGroup38 = (raw: RawClient["server.config"]) => ({
+  getGlobal: Endpoint38_0(raw),
+  updateGlobal: Endpoint38_1(raw),
+  get: Endpoint38_2(raw),
+  update: Endpoint38_3(raw),
+  claudeImportPreview: Endpoint38_4(raw),
+  claudeImportApply: Endpoint38_5(raw),
 })
 
-const Endpoint38_0 = (raw: RawClient["server.localQwen"]) => () =>
+const Endpoint39_0 = (raw: RawClient["server.localQwen"]) => () =>
   raw["localQwen.status"]({}).pipe(Effect.mapError(mapClientError))
 
-type Endpoint38_1Request = Parameters<RawClient["server.localQwen"]["localQwen.run"]>[0]
-type Endpoint38_1Input = { readonly action?: Endpoint38_1Request["payload"]["action"] }
-const Endpoint38_1 = (raw: RawClient["server.localQwen"]) => (input?: Endpoint38_1Input) =>
+type Endpoint39_1Request = Parameters<RawClient["server.localQwen"]["localQwen.run"]>[0]
+type Endpoint39_1Input = { readonly action?: Endpoint39_1Request["payload"]["action"] }
+const Endpoint39_1 = (raw: RawClient["server.localQwen"]) => (input?: Endpoint39_1Input) =>
   raw["localQwen.run"]({ payload: { action: input?.["action"] } }).pipe(Effect.mapError(mapClientError))
 
-const adaptGroup38 = (raw: RawClient["server.localQwen"]) => ({ status: Endpoint38_0(raw), run: Endpoint38_1(raw) })
+const adaptGroup39 = (raw: RawClient["server.localQwen"]) => ({ status: Endpoint39_0(raw), run: Endpoint39_1(raw) })
 
-const Endpoint39_0 = (raw: RawClient["server.codeReviewCapabilities"]) => () =>
+const Endpoint40_0 = (raw: RawClient["server.codeReviewCapabilities"]) => () =>
   raw["codeReview.capabilities"]({}).pipe(Effect.mapError(mapClientError))
 
-const adaptGroup39 = (raw: RawClient["server.codeReviewCapabilities"]) => ({ capabilities: Endpoint39_0(raw) })
+const adaptGroup40 = (raw: RawClient["server.codeReviewCapabilities"]) => ({ capabilities: Endpoint40_0(raw) })
 
-const Endpoint40_0 = (raw: RawClient["server.statusLine"]) => () =>
+const Endpoint41_0 = (raw: RawClient["server.statusLine"]) => () =>
   raw["statusLine.getConfig"]({}).pipe(Effect.mapError(mapClientError))
 
-type Endpoint40_1Request = Parameters<RawClient["server.statusLine"]["statusLine.updateConfig"]>[0]
-type Endpoint40_1Input = {
-  readonly type?: Endpoint40_1Request["payload"]["type"]
-  readonly items?: Endpoint40_1Request["payload"]["items"]
-  readonly command?: Endpoint40_1Request["payload"]["command"]
-  readonly padding?: Endpoint40_1Request["payload"]["padding"]
-  readonly refreshInterval?: Endpoint40_1Request["payload"]["refreshInterval"]
+type Endpoint41_1Request = Parameters<RawClient["server.statusLine"]["statusLine.updateConfig"]>[0]
+type Endpoint41_1Input = {
+  readonly type?: Endpoint41_1Request["payload"]["type"]
+  readonly items?: Endpoint41_1Request["payload"]["items"]
+  readonly command?: Endpoint41_1Request["payload"]["command"]
+  readonly padding?: Endpoint41_1Request["payload"]["padding"]
+  readonly refreshInterval?: Endpoint41_1Request["payload"]["refreshInterval"]
 }
-const Endpoint40_1 = (raw: RawClient["server.statusLine"]) => (input?: Endpoint40_1Input) =>
+const Endpoint41_1 = (raw: RawClient["server.statusLine"]) => (input?: Endpoint41_1Input) =>
   raw["statusLine.updateConfig"]({
     payload: {
       type: input?.["type"],
@@ -2239,20 +2281,20 @@ const Endpoint40_1 = (raw: RawClient["server.statusLine"]) => (input?: Endpoint4
     },
   }).pipe(Effect.mapError(mapClientError))
 
-type Endpoint40_2Request = Parameters<RawClient["server.statusLine"]["statusLine.render"]>[0]
-type Endpoint40_2Input = {
-  readonly context: Endpoint40_2Request["payload"]["context"]
-  readonly items?: Endpoint40_2Request["payload"]["items"]
+type Endpoint41_2Request = Parameters<RawClient["server.statusLine"]["statusLine.render"]>[0]
+type Endpoint41_2Input = {
+  readonly context: Endpoint41_2Request["payload"]["context"]
+  readonly items?: Endpoint41_2Request["payload"]["items"]
 }
-const Endpoint40_2 = (raw: RawClient["server.statusLine"]) => (input: Endpoint40_2Input) =>
+const Endpoint41_2 = (raw: RawClient["server.statusLine"]) => (input: Endpoint41_2Input) =>
   raw["statusLine.render"]({ payload: { context: input["context"], items: input["items"] } }).pipe(
     Effect.mapError(mapClientError),
   )
 
-const adaptGroup40 = (raw: RawClient["server.statusLine"]) => ({
-  getConfig: Endpoint40_0(raw),
-  updateConfig: Endpoint40_1(raw),
-  render: Endpoint40_2(raw),
+const adaptGroup41 = (raw: RawClient["server.statusLine"]) => ({
+  getConfig: Endpoint41_0(raw),
+  updateConfig: Endpoint41_1(raw),
+  render: Endpoint41_2(raw),
 })
 
 const adaptClient = (raw: RawClient) => ({
@@ -2293,10 +2335,11 @@ const adaptClient = (raw: RawClient) => ({
   references: adaptGroup34(raw["server.reference"]),
   projectCopies: adaptGroup35(raw["server.projectCopy"]),
   "server.vcs": adaptGroup36(raw["server.vcs"]),
-  "server.config": adaptGroup37(raw["server.config"]),
-  "server.localQwen": adaptGroup38(raw["server.localQwen"]),
-  "server.codeReviewCapabilities": adaptGroup39(raw["server.codeReviewCapabilities"]),
-  "server.statusLine": adaptGroup40(raw["server.statusLine"]),
+  "server.worktree": adaptGroup37(raw["server.worktree"]),
+  "server.config": adaptGroup38(raw["server.config"]),
+  "server.localQwen": adaptGroup39(raw["server.localQwen"]),
+  "server.codeReviewCapabilities": adaptGroup40(raw["server.codeReviewCapabilities"]),
+  "server.statusLine": adaptGroup41(raw["server.statusLine"]),
 })
 
 export const make = (options?: { readonly baseUrl?: URL | string }) =>

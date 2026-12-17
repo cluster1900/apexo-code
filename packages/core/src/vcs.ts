@@ -494,7 +494,7 @@ const layer = Layer.effect(
       }),
       diff: Effect.fn("Vcs.diff")(function* (mode, options) {
         if (!(yield* isGit())) return []
-        if (mode === "git") {
+        if (mode === "git" || mode === "working") {
           const ref = (yield* hasHead()) ? "HEAD" : undefined
           if (!ref) return yield* buildDiffs(undefined, yield* gitStatus(), new Map(), { patches: new Map(), capped: false }, options)
           return yield* diffAgainstRef(ref, options)

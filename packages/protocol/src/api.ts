@@ -41,6 +41,7 @@ import { ProjectCopyGroup } from "./groups/project-copy"
 import { makeProjectGroup } from "./groups/project"
 import { makeConfigGroup } from "./groups/config"
 import { VcsGroup } from "./groups/vcs"
+import { WorktreeGroup } from "./groups/worktree"
 import { LocalQwenGroup } from "./groups/local-qwen"
 import { StatusLineGroup } from "./groups/status-line"
 
@@ -94,6 +95,7 @@ const makeApiFromGroup = <
     .add(ReferenceGroup.middleware(locationMiddleware))
     .add(ProjectCopyGroup.middleware(locationMiddleware))
     .add(VcsGroup.middleware(locationMiddleware))
+    .add(WorktreeGroup.middleware(locationMiddleware))
     .add(makeConfigGroup(locationMiddleware))
     .add(LocalQwenGroup)
     .add(CodeReviewCapabilitiesGroup)

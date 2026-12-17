@@ -69,3 +69,14 @@ export const LocationGroup = HttpApiGroup.make("server.location")
         }),
       ),
   )
+  .add(
+    HttpApiEndpoint.post("location.disposeAll", "/api/global/dispose", {
+      success: Schema.Boolean,
+    }).annotateMerge(
+      OpenApi.annotations({
+        identifier: "v2.location.disposeAll",
+        summary: "Dispose all location runtimes",
+        description: "Invalidate all cached location-scoped services across the server.",
+      }),
+    ),
+  )

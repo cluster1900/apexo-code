@@ -65,6 +65,7 @@ export const ServerDefinitions = Event.inventory(
   ...featureDefinitions,
   ...Project.Event.Definitions,
   ...VcsEvent.Definitions,
+  ...WorktreeEvent.Definitions,
   ...SessionTodo.Event.Definitions,
   // Native project managers consume the same canonical status invalidation events.
   ...McpEvent.CurrentDefinitions,

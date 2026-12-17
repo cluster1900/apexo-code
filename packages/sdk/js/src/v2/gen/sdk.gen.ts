@@ -490,6 +490,8 @@ import type {
   V2LocalQwenRunResponses,
   V2LocalQwenStatusErrors,
   V2LocalQwenStatusResponses,
+  V2LocationDisposeAllErrors,
+  V2LocationDisposeAllResponses,
   V2LocationDisposeErrors,
   V2LocationDisposeResponses,
   V2LocationGetErrors,
@@ -784,6 +786,12 @@ import type {
   V2WorkflowStopResponses,
   V2WorkflowValidateErrors,
   V2WorkflowValidateResponses,
+  V2WorktreeCreateErrors,
+  V2WorktreeCreateResponses,
+  V2WorktreeRemoveErrors,
+  V2WorktreeRemoveResponses,
+  V2WorktreeResetErrors,
+  V2WorktreeResetResponses,
   VcsApplyErrors,
   VcsApplyInput,
   VcsApplyResponses,
@@ -7079,6 +7087,19 @@ export class Location extends HeyApiClient {
       ...params,
     })
   }
+
+  /**
+   * Dispose all location runtimes
+   *
+   * Invalidate all cached location-scoped services across the server.
+   */
+  public disposeAll<ThrowOnError extends boolean = false>(options?: Options<never, ThrowOnError>) {
+    return (options?.client ?? this.client).post<
+      V2LocationDisposeAllResponses,
+      V2LocationDisposeAllErrors,
+      ThrowOnError
+    >({ url: "/api/global/dispose", ...options })
+  }
 }
 
 export class Agent extends HeyApiClient {
@@ -12448,6 +12469,124 @@ export class Vcs2 extends HeyApiClient {
   }
 }
 
+export class Worktree2 extends HeyApiClient {
+  /**
+   * Remove git worktree
+   *
+   * Remove a git worktree and unregister it from the project.
+   */
+  public remove<ThrowOnError extends boolean = false>(
+    parameters?: {
+      location?: {
+        directory?: string
+        workspace?: string
+      }
+      directory?: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "query", key: "location" },
+            { in: "body", key: "directory" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).delete<V2WorktreeRemoveResponses, V2WorktreeRemoveErrors, ThrowOnError>({
+      url: "/api/worktree",
+      ...options,
+      ...params,
+      headers: {
+        "Content-Type": "application/json",
+        ...options?.headers,
+        ...params.headers,
+      },
+    })
+  }
+
+  /**
+   * Create git worktree
+   *
+   * Create a new git worktree for the current project.
+   */
+  public create<ThrowOnError extends boolean = false>(
+    parameters?: {
+      location?: {
+        directory?: string
+        workspace?: string
+      }
+      name?: string
+      startCommand?: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "query", key: "location" },
+            { in: "body", key: "name" },
+            { in: "body", key: "startCommand" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).post<V2WorktreeCreateResponses, V2WorktreeCreateErrors, ThrowOnError>({
+      url: "/api/worktree",
+      ...options,
+      ...params,
+      headers: {
+        "Content-Type": "application/json",
+        ...options?.headers,
+        ...params.headers,
+      },
+    })
+  }
+
+  /**
+   * Reset git worktree
+   *
+   * Hard-reset a git worktree back to the default branch.
+   */
+  public reset<ThrowOnError extends boolean = false>(
+    parameters?: {
+      location?: {
+        directory?: string
+        workspace?: string
+      }
+      directory?: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "query", key: "location" },
+            { in: "body", key: "directory" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).post<V2WorktreeResetResponses, V2WorktreeResetErrors, ThrowOnError>({
+      url: "/api/worktree/reset",
+      ...options,
+      ...params,
+      headers: {
+        "Content-Type": "application/json",
+        ...options?.headers,
+        ...params.headers,
+      },
+    })
+  }
+}
+
 export class Config3 extends HeyApiClient {
   /**
    * Get global configuration
@@ -12897,6 +13036,11 @@ export class V2 extends HeyApiClient {
   private _vcs?: Vcs2
   get vcs(): Vcs2 {
     return (this._vcs ??= new Vcs2({ client: this.client }))
+  }
+
+  private _worktree?: Worktree2
+  get worktree(): Worktree2 {
+    return (this._worktree ??= new Worktree2({ client: this.client }))
   }
 
   private _config?: Config3

@@ -3,7 +3,7 @@ export * as Vcs from "./vcs"
 import { Schema } from "effect"
 import { optional } from "./schema"
 
-export const Mode = Schema.Literals(["git", "branch"]).annotate({ identifier: "Vcs.Mode" })
+export const Mode = Schema.Literals(["git", "working", "branch"]).annotate({ identifier: "Vcs.Mode" })
 export type Mode = typeof Mode.Type
 
 export const Info = Schema.Struct({
