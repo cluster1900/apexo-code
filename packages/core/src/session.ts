@@ -7,6 +7,7 @@ import { CommandSandboxPaths } from "./command-sandbox/paths"
 import { CommandSandboxPolicy } from "./command-sandbox/policy"
 import { SessionCommandSandbox } from "./session/command-sandbox"
 import { SessionHistoryCopy } from "./session/history-copy"
+import { SessionIncarnation } from "./session/incarnation"
 import { Sandbox } from "@apexo/schema/sandbox"
 import { SessionRemoval } from "./session/removal"
 export * as SessionV2 from "./session"
@@ -21,7 +22,7 @@ import { Shell } from "./shell"
 import { ShellEnvironment } from "./shell-environment"
 import { SessionInputAdmission } from "./session/input-admission"
 import { SessionLifecycle } from "./session/lifecycle"
-import { Cause, DateTime, Effect, Layer, Schema, Context, Stream } from "effect"
+import { Cause, DateTime, Effect, Layer, Option, Schema, Context, Stream } from "effect"
 import { ListAnchor } from "@apexo/schema/session"
 import { and, asc, desc, eq, gt, inArray, like, lt, or, type SQL } from "drizzle-orm"
 import { ProjectV2 } from "./project"
@@ -36,7 +37,7 @@ import { Database } from "./database/database"
 import { SessionProjector } from "./session/projector"
 import { SessionMessageTable, SessionTable } from "./session/sql"
 import { SessionSchema } from "./session/schema"
-import { AbsolutePath, PositiveInt, RelativePath } from "./schema"
+import { AbsolutePath, NonNegativeInt, PositiveInt, RelativePath } from "./schema"
 import { AgentV2 } from "./agent"
 import { Permission } from "@apexo/schema/permission"
 import { MessageID, PartID, SessionV1 } from "./v1/session"
@@ -179,7 +180,14 @@ export interface Interface {
     sessionID: SessionSchema.ID
     title?: string
     archived?: number | null
+    permissions?: Permission.Ruleset
   }) => Effect.Effect<SessionSchema.Info, NotFoundError>
+  readonly importArchive: (input: {
+    location: Location.Ref
+    title?: string
+    info?: Record<string, unknown>
+    messages: ReadonlyArray<unknown>
+  }) => Effect.Effect<SessionSchema.Info, NotFoundError | CommandSandboxPolicy.Failure>
   readonly children: (sessionID: SessionSchema.ID) => Effect.Effect<SessionSchema.Info[], NotFoundError>
   readonly diff: (sessionID: SessionSchema.ID) => Effect.Effect<FileDiff.Info[], NotFoundError>
   readonly messages: (input: {
@@ -601,7 +609,14 @@ const layer = Layer.effect(
                   diff: row.revert.diff,
                 }
               : undefined,
-            permission: row.permission ?? undefined,
+            permission:
+              input.permissions !== undefined
+                ? input.permissions.map((rule) => ({
+                    permission: rule.action,
+                    pattern: rule.resource,
+                    action: rule.effect,
+                  }))
+                : (row.permission ?? undefined),
             time: {
               created: row.time_created,
               updated: now,
@@ -614,6 +629,57 @@ const layer = Layer.effect(
         },
         (effect, input) => mutate(input.sessionID, effect),
       ),
+      importArchive: Effect.fn("V2Session.importArchive")(function* (input) {
+        const created = yield* result.create({ location: input.location })
+        const rawTitle =
+          typeof input.title === "string" && input.title.trim()
+            ? input.title.trim()
+            : typeof input.info?.title === "string" && input.info.title.trim()
+              ? input.info.title.trim()
+              : undefined
+        if (rawTitle) {
+          yield* result.update({ sessionID: created.id, title: rawTitle })
+        }
+        const messages = input.messages.flatMap((entry) => {
+          const converted = convertImportedMessage(created.id, entry)
+          return converted ? [converted] : []
+        })
+        if (messages.length > 0) {
+          const createdEventID = yield* SessionIncarnation.created(db, created.id).pipe(Effect.orDie)
+          if (createdEventID) {
+            const timestamp = yield* DateTime.now
+            const source = {
+              sessionID: created.id,
+              created: createdEventID,
+              revision: NonNegativeInt.make(yield* EventV2.latestSequence(db, created.id)),
+            }
+            const count = NonNegativeInt.make(messages.length)
+            yield* events.publish(SessionEvent.HistoryCopy.Started, {
+              sessionID: created.id,
+              timestamp,
+              source,
+              count,
+            })
+            for (const message of messages) {
+              yield* events.publish(SessionEvent.HistoryCopy.Message, {
+                sessionID: created.id,
+                timestamp,
+                source,
+                sourceMessageID: message.id,
+                message,
+              })
+            }
+            yield* events.publish(SessionEvent.HistoryCopy.Completed, {
+              sessionID: created.id,
+              timestamp,
+              source,
+              count,
+              todos: [],
+            })
+          }
+        }
+        return yield* result.get(created.id)
+      }),
       children: Effect.fn("V2Session.children")(function* (sessionID) {
         yield* result.get(sessionID)
         const rows = yield* db
@@ -1000,6 +1066,123 @@ function forkedTitle(title: string) {
   const match = title.match(/^(.+) \(fork #(\d+)\)$/)
   if (match) return `${match[1]} (fork #${Number.parseInt(match[2], 10) + 1})`
   return `${title} (fork #1)`
+}
+
+const decodeV2Message = Schema.decodeUnknownOption(SessionMessage.Message)
+
+function convertImportedMessage(sessionID: SessionSchema.ID, raw: unknown): SessionMessage.Message | undefined {
+  if (!raw || typeof raw !== "object") return undefined
+  const record = raw as Record<string, unknown>
+  const direct = decodeV2Message(record)
+  if (Option.isSome(direct)) {
+    const id = SessionMessage.ID.create()
+    return direct.value.type === "synthetic" ? { ...direct.value, id, sessionID } : { ...direct.value, id }
+  }
+  const info = record.info
+  if (!info || typeof info !== "object") return undefined
+  const meta = info as Record<string, unknown>
+  const parts = Array.isArray(record.parts)
+    ? record.parts.filter((part): part is Record<string, unknown> => Boolean(part) && typeof part === "object")
+    : []
+  const timeRecord = meta.time && typeof meta.time === "object" ? (meta.time as Record<string, unknown>) : undefined
+  const createdMs = typeof timeRecord?.created === "number" && Number.isFinite(timeRecord.created) ? timeRecord.created : Date.now()
+  const completedMs =
+    typeof timeRecord?.completed === "number" && Number.isFinite(timeRecord.completed) ? timeRecord.completed : undefined
+  const id = SessionMessage.ID.create()
+  if (meta.role === "user") {
+    const text = parts
+      .flatMap((part) => (part.type === "text" && typeof part.text === "string" ? [part.text] : []))
+      .join("\n")
+    return SessionMessage.User.make({
+      id,
+      type: "user",
+      text,
+      time: { created: DateTime.makeUnsafe(createdMs) },
+    })
+  }
+  if (meta.role !== "assistant") return undefined
+  const content: SessionMessage.AssistantContent[] = []
+  for (const [index, part] of parts.entries()) {
+    const partID = typeof part.id === "string" && part.id ? part.id : `prt_${index}`
+    if (part.type === "text" && typeof part.text === "string") {
+      content.push({ type: "text", id: partID, text: part.text })
+      continue
+    }
+    if (part.type === "reasoning" && typeof part.text === "string") {
+      content.push({ type: "reasoning", id: partID, text: part.text })
+      continue
+    }
+    if (part.type === "tool" && typeof part.tool === "string") {
+      const state = part.state && typeof part.state === "object" ? (part.state as Record<string, unknown>) : {}
+      const toolInput =
+        state.input && typeof state.input === "object" && !Array.isArray(state.input)
+          ? (state.input as Record<string, unknown>)
+          : {}
+      const outputText = typeof state.output === "string" ? state.output : ""
+      content.push({
+        type: "tool",
+        id: typeof part.callID === "string" && part.callID ? part.callID : partID,
+        name: part.tool,
+        state:
+          state.status === "error"
+            ? {
+                status: "error",
+                input: toolInput,
+                content: [],
+                structured: {},
+                error: {
+                  type: "unknown",
+                  message: typeof state.error === "string" ? state.error : "Tool failed",
+                },
+              }
+            : {
+                status: "completed",
+                input: toolInput,
+                content: outputText ? [{ type: "text", text: outputText }] : [],
+                structured: {},
+              },
+        time: { created: DateTime.makeUnsafe(createdMs) },
+      })
+    }
+  }
+  const providerID = typeof meta.providerID === "string" && meta.providerID ? meta.providerID : "imported"
+  const modelID = typeof meta.modelID === "string" && meta.modelID ? meta.modelID : "imported"
+  const agent = typeof meta.agent === "string" && meta.agent ? meta.agent : typeof meta.mode === "string" && meta.mode ? meta.mode : "build"
+  const tokensRaw = meta.tokens && typeof meta.tokens === "object" ? (meta.tokens as Record<string, unknown>) : undefined
+  const cacheRaw =
+    tokensRaw?.cache && typeof tokensRaw.cache === "object" ? (tokensRaw.cache as Record<string, unknown>) : undefined
+  const tokens =
+    tokensRaw &&
+    typeof tokensRaw.input === "number" &&
+    typeof tokensRaw.output === "number" &&
+    typeof tokensRaw.reasoning === "number"
+      ? {
+          input: tokensRaw.input,
+          output: tokensRaw.output,
+          reasoning: tokensRaw.reasoning,
+          cache: {
+            read: typeof cacheRaw?.read === "number" ? cacheRaw.read : 0,
+            write: typeof cacheRaw?.write === "number" ? cacheRaw.write : 0,
+          },
+        }
+      : undefined
+  return SessionMessage.Assistant.make({
+    id,
+    type: "assistant",
+    agent,
+    model: {
+      providerID: ProviderV2.ID.make(providerID),
+      id: ModelV2.ID.make(modelID),
+      ...(typeof meta.variant === "string" && meta.variant ? { variant: ModelV2.VariantID.make(meta.variant) } : {}),
+    },
+    content,
+    ...(typeof meta.cost === "number" && Number.isFinite(meta.cost) ? { cost: meta.cost } : {}),
+    ...(tokens ? { tokens } : {}),
+    time: {
+      created: DateTime.makeUnsafe(createdMs),
+      ...(completedMs !== undefined ? { completed: DateTime.makeUnsafe(completedMs) } : {}),
+    },
+  })
 }
 
 export const node = makeGlobalNode({

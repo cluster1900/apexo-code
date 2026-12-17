@@ -22,6 +22,8 @@ import type {
   SessionsListOutput,
   SessionsCreateInput,
   SessionsCreateOutput,
+  SessionsImportInput,
+  SessionsImportOutput,
   SessionsForkInput,
   SessionsForkOutput,
   SessionsSandboxInput,
@@ -689,6 +691,23 @@ export function make(options: ClientOptions) {
           },
           requestOptions,
         ).then((value) => value.data),
+      import: (input: SessionsImportInput, requestOptions?: RequestOptions) =>
+        request<{ readonly data: SessionsImportOutput }>(
+          {
+            method: "POST",
+            path: `/api/session/import`,
+            body: {
+              location: input["location"],
+              title: input["title"],
+              info: input["info"],
+              messages: input["messages"],
+            },
+            successStatus: 200,
+            declaredStatuses: [409, 400, 503, 404, 401],
+            empty: false,
+          },
+          requestOptions,
+        ).then((value) => value.data),
       fork: (input: SessionsForkInput, requestOptions?: RequestOptions) =>
         request<{ readonly data: SessionsForkOutput }>(
           {
@@ -739,7 +758,7 @@ export function make(options: ClientOptions) {
           {
             method: "PATCH",
             path: `/api/session/${encodeURIComponent(input.sessionID)}`,
-            body: { title: input["title"], archived: input["archived"] },
+            body: { title: input["title"], archived: input["archived"], permissions: input["permissions"] },
             successStatus: 200,
             declaredStatuses: [404, 400, 401],
             empty: false,

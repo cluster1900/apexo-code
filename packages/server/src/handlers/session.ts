@@ -115,6 +115,34 @@ export const SessionHandler = HttpApiBuilder.group(Api, "server.session", (handl
         }),
       )
       .handle(
+        "session.import",
+        Effect.fn(function* (ctx) {
+          return {
+            data: yield* session
+              .importArchive({
+                location: ctx.payload.location ?? { directory: AbsolutePath.make(process.cwd()) },
+                title: ctx.payload.title,
+                info: ctx.payload.info,
+                messages: ctx.payload.messages,
+              })
+              .pipe(
+                Effect.catchTag("Session.NotFoundError", (error) =>
+                  Effect.fail(new SessionNotFoundError({ sessionID: error.sessionID, message: "Session not found" })),
+                ),
+                Effect.catchTag("CommandSandbox.Failure", (error) =>
+                  Effect.fail(
+                    error.code === "identity_conflict" || error.code === "missing_inheritance"
+                      ? new ConflictError({ message: error.message })
+                      : error.code === "invalid_policy" || error.code === "unsafe_path"
+                        ? new InvalidRequestError({ message: error.message })
+                        : new ServiceUnavailableError({ message: error.message }),
+                  ),
+                ),
+              ),
+          }
+        }),
+      )
+      .handle(
         "session.fork",
         Effect.fn(function* (ctx) {
           return {
@@ -215,6 +243,7 @@ export const SessionHandler = HttpApiBuilder.group(Api, "server.session", (handl
                 sessionID: ctx.params.sessionID,
                 title: ctx.payload.title,
                 archived: ctx.payload.archived,
+                permissions: ctx.payload.permissions,
               })
               .pipe(
                 Effect.catchTag(

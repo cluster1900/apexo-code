@@ -1418,6 +1418,28 @@ const scenarios: Scenario[] = [
     .at((ctx) => ({ path: "/api/fs/symbols?query=test", headers: ctx.headers() }))
     .json(200, locationData(array)),
   http.protected
+    .post("/api/session/import", "v2.session.import")
+    .mutating()
+    .at((ctx) => ({
+      path: "/api/session/import",
+      headers: ctx.headers(),
+      body: {
+        ...(ctx.directory ? { location: { directory: ctx.directory } } : {}),
+        title: "Imported V2 Session",
+        messages: [
+          {
+            info: { role: "user", time: { created: 1000 } },
+            parts: [{ type: "text", text: "Hello imported" }],
+          },
+        ],
+      },
+    }))
+    .json(200, (body) => {
+      object(body)
+      object(body.data)
+      if (body.data.title !== "Imported V2 Session") throw new Error(`unexpected title: ${String(body.data.title)}`)
+    }),
+  http.protected
     .patch("/api/session/{sessionID}", "v2.session.update")
     .mutating()
     .seeded((ctx) => ctx.session({ title: "Original V2 title" }))

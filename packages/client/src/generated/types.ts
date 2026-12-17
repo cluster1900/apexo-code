@@ -534,6 +534,67 @@ export type SessionsCreateOutput = {
   }
 }["data"]
 
+export type SessionsImportInput = {
+  readonly location?: {
+    readonly location?: { readonly directory: string; readonly workspaceID?: string } | null
+    readonly title?: string | null
+    readonly info?: { readonly [x: string]: JsonValue } | null
+    readonly messages: ReadonlyArray<JsonValue>
+  }["location"]
+  readonly title?: {
+    readonly location?: { readonly directory: string; readonly workspaceID?: string } | null
+    readonly title?: string | null
+    readonly info?: { readonly [x: string]: JsonValue } | null
+    readonly messages: ReadonlyArray<JsonValue>
+  }["title"]
+  readonly info?: {
+    readonly location?: { readonly directory: string; readonly workspaceID?: string } | null
+    readonly title?: string | null
+    readonly info?: { readonly [x: string]: JsonValue } | null
+    readonly messages: ReadonlyArray<JsonValue>
+  }["info"]
+  readonly messages: {
+    readonly location?: { readonly directory: string; readonly workspaceID?: string } | null
+    readonly title?: string | null
+    readonly info?: { readonly [x: string]: JsonValue } | null
+    readonly messages: ReadonlyArray<JsonValue>
+  }["messages"]
+}
+
+export type SessionsImportOutput = {
+  readonly data: {
+    readonly id: string
+    readonly parentID?: string
+    readonly projectID: string
+    readonly agent?: string
+    readonly model?: { readonly id: string; readonly providerID: string; readonly variant?: string }
+    readonly cost: number
+    readonly tokens: {
+      readonly input: number
+      readonly output: number
+      readonly reasoning: number
+      readonly cache: { readonly read: number; readonly write: number }
+    }
+    readonly time: { readonly created: number; readonly updated: number; readonly archived?: number }
+    readonly title: string
+    readonly location: { readonly directory: string; readonly workspaceID?: string }
+    readonly subpath?: string
+    readonly revert?: {
+      readonly messageID: string
+      readonly partID?: string
+      readonly snapshot?: string
+      readonly diff?: string
+      readonly files?: ReadonlyArray<{
+        readonly path: string
+        readonly status: "added" | "modified" | "deleted"
+        readonly additions: number
+        readonly deletions: number
+        readonly patch: string
+      }>
+    }
+  }
+}["data"]
+
 export type SessionsForkInput = {
   readonly sessionID: { readonly sessionID: string }["sessionID"]
   readonly messageID?: { readonly messageID?: string | undefined; readonly title?: string | undefined }["messageID"]
@@ -648,8 +709,27 @@ export type SessionsGetOutput = {
 
 export type SessionsUpdateInput = {
   readonly sessionID: { readonly sessionID: string }["sessionID"]
-  readonly title?: { readonly title?: string | undefined; readonly archived?: number | null | undefined }["title"]
-  readonly archived?: { readonly title?: string | undefined; readonly archived?: number | null | undefined }["archived"]
+  readonly title?: {
+    readonly title?: string | undefined
+    readonly archived?: number | null | undefined
+    readonly permissions?:
+      | ReadonlyArray<{ readonly action: string; readonly resource: string; readonly effect: "allow" | "deny" | "ask" }>
+      | undefined
+  }["title"]
+  readonly archived?: {
+    readonly title?: string | undefined
+    readonly archived?: number | null | undefined
+    readonly permissions?:
+      | ReadonlyArray<{ readonly action: string; readonly resource: string; readonly effect: "allow" | "deny" | "ask" }>
+      | undefined
+  }["archived"]
+  readonly permissions?: {
+    readonly title?: string | undefined
+    readonly archived?: number | null | undefined
+    readonly permissions?:
+      | ReadonlyArray<{ readonly action: string; readonly resource: string; readonly effect: "allow" | "deny" | "ask" }>
+      | undefined
+  }["permissions"]
 }
 
 export type SessionsUpdateOutput = {

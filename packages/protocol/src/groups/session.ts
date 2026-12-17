@@ -152,6 +152,24 @@ export const makeSessionGroup = <I extends HttpApiMiddleware.AnyId, S>(sessionLo
       ),
     )
     .add(
+      HttpApiEndpoint.post("session.import", "/api/session/import", {
+        payload: Schema.Struct({
+          location: Location.Ref.pipe(Schema.optional),
+          title: Schema.String.pipe(Schema.optional),
+          info: Schema.Record(Schema.String, Schema.Unknown).pipe(Schema.optional),
+          messages: Schema.Array(Schema.Unknown),
+        }),
+        success: Schema.Struct({ data: Session.Info }),
+        error: [ConflictError, InvalidRequestError, ServiceUnavailableError, SessionNotFoundError],
+      }).annotateMerge(
+        OpenApi.annotations({
+          identifier: "v2.session.import",
+          summary: "Import session archive",
+          description: "Create a new session populated with messages from an exported session archive.",
+        }),
+      ),
+    )
+    .add(
       HttpApiEndpoint.post("session.fork", "/api/session/:sessionID/fork", {
         params: { sessionID: Session.ID },
         payload: Schema.Struct({
@@ -226,6 +244,7 @@ export const makeSessionGroup = <I extends HttpApiMiddleware.AnyId, S>(sessionLo
         payload: Schema.Struct({
           title: Schema.String.pipe(Schema.optional),
           archived: Schema.Union([Schema.Finite, Schema.Null]).pipe(Schema.optional),
+          permissions: Permission.Ruleset.pipe(Schema.optional),
         }),
         success: Schema.Struct({ data: Session.Info }),
         error: SessionNotFoundError,

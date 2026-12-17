@@ -16169,6 +16169,56 @@ export type V2SessionCreateResponses = {
 
 export type V2SessionCreateResponse = V2SessionCreateResponses[keyof V2SessionCreateResponses]
 
+export type V2SessionImportData = {
+  body: {
+    location?: LocationRef
+    title?: string
+    info?: {
+      [key: string]: unknown
+    }
+    messages: Array<unknown>
+  }
+  path?: never
+  query?: never
+  url: "/api/session/import"
+}
+
+export type V2SessionImportErrors = {
+  /**
+   * InvalidRequestError
+   */
+  400: InvalidRequestError
+  /**
+   * UnauthorizedError
+   */
+  401: UnauthorizedError
+  /**
+   * SessionNotFoundError
+   */
+  404: SessionNotFoundError
+  /**
+   * ConflictError
+   */
+  409: ConflictError
+  /**
+   * ServiceUnavailableError
+   */
+  503: ServiceUnavailableError
+}
+
+export type V2SessionImportError = V2SessionImportErrors[keyof V2SessionImportErrors]
+
+export type V2SessionImportResponses = {
+  /**
+   * Success
+   */
+  200: {
+    data: SessionV2Info
+  }
+}
+
+export type V2SessionImportResponse = V2SessionImportResponses[keyof V2SessionImportResponses]
+
 export type V2SessionForkData = {
   body: {
     messageID?: string
@@ -16361,6 +16411,7 @@ export type V2SessionUpdateData = {
   body: {
     title?: string
     archived?: number
+    permissions?: PermissionV2Ruleset
   }
   path: {
     sessionID: string

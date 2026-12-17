@@ -660,6 +660,8 @@ import type {
   V2SessionGetResponses,
   V2SessionHistoryErrors,
   V2SessionHistoryResponses,
+  V2SessionImportErrors,
+  V2SessionImportResponses,
   V2SessionInputExecutionErrors,
   V2SessionInputExecutionResponses,
   V2SessionInputInterruptErrors,
@@ -7716,6 +7718,47 @@ export class Session3 extends HeyApiClient {
   }
 
   /**
+   * Import session archive
+   *
+   * Create a new session populated with messages from an exported session archive.
+   */
+  public import<ThrowOnError extends boolean = false>(
+    parameters?: {
+      location?: LocationRef
+      title?: string
+      info?: {
+        [key: string]: unknown
+      }
+      messages?: Array<unknown>
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "body", key: "location" },
+            { in: "body", key: "title" },
+            { in: "body", key: "info" },
+            { in: "body", key: "messages" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).post<V2SessionImportResponses, V2SessionImportErrors, ThrowOnError>({
+      url: "/api/session/import",
+      ...options,
+      ...params,
+      headers: {
+        "Content-Type": "application/json",
+        ...options?.headers,
+        ...params.headers,
+      },
+    })
+  }
+
+  /**
    * Fork session
    *
    * Create a new top-level session with a copy of the source session history, optionally sliced strictly before messageID.
@@ -7831,6 +7874,7 @@ export class Session3 extends HeyApiClient {
       sessionID: string
       title?: string
       archived?: number
+      permissions?: PermissionV2Ruleset
     },
     options?: Options<never, ThrowOnError>,
   ) {
@@ -7842,6 +7886,7 @@ export class Session3 extends HeyApiClient {
             { in: "path", key: "sessionID" },
             { in: "body", key: "title" },
             { in: "body", key: "archived" },
+            { in: "body", key: "permissions" },
           ],
         },
       ],
