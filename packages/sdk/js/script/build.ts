@@ -120,7 +120,6 @@ const ssePatched = sseSource.replace("reader.cancel()", "void reader.cancel().ca
 if (ssePatched === sseSource) throw new Error(`SSE reader cancellation patch did not apply (${ssePath})`)
 await Bun.write(ssePath, ssePatched)
 
-await $`bun prettier --write src/gen`
 await $`bun prettier --write src/v2`
 await $`rm -rf dist`
 await $`bun tsc`

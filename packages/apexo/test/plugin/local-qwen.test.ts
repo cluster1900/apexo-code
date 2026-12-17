@@ -13,9 +13,8 @@ import {
   runLocalQwenCommand,
   writeLocalQwenState,
 } from "@apexo/core/local-qwen"
-import type { Config, PluginInput } from "@apexo/plugin"
-import type { Permission, UserMessage } from "@apexo/sdk"
-import type { Model as ModelV2 } from "@apexo/sdk/v2"
+import type { Config, Permission, PluginInput } from "@apexo/plugin"
+import type { Model as ModelV2, UserMessage } from "@apexo/sdk/v2"
 import { PartID } from "../../src/session/schema"
 
 async function withTempDirs(

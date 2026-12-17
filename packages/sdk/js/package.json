@@ -10,9 +10,9 @@
     "check:generated": "bun ./script/build.ts && git diff --exit-code -- src/v2/gen"
   },
   "exports": {
-    ".": "./src/index.ts",
-    "./client": "./src/client.ts",
-    "./server": "./src/server.ts",
+    ".": "./src/v2/index.ts",
+    "./client": "./src/v2/client.ts",
+    "./server": "./src/v2/server.ts",
     "./v2": "./src/v2/index.ts",
     "./v2/client": "./src/v2/client.ts",
     "./v2/gen/client": "./src/v2/gen/client/index.ts",

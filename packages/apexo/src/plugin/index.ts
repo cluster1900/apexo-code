@@ -14,7 +14,7 @@ import type {
   WorkspaceAdapter as PluginWorkspaceAdapter,
 } from "@apexo/plugin"
 import { Config } from "@/config/config"
-import { createApexoClient } from "@apexo/sdk/client"
+import { createApexoClient } from "@apexo/sdk/v2/client"
 import { ServerAuth } from "@/server/auth"
 import { OpenAIPlugin } from "./openai/openai"
 import { Session } from "@/session/session"
@@ -141,11 +141,16 @@ const layer = Layer.effect(
         const { Server } = yield* Effect.promise(() => import("../server/server"))
 
         const serverUrl = Server.url
+        const appFetch: typeof fetch = Object.assign(
+          async (input: RequestInfo | URL, init?: RequestInit) =>
+            Server.Default().app.fetch(input instanceof Request ? input : new Request(input, init)),
+          { preconnect: fetch.preconnect },
+        )
         const client = createApexoClient({
           baseUrl: serverUrl?.toString() ?? "http://localhost:4096",
           directory: ctx.directory,
           headers: ServerAuth.headers(),
-          ...(serverUrl ? {} : { fetch: async (...args) => Server.Default().app.fetch(...args) }),
+          ...(serverUrl ? {} : { fetch: appFetch }),
         })
         const cfg = yield* config.get()
         const input: PluginInput = {

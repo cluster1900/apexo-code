@@ -221,7 +221,7 @@ function notifyToast(
 ) {
   const showToast = input.client?.tui?.showToast
   if (typeof showToast !== "function") return
-  void showToast({ body: toast }).catch(() => {})
+  void showToast(toast).catch(() => {})
 }
 
 async function executeInlineCommand(

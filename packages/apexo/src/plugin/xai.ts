@@ -465,8 +465,8 @@ export async function XaiAuthPlugin(input: PluginInput, options: XaiAuthPluginOp
                   ) {
                     await input.client.auth
                       .set({
-                        path: { id: "xai" },
-                        body: external,
+                        providerID: "xai",
+                        auth: external,
                       })
                       .catch(() => {})
                     return { access: external.access, refresh: external.refresh, expires: external.expires }
@@ -482,8 +482,8 @@ export async function XaiAuthPlugin(input: PluginInput, options: XaiAuthPluginOp
                   // so Grok CLI and Apexo stay in sync across rotating refresh tokens.
                   await input.client.auth
                     .set({
-                      path: { id: "xai" },
-                      body: {
+                      providerID: "xai",
+                      auth: {
                         type: "oauth",
                         access: tokens.access_token,
                         refresh: refreshedRefresh,

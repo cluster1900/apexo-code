@@ -207,9 +207,10 @@ test("compaction and terminal failure observers receive lifecycle payloads", asy
     await loadBundleHooks(tmp.path, path.join(tmp.path, "plugins"), home, undefined, emptyHookSelection)
   )[0]!
   await hooks["experimental.session.compacting"]!({ sessionID: "s" }, { context: [] })
-  await hooks.event!({ event: { type: "session.compacted", properties: { sessionID: "s" } } })
+  await hooks.event!({ event: { id: "evt_1", type: "session.compacted", properties: { sessionID: "s" } } })
   await hooks.event!({
     event: {
+      id: "evt_2",
       type: "session.error",
       properties: { sessionID: "s", error: { name: "UnknownError", data: { message: "fixture failure" } } },
     },
