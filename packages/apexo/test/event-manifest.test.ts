@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { SessionEvent } from "@apexo/core/session/event"
 import { EventManifest } from "@apexo/schema/event-manifest"
-import { Todo } from "@/session/todo"
+import { SessionTodo } from "@apexo/schema/session-todo"
 import { Definitions, Durable, Latest } from "@/event-manifest"
 import { MemoryCaptureEvent } from "@apexo/schema/memory-capture-event"
 import { McpEvent } from "@apexo/schema/mcp-event"
@@ -21,7 +21,7 @@ describe("public event manifest", () => {
     expect(EventManifest.Latest.get("session.next.input.execution.settled")).toBe(SessionEvent.InputExecutionSettled)
     expect(EventManifest.ServerDefinitions).toContain(SessionEvent.InputExecutionSettled)
     expect(EventManifest.Latest.get("session.next.step.ended")).toBe(SessionEvent.Step.Ended)
-    expect(EventManifest.Latest.get("todo.updated")).toBe(Todo.Event.Updated)
+    expect(EventManifest.Latest.get("todo.updated")).toBe(SessionTodo.Event.Updated)
     expect(EventManifest.Latest.has("ide.installed")).toBe(false)
     expect(EventManifest.Latest.has("server.connected")).toBe(true)
     expect(EventManifest.Latest.has("global.disposed")).toBe(true)

@@ -1,18 +1,15 @@
-import "./init-projectors"
-
 import { NodeHttpServer } from "@effect/platform-node"
 import { AppNodeBuilder } from "@apexo/core/effect/app-node-builder"
+import { Observability } from "@apexo/core/observability"
+import type { CorsOptions } from "@apexo/server/cors"
+import { createRoutes } from "@apexo/server/routes"
+import { WebSocketTracker } from "@apexo/server/websocket-tracker"
 import { ConfigProvider, Context, Effect, Exit, Layer, Scope } from "effect"
 import { HttpRouter, HttpServer } from "effect/unstable/http"
-import { OpenApi } from "effect/unstable/httpapi"
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http"
-import { MDNS } from "./mdns"
-import { HttpApiApp } from "./routes/instance/httpapi/server"
-import { disposeMiddleware } from "./routes/instance/httpapi/lifecycle"
-import { WebSocketTracker } from "./routes/instance/httpapi/websocket-tracker"
-import { PublicApi } from "./routes/instance/httpapi/public"
-import type { CorsOptions } from "@apexo/server/cors"
 import { lazy } from "@/util/lazy"
+import { MDNS } from "./mdns"
+import { openapiSpec } from "./openapi"
 
 // @ts-ignore This global is needed to prevent ai-sdk from logging warnings to stdout https://github.com/vercel/ai/blob/2dc67e0ef538307f21368db32d5a12345d98831b/packages/ai/src/logger/log-warnings.ts#L85
 globalThis.AI_SDK_LOG_WARNINGS = false
@@ -29,18 +26,22 @@ type ServerApp = {
   request(input: string | URL | Request, init?: RequestInit): Response | Promise<Response>
 }
 
-type ListenOptions = CorsOptions & {
+export type ListenOptions = CorsOptions & {
   port: number
   hostname: string
   mdns?: boolean
   mdnsDomain?: string
+  username?: string
+  password?: string
 }
+
 type ListenerState = {
   scope: Scope.Scope
   server: Context.Service.Shape<typeof HttpServer.HttpServer>
   http: ListenerServer
   websockets: WebSocketTracker.Interface
 }
+
 type EffectListener = Omit<Listener, "stop"> & {
   stop: (close?: boolean) => Effect.Effect<void>
 }
@@ -54,9 +55,12 @@ class ListenerServerService extends Context.Service<ListenerServerService, Liste
 ) {}
 
 export const Default = lazy(() => {
-  const handler = HttpApiApp.webHandler().handler
+  const web = HttpRouter.toWebHandler(
+    createRoutes().pipe(Layer.provide(HttpServer.layerServices), Layer.provideMerge(Observability.layer)),
+    { disableLogger: true },
+  )
   const app: ServerApp = {
-    fetch: (request: Request) => handler(request, HttpApiApp.context),
+    fetch: (request: Request) => web.handler(request),
     request(input, init) {
       return app.fetch(input instanceof Request ? input : new Request(new URL(input, "http://localhost"), init))
     },
@@ -65,7 +69,7 @@ export const Default = lazy(() => {
 })
 
 export async function openapi() {
-  return OpenApi.fromApi(PublicApi)
+  return openapiSpec()
 }
 
 export let url: URL | undefined
@@ -98,33 +102,35 @@ const listenEffect: (opts: ListenOptions) => Effect.Effect<EffectListener, unkno
 )
 
 function listenerLayer(opts: ListenOptions, port: number) {
-  return HttpRouter.serve(HttpApiApp.createRoutes(opts), {
-    middleware: disposeMiddleware,
-    disableLogger: true,
-    disableListenLog: true,
-  }).pipe(
+  return HttpRouter.serve(
+    createRoutes({
+      cors: opts.cors,
+      username: opts.username,
+      password: opts.password,
+    }),
+    {
+      disableLogger: true,
+      disableListenLog: true,
+    },
+  ).pipe(
     Layer.provideMerge(AppNodeBuilder.build(WebSocketTracker.node)),
     Layer.provideMerge(serverLayer({ port, hostname: opts.hostname })),
     // Install a fresh `ConfigProvider` per listener so `Config.string(...)`
-    // reads reflect the current `process.env`. Effect's default
-    // `ConfigProvider` snapshots `process.env` on first read and caches the
-    // result on a module-singleton Reference; without overriding it here,
-    // every later `Server.listen()` keeps observing that initial snapshot.
+    // reads reflect the current `process.env`.
     Layer.provide(ConfigProvider.layer(ConfigProvider.fromEnv())),
+    // Must stay last so eagerly forked service fibers inherit Observability logging.
+    Layer.provideMerge(Observability.layer),
   )
 }
 
 function startWithPortFallback(opts: ListenOptions) {
   if (opts.port !== 0) return startListener(opts, opts.port)
-  // Match the legacy listener port-resolution behavior: explicit `0` prefers
-  // 4096 first, then any free port.
   return startListener(opts, 4096).pipe(Effect.catch(() => startListener(opts, 0)))
 }
 
 function startListener(opts: ListenOptions, port: number) {
   const scope = Scope.makeUnsafe()
   return Layer.buildWithMemoMap(listenerLayer(opts, port), Layer.makeMemoMapUnsafe(), scope).pipe(
-    Effect.provide(HttpApiApp.context),
     Effect.onError(() => Scope.close(scope, Exit.void).pipe(Effect.ignore)),
     Effect.map(
       (ctx): ListenerState => ({

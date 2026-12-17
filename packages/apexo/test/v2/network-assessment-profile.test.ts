@@ -4,8 +4,6 @@ import { ConfigV1 } from "@apexo/core/v1/config/config"
 import { ConfigMigrateV1 } from "@apexo/core/v1/config/migrate"
 import { Config } from "@apexo/core/config"
 import { PermissionV2 } from "@apexo/core/permission"
-import { McpCatalog } from "@/mcp/catalog"
-import { Permission } from "@/permission"
 import {
   legacyPermissionProfile,
   permissionProfile,
@@ -24,16 +22,5 @@ test("Network Assessment config profiles preserve the native permission boundary
       ).toBe(tools.includes(tool) ? "ask" : "deny")
       expect(PermissionV2.evaluate(toolName(tool), "*", profile.permissions ?? []).effect).toBe("deny")
     }
-  }
-})
-
-test("Network Assessment V1 config covers compatibility Session tool names", () => {
-  const profile = Schema.decodeUnknownSync(ConfigV1.Info)(legacyPermissionProfile("allow"))
-  const global = Permission.fromConfig(profile.permission ?? {})
-  const build = Permission.fromConfig(profile.agent?.build?.permission ?? {})
-  for (const tool of [...tools, "network_mutate_route"]) {
-    const name = McpCatalog.toolName("network-assessment:network", tool)
-    expect(Permission.evaluate(name, "*", global).action).toBe("deny")
-    expect(Permission.evaluate(name, "*", global, build).action).toBe(tools.includes(tool) ? "allow" : "deny")
   }
 })

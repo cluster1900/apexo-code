@@ -4,12 +4,14 @@ export * as Project from "./project"
 import { Context, Effect, Layer, Schema } from "effect"
 import path from "path"
 import { AbsolutePath } from "./schema"
+import { Database } from "./database/database"
 import { FSUtil } from "./fs-util"
 import { Git } from "./git"
 import { makeGlobalNode } from "./effect/app-node"
 import { Hash } from "./util/hash"
 import { ProjectDirectories } from "./project/directories"
 import { ProjectSchema } from "./project/schema"
+import { ProjectTable } from "./project/sql"
 
 export const ID = ProjectSchema.ID
 export type ID = ProjectSchema.ID
@@ -37,15 +39,7 @@ export interface Resolved {
 export interface Interface {
   readonly directories: (input: DirectoriesInput) => Effect.Effect<Directories>
   readonly resolve: (input: AbsolutePath) => Effect.Effect<Resolved>
-  /**
-   * Temporary bridge method for writing the resolved project ID to the repo-local cache.
-   *
-   * This exists while the old apexo project service and this core project
-   * service work together: core resolves the ID, while the old service still owns
-   * database migration and persistence. The old service should call this after it
-   * finishes migrating from `resolve().previous` to `resolve().id`; once project
-   * persistence moves into core, this separate bridge method can go away.
-   */
+  readonly ensure: (input: Resolved) => Effect.Effect<void>
   readonly commit: (input: { store: AbsolutePath; id: ID }) => Effect.Effect<void>
 }
 
@@ -54,6 +48,7 @@ export class Service extends Context.Service<Service, Interface>()("@apexo/Proje
 const layer = Layer.effect(
   Service,
   Effect.gen(function* () {
+    const database = yield* Database.Service
     const fs = yield* FSUtil.Service
     const git = yield* Git.Service
     const projectDirectories = yield* ProjectDirectories.Service
@@ -121,16 +116,30 @@ const layer = Layer.effect(
       }
     })
 
+    const ensure = Effect.fn("Project.ensure")(function* (resolved: Resolved) {
+      yield* database.db
+        .insert(ProjectTable)
+        .values({
+          id: resolved.id,
+          worktree: resolved.directory,
+          vcs: resolved.vcs?.type ?? null,
+          sandboxes: [],
+        })
+        .onConflictDoNothing()
+        .run()
+        .pipe(Effect.orDie)
+    })
+
     const commit = Effect.fn("Project.commit")(function* (input: { store: AbsolutePath; id: ID }) {
       yield* fs.writeFileString(path.join(input.store, "apexo"), input.id).pipe(Effect.ignore)
     })
 
-    return Service.of({ directories, resolve, commit })
+    return Service.of({ directories, resolve, ensure, commit })
   }),
 )
 
 export const node = makeGlobalNode({
   service: Service,
   layer: layer,
-  deps: [FSUtil.node, Git.node, ProjectDirectories.node],
+  deps: [Database.node, FSUtil.node, Git.node, ProjectDirectories.node],
 })

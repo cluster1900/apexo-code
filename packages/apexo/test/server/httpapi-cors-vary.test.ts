@@ -26,7 +26,7 @@ const PREFLIGHT_HEADERS = {
 // restores the merged form.
 describe("CORS preflight Vary header", () => {
   test("HTTP API backend preflight Vary contains Origin", async () => {
-    const response = await app().request("/global/config", {
+    const response = await app().request("/api/config/global", {
       method: "OPTIONS",
       headers: PREFLIGHT_HEADERS,
     })
@@ -37,7 +37,7 @@ describe("CORS preflight Vary header", () => {
   })
 
   test("HTTP API backend preflight Vary still preserves Access-Control-Request-Headers", async () => {
-    const response = await app().request("/global/config", {
+    const response = await app().request("/api/config/global", {
       method: "OPTIONS",
       headers: PREFLIGHT_HEADERS,
     })
@@ -48,7 +48,7 @@ describe("CORS preflight Vary header", () => {
   })
 
   test("HTTP API backend does not duplicate Origin in Vary", async () => {
-    const response = await app().request("/global/config", {
+    const response = await app().request("/api/config/global", {
       method: "OPTIONS",
       headers: PREFLIGHT_HEADERS,
     })

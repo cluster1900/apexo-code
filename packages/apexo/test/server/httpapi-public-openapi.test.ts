@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { OpenApi } from "effect/unstable/httpapi"
-import { PublicApi } from "../../src/server/routes/instance/httpapi/public"
+import { PublicApi } from "../../src/server/openapi"
 
 type Method = "get" | "post" | "put" | "delete" | "patch"
 type OpenApiSchema = {
@@ -82,23 +82,6 @@ describe("PublicApi OpenAPI v2 errors", () => {
         "SkillV2Source",
       ]),
     )
-  })
-
-  test("documents nested legacy global sync events", () => {
-    const spec = OpenApi.fromApi(PublicApi) as OpenApiSpec
-    const schema = spec.components.schemas.SyncEventSessionCreated
-
-    expect(schema?.required).toEqual(["type", "id", "syncEvent"])
-    expect(schema?.properties?.type?.enum).toEqual(["sync"])
-    expect(schema?.properties?.syncEvent).toMatchObject({
-      required: ["type", "id", "seq", "aggregateID", "data"],
-      properties: {
-        type: { enum: ["session.created.1"] },
-        id: { type: "string" },
-        seq: { type: "number" },
-        aggregateID: { type: "string" },
-      },
-    })
   })
 
   test("names the v2 event union without the SSE string wrapper collision", () => {
@@ -260,35 +243,9 @@ describe("PublicApi OpenAPI v2 errors", () => {
     }
   })
 
-  test("documents session busy errors", () => {
+  test("documents v2 question not-found errors", () => {
     const spec = OpenApi.fromApi(PublicApi) as OpenApiSpec
 
-    for (const route of [
-      ["post", "/session/{sessionID}/shell"],
-      ["post", "/session/{sessionID}/revert"],
-      ["post", "/session/{sessionID}/unrevert"],
-      ["delete", "/session/{sessionID}/message/{messageID}"],
-    ] as const) {
-      expect(componentName(responseRef(spec.paths[route[1]]?.[route[0]]?.responses?.["409"]) ?? "")).toBe(
-        "SessionBusyError",
-      )
-    }
-  })
-
-  test("documents permission and question not-found errors", () => {
-    const spec = OpenApi.fromApi(PublicApi) as OpenApiSpec
-
-    expect(
-      componentName(responseRef(spec.paths["/permission/{requestID}/reply"]?.post?.responses?.["404"]) ?? ""),
-    ).toBe("PermissionNotFoundError")
-    for (const route of [
-      ["post", "/question/{requestID}/reply"],
-      ["post", "/question/{requestID}/reject"],
-    ] as const) {
-      expect(componentName(responseRef(spec.paths[route[1]]?.[route[0]]?.responses?.["404"]) ?? "")).toBe(
-        "QuestionNotFoundError",
-      )
-    }
     for (const route of [
       ["post", "/api/session/{sessionID}/question/{requestID}/reply"],
       ["post", "/api/session/{sessionID}/question/{requestID}/reject"],
@@ -300,51 +257,11 @@ describe("PublicApi OpenAPI v2 errors", () => {
     }
   })
 
-  test("documents MCP server not-found errors", () => {
+  test("exposes only V2 protocol routes in PublicApi", () => {
     const spec = OpenApi.fromApi(PublicApi) as OpenApiSpec
-
-    for (const route of [
-      ["post", "/mcp/{name}/auth"],
-      ["post", "/mcp/{name}/auth/authenticate"],
-      ["post", "/mcp/{name}/auth/callback"],
-      ["delete", "/mcp/{name}/auth"],
-      ["post", "/mcp/{name}/connect"],
-      ["post", "/mcp/{name}/disconnect"],
-    ] as const) {
-      expect(componentName(responseRef(spec.paths[route[1]]?.[route[0]]?.responses?.["404"]) ?? "")).toBe(
-        "McpServerNotFoundError",
-      )
-    }
-  })
-
-  test("documents PTY resource and ticket errors", () => {
-    const spec = OpenApi.fromApi(PublicApi) as OpenApiSpec
-
-    for (const route of [
-      ["get", "/pty/{ptyID}"],
-      ["put", "/pty/{ptyID}"],
-      ["delete", "/pty/{ptyID}"],
-      ["post", "/pty/{ptyID}/connect-token"],
-    ] as const) {
-      expect(componentName(responseRef(spec.paths[route[1]]?.[route[0]]?.responses?.["404"]) ?? "")).toBe(
-        "PtyNotFoundError",
-      )
-    }
-    expect(componentName(responseRef(spec.paths["/pty/{ptyID}/connect-token"]?.post?.responses?.["403"]) ?? "")).toBe(
-      "PtyForbiddenError",
+    const nonV2Paths = Object.keys(spec.paths).filter(
+      (p) => p !== "/api" && !p.startsWith("/api/") && !p.startsWith("/experimental/project/{projectID}/copy"),
     )
-    expect(
-      spec.paths["/pty/{ptyID}/connect"]?.get?.parameters
-        ?.filter((parameter) => parameter.in === "query")
-        .map((parameter) => parameter.name),
-    ).toEqual(["directory", "workspace", "cursor", "ticket"])
-  })
-
-  test("documents project not-found errors", () => {
-    const spec = OpenApi.fromApi(PublicApi) as OpenApiSpec
-
-    expect(componentName(responseRef(spec.paths["/project/{projectID}"]?.patch?.responses?.["404"]) ?? "")).toBe(
-      "ProjectNotFoundError",
-    )
+    expect(nonV2Paths).toEqual([])
   })
 })

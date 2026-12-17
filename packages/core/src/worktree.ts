@@ -122,6 +122,17 @@ const layer = Layer.effect(
           return yield* new Failure({ code: "failed", message: msg })
         }
 
+        yield* database.db
+          .insert(ProjectTable)
+          .values({
+            id: location.project.id,
+            worktree: location.project.directory,
+            vcs: location.vcs?.type ?? null,
+            sandboxes: [],
+          })
+          .onConflictDoNothing()
+          .run()
+          .pipe(Effect.orDie)
         const existing = yield* database.db
           .select()
           .from(ProjectTable)
@@ -177,6 +188,17 @@ const layer = Layer.effect(
             .pipe(Effect.ignore)
         }
 
+        yield* database.db
+          .insert(ProjectTable)
+          .values({
+            id: location.project.id,
+            worktree: location.project.directory,
+            vcs: location.vcs?.type ?? null,
+            sandboxes: [],
+          })
+          .onConflictDoNothing()
+          .run()
+          .pipe(Effect.orDie)
         const existing = yield* database.db
           .select()
           .from(ProjectTable)
@@ -219,6 +241,17 @@ const layer = Layer.effect(
           })
         }
         yield* proc.run(ChildProcess.make("git", ["clean", "-fdx"], { cwd: directory })).pipe(Effect.ignore)
+        yield* database.db
+          .insert(ProjectTable)
+          .values({
+            id: location.project.id,
+            worktree: location.project.directory,
+            vcs: location.vcs?.type ?? null,
+            sandboxes: [],
+          })
+          .onConflictDoNothing()
+          .run()
+          .pipe(Effect.orDie)
         const existing = yield* database.db
           .select()
           .from(ProjectTable)

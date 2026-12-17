@@ -36,8 +36,10 @@ import { HttpApiBuilder } from "effect/unstable/httpapi"
 import { Layer, Option } from "effect"
 import { Api } from "./api"
 import { ServerAuth } from "./auth"
+import { CorsConfig, type CorsOptions } from "./cors"
 import { handlers } from "./handlers"
 import { authorizationLayer } from "./middleware/authorization"
+import { compressionLayer } from "./middleware/compression"
 import { schemaErrorLayer } from "./middleware/schema-error"
 import { corsLayer } from "./middleware/cors"
 import { PtyEnvironment } from "./pty-environment"
@@ -78,22 +80,38 @@ const applicationServices = LayerNode.group([
   LocationServiceMap.node,
 ])
 
-export function createRoutes(password?: string) {
+export type CreateRoutesOptions = CorsOptions & {
+  readonly username?: string
+  readonly password?: string
+}
+
+export function createRoutes(passwordOrOptions?: string | CreateRoutesOptions) {
+  const options = typeof passwordOrOptions === "string" ? { password: passwordOrOptions } : passwordOrOptions
+  const auth =
+    options?.password !== undefined
+      ? ServerAuth.Config.configLayer({
+          username: options.username ?? "apexo",
+          password: options.password ? Option.some(options.password) : Option.none(),
+        })
+      : ServerAuth.Config.layer
+  return makeRoutes(auth, options?.cors ? { cors: options.cors } : undefined)
+}
+
+export function createEmbeddedRoutes(options?: CorsOptions) {
   return makeRoutes(
-    password
-      ? ServerAuth.Config.configLayer({ username: "apexo", password: Option.some(password) })
-      : ServerAuth.Config.layer,
+    ServerAuth.Config.configLayer({ username: "apexo", password: Option.none() }),
+    options?.cors ? { cors: options.cors } : undefined,
   )
 }
 
-export function createEmbeddedRoutes() {
-  return makeRoutes(ServerAuth.Config.configLayer({ username: "apexo", password: Option.none() }))
-}
-
-function makeRoutes<AuthError, AuthServices>(auth: Layer.Layer<ServerAuth.Config, AuthError, AuthServices>) {
+function makeRoutes<AuthError, AuthServices>(
+  auth: Layer.Layer<ServerAuth.Config, AuthError, AuthServices>,
+  cors?: CorsOptions,
+) {
   const serviceLayer = AppNodeBuilder.build(applicationServices, [[SessionExecution.node, SessionExecutionLocal.node]])
 
-  return HttpApiBuilder.layer(Api, { openapiPath: "/openapi.json" }).pipe(
+  const base = HttpApiBuilder.layer(Api, { openapiPath: "/openapi.json" }).pipe(
+    Layer.provide(compressionLayer),
     Layer.provide(corsLayer),
     Layer.provide(handlers),
     Layer.provide(sessionLocationLayer),
@@ -103,6 +121,7 @@ function makeRoutes<AuthError, AuthServices>(auth: Layer.Layer<ServerAuth.Config
     Layer.provide(auth),
     Layer.provide(serviceLayer),
   )
+  return cors ? base.pipe(Layer.provide(Layer.succeed(CorsConfig)(cors))) : base
 }
 
 export const routes = createRoutes()

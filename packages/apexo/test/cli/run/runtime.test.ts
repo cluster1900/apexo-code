@@ -1,66 +1,7 @@
-import { afterEach, describe, expect, mock, spyOn, test } from "bun:test"
+import { afterEach, describe, expect, mock, test } from "bun:test"
 import { ApexoClient } from "@apexo/sdk/v2"
 import { runInteractiveMode } from "@/cli/cmd/run/runtime"
-import type { FooterApi, RunProvider } from "@/cli/cmd/run/types"
-
-type SessionMessage = NonNullable<Awaited<ReturnType<ApexoClient["session"]["messages"]>>["data"]>[number]
-
-const provider: RunProvider = {
-  id: "openai",
-  name: "OpenAI",
-  source: "api",
-  env: [],
-  options: {},
-  models: {
-    "gpt-5": {
-      id: "gpt-5",
-      providerID: "openai",
-      api: {
-        id: "openai",
-        url: "https://openai.test",
-        npm: "@ai-sdk/openai",
-      },
-      name: "Little Frank",
-      capabilities: {
-        temperature: true,
-        reasoning: true,
-        attachment: true,
-        toolcall: true,
-        input: {
-          text: true,
-          audio: false,
-          image: false,
-          video: false,
-          pdf: false,
-        },
-        output: {
-          text: true,
-          audio: false,
-          image: false,
-          video: false,
-          pdf: false,
-        },
-        interleaved: false,
-      },
-      cost: {
-        input: 0,
-        output: 0,
-        cache: {
-          read: 0,
-          write: 0,
-        },
-      },
-      limit: {
-        context: 128000,
-        output: 8192,
-      },
-      status: "active",
-      options: {},
-      headers: {},
-      release_date: "2026-01-01",
-    },
-  },
-}
+import type { FooterApi, RunInput, RunProvider } from "@/cli/cmd/run/types"
 
 const transportProviders: RunProvider[][] = []
 
@@ -70,15 +11,6 @@ function defer<T>() {
     resolve = done
   })
   return { promise, resolve }
-}
-
-function ok<T>(data: T) {
-  return Promise.resolve({
-    data,
-    error: undefined,
-    request: new Request("https://apexo.test"),
-    response: new Response(),
-  })
 }
 
 function footer(): FooterApi {
@@ -136,53 +68,64 @@ afterEach(() => {
 })
 
 describe("run interactive runtime", () => {
-  test("waits for provider metadata before eager replay transport bootstrap", async () => {
-    const providersStarted = defer<void>()
-    const providers = defer<void>()
+  test("waits for native catalog metadata before eager replay transport bootstrap", async () => {
+    const catalogStarted = defer<void>()
+    const catalogGate = defer<void>()
 
     const sdk = new ApexoClient()
-    spyOn(sdk.config, "providers").mockImplementation(async () => {
-      providersStarted.resolve()
-      await providers.promise
-      return ok({ providers: [provider], default: {} })
-    })
-    spyOn(sdk.session, "messages").mockImplementation(() =>
-      ok([
-        {
-          info: {
-            id: "msg-user-1",
-            sessionID: "ses-1",
-            role: "user",
-            time: {
-              created: 1,
-            },
-            agent: "build",
-            model: {
-              providerID: "openai",
-              modelID: "gpt-5",
-              variant: undefined,
-            },
-          },
-          parts: [
+    const native = {
+      catalog: async () => {
+        catalogStarted.resolve()
+        await catalogGate.promise
+        return {
+          providers: [{ id: "openai", name: "OpenAI", disabled: false }],
+          models: [
             {
-              id: "part-user-1",
-              sessionID: "ses-1",
-              messageID: "msg-user-1",
-              type: "text",
-              text: "hello",
+              id: "gpt-5",
+              providerID: "openai",
+              name: "Little Frank",
+              enabled: true,
+              status: "active",
+              limit: { context: 128000, output: 8192 },
+              variants: [],
             },
           ],
-        } satisfies SessionMessage,
-      ]),
-    )
-    spyOn(sdk.session, "get").mockRejectedValue(new Error("not needed"))
-    spyOn(sdk.app, "agents").mockImplementation(() => ok([]))
-    spyOn(sdk.experimental.resource, "list").mockImplementation(() => ok({}))
-    spyOn(sdk.command, "list").mockImplementation(() => ok([]))
+          agents: [],
+          commands: [],
+        }
+      },
+      history: async () => ({
+        snapshot: () => ({
+          messages: [
+            {
+              info: {
+                id: "msg-user-1",
+                sessionID: "ses-1",
+                role: "user",
+                time: { created: 1 },
+                agent: "build",
+                model: { providerID: "openai", modelID: "gpt-5", variant: undefined },
+              },
+              parts: [
+                {
+                  id: "part-user-1",
+                  sessionID: "ses-1",
+                  messageID: "msg-user-1",
+                  type: "text",
+                  text: "hello",
+                },
+              ],
+            },
+          ],
+        }),
+      }),
+      resources: async () => ({}),
+    } as unknown as NonNullable<RunInput["native"]>
 
     const task = runInteractiveMode(
       {
         sdk,
+        native,
         directory: "/tmp",
         sessionID: "ses-1",
         sessionTitle: "Session",
@@ -225,14 +168,30 @@ describe("run interactive runtime", () => {
       },
     )
 
-    await providersStarted.promise
+    await catalogStarted.promise
 
     expect(transportProviders).toEqual([])
 
-    providers.resolve()
+    catalogGate.resolve()
 
     await task
 
-    expect(transportProviders).toEqual([[provider]])
+    expect(transportProviders).toEqual([
+      [
+        {
+          id: "openai",
+          name: "OpenAI",
+          models: {
+            "gpt-5": {
+              id: "gpt-5",
+              name: "Little Frank",
+              status: "active",
+              limit: { context: 128000, output: 8192 },
+              variants: {},
+            },
+          },
+        },
+      ],
+    ])
   })
 })

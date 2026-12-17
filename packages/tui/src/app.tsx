@@ -1116,7 +1116,7 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
   event.on("session.error", (evt, { workspace }) => {
     if (workspace !== project.workspace.current()) return
     const error = evt.properties.error
-    if (error && typeof error === "object" && error.name === "MessageAbortedError") return
+    if (error && typeof error === "object" && "name" in error && error.name === "MessageAbortedError") return
     const message = errorMessage(error)
 
     toast.show({

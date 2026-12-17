@@ -6,14 +6,13 @@ import { LayerNode } from "@apexo/core/effect/layer-node"
 import { Effect, Layer } from "effect"
 import { FSUtil } from "@apexo/core/fs-util"
 import { Global } from "@apexo/core/global"
-import { Config } from "@/config/config"
 import { ConfigPlugin } from "@/config/plugin"
 import { CurrentWorkingDirectory } from "@/config/tui-cwd"
 import { TuiConfig } from "../../src/config/tui"
 import { TestInstance } from "../fixture/fixture"
 import { testEffect } from "../lib/effect"
 
-const it = testEffect(LayerNode.compile(LayerNode.group([Config.node, FSUtil.node])))
+const it = testEffect(LayerNode.compile(FSUtil.node))
 const winIt = process.platform === "win32" ? it.instance : it.instance.skip
 
 const globalConfigFiles = ["apexo.json", "apexo.jsonc", "tui.json", "tui.jsonc"].map((file) =>
@@ -104,20 +103,21 @@ it.instance("keeps server and tui plugin merge semantics aligned", () =>
         plugin: [["shared-plugin@2.0.0", { source: "local" }], "local-only@1.0.0"],
       })
 
-      const server = yield* Config.use.get()
       const tui = yield* getTuiConfig(test.directory)
       const tuiOrigins = yield* getTuiPluginOrigins(test.directory)
-      const serverPlugins = (server.plugin ?? []).map((item) => ConfigPlugin.pluginSpecifier(item))
       const tuiPlugins = (tui.plugin ?? []).map((item) => ConfigPlugin.pluginSpecifier(item))
 
-      expect(serverPlugins).toEqual(tuiPlugins)
-      expect(serverPlugins).toContain("shared-plugin@2.0.0")
-      expect(serverPlugins).not.toContain("shared-plugin@1.0.0")
-
-      const serverOrigins = server.plugin_origins ?? []
-      expect(serverOrigins.map((item) => ConfigPlugin.pluginSpecifier(item.spec))).toEqual(serverPlugins)
+      expect(tuiPlugins).toContain("shared-plugin@2.0.0")
+      expect(tuiPlugins).not.toContain("shared-plugin@1.0.0")
+      expect(tuiPlugins).toContain("global-only@1.0.0")
+      expect(tuiPlugins).toContain("local-only@1.0.0")
       expect(tuiOrigins.map((item) => ConfigPlugin.pluginSpecifier(item.spec))).toEqual(tuiPlugins)
-      expect(serverOrigins.map((item) => item.scope)).toEqual(tuiOrigins.map((item) => item.scope))
+      expect(tuiOrigins.find((item) => ConfigPlugin.pluginSpecifier(item.spec) === "shared-plugin@2.0.0")?.scope).toBe(
+        "local",
+      )
+      expect(tuiOrigins.find((item) => ConfigPlugin.pluginSpecifier(item.spec) === "global-only@1.0.0")?.scope).toBe(
+        "global",
+      )
     }),
   ),
 )

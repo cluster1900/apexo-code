@@ -1,11 +1,9 @@
 import type { Duration, Effect } from "effect"
-import { ConfigV1 } from "@apexo/core/v1/config/config"
-import { SessionV1 } from "@apexo/core/v1/session"
-import type { Config } from "../../../src/config/config"
-import type { Project } from "../../../src/project/project"
-import type { Worktree } from "../../../src/worktree"
-import type { MessageV2 } from "../../../src/session/message-v2"
-import type { SessionID } from "../../../src/session/schema"
+import type { ConfigV1 } from "@apexo/core/v1/config/config"
+import type { AbsolutePath } from "@apexo/core/schema"
+import type { Project } from "@apexo/schema/project"
+import type { SessionID } from "@apexo/schema/session-id"
+import type { Worktree } from "@apexo/schema/worktree"
 
 export const OpenApiMethods = ["get", "post", "put", "delete", "patch"] as const
 export const Methods = ["GET", "POST", "PUT", "DELETE", "PATCH"] as const
@@ -59,15 +57,11 @@ export type ScenarioContext = {
   file: (name: string, content: string) => Effect.Effect<void>
   session: (input?: { title?: string; parentID?: SessionID }) => Effect.Effect<SessionInfo>
   sessionGet: (sessionID: SessionID) => Effect.Effect<SessionInfo | undefined>
-  project: () => Effect.Effect<Project.Info>
-  message: (sessionID: SessionID, input?: { text?: string }) => Effect.Effect<MessageSeed>
-  messages: (sessionID: SessionID) => Effect.Effect<SessionV1.WithParts[]>
-  todos: (sessionID: SessionID, todos: TodoInfo[]) => Effect.Effect<void>
+  project: () => Effect.Effect<{ readonly id: Project.ID; readonly directory: AbsolutePath }>
   worktree: (input?: { name?: string }) => Effect.Effect<Worktree.Info>
   worktreeRemove: (directory: string) => Effect.Effect<void>
   llmText: (value: string) => Effect.Effect<void>
   llmWait: (count: number) => Effect.Effect<void>
-  tuiRequest: (request: { path: string; body: unknown }) => Effect.Effect<void>
 }
 
 /** Scenario context after `.seeded(...)`; `state` preserves the seed return type in the DSL. */
@@ -121,9 +115,3 @@ export type Result =
   | { status: "skip"; scenario: TodoScenario }
 
 export type SessionInfo = { id: SessionID; title: string; parentID?: SessionID }
-export type TodoInfo = {
-  content: string
-  status: "pending" | "in_progress" | "completed" | "cancelled"
-  priority: "high" | "medium" | "low"
-}
-export type MessageSeed = { info: SessionV1.User; part: SessionV1.TextPart }

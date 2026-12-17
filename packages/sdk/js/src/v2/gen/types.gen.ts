@@ -4,153 +4,9 @@ export type ClientOptions = {
   baseUrl: `${string}://${string}` | (string & {})
 }
 
-export type Event =
-  | EventModelsDevRefreshed
-  | EventIntegrationUpdated
-  | EventIntegrationConnectionUpdated
-  | EventCatalogUpdated
-  | EventSessionCreated
-  | EventSessionUpdated
-  | EventSessionDeleted
-  | EventMessageUpdated
-  | EventMessageRemoved
-  | EventMessagePartUpdated
-  | EventMessagePartRemoved
-  | EventSessionNextHistoryCopyStarted
-  | EventSessionNextHistoryCopyMessage
-  | EventSessionNextHistoryCopyCompleted
-  | EventSessionNextAgentSwitched
-  | EventSessionNextModelSwitched
-  | EventSessionNextMoved
-  | EventSessionNextPrompted
-  | EventSessionNextPromptAdmitted
-  | EventSessionNextPromptWithdrawn
-  | EventSessionNextInputExecutionSettled
-  | EventSessionNextContextUpdated
-  | EventSessionNextSynthetic
-  | EventSessionNextShellStarted
-  | EventSessionNextShellEnded
-  | EventSessionNextStepStarted
-  | EventSessionNextStepEnded
-  | EventSessionNextStepFailed
-  | EventSessionNextTextStarted
-  | EventSessionNextTextDelta
-  | EventSessionNextTextEnded
-  | EventSessionNextReasoningStarted
-  | EventSessionNextReasoningDelta
-  | EventSessionNextReasoningEnded
-  | EventSessionNextToolInputStarted
-  | EventSessionNextToolInputDelta
-  | EventSessionNextToolInputEnded
-  | EventSessionNextToolCalled
-  | EventSessionNextToolProgress
-  | EventSessionNextToolSuccess
-  | EventSessionNextToolFailed
-  | EventSessionNextRetried
-  | EventSessionNextCompactionStarted
-  | EventSessionNextCompactionDelta
-  | EventSessionNextCompactionEnded
-  | EventSessionNextRevertStaged
-  | EventSessionNextRevertCleared
-  | EventSessionNextRevertCommitted
-  | EventMessagePartDelta
-  | EventSessionDiff
-  | EventSessionError
-  | EventCodeReviewStarted
-  | EventCodeReviewUpdated
-  | EventCodeReviewFinished
-  | EventMcpElicitationRequested
-  | EventMcpElicitationSettled
-  | EventFileEdited
-  | EventReferenceUpdated
-  | EventPermissionV2Asked
-  | EventPermissionV2Replied
-  | EventPermissionReviewStarted
-  | EventPermissionReviewSettled
-  | EventPermissionReviewModeChanged
-  | EventPluginAdded
-  | EventProjectDirectoriesUpdated
-  | EventFileWatcherUpdated
-  | EventPtyCreated
-  | EventPtyUpdated
-  | EventPtyExited
-  | EventPtyDeleted
-  | EventQuestionV2Asked
-  | EventQuestionV2Replied
-  | EventQuestionV2Rejected
-  | EventTodoUpdated
-  | EventLspUpdated
-  | EventPermissionAsked
-  | EventPermissionReplied
-  | EventTuiPromptAppend2
-  | EventTuiCommandExecute2
-  | EventTuiToastShow2
-  | EventTuiSessionSelect2
-  | EventMcpToolsChanged
-  | EventMcpBrowserOpenFailed
-  | EventMcpStatusChanged
-  | EventCommandExecuted
-  | EventProjectUpdated
-  | EventSessionStatus
-  | EventSessionIdle
-  | EventMemoryCaptureActivity
-  | EventQuestionAsked
-  | EventQuestionReplied
-  | EventQuestionRejected
-  | EventSessionCompacted
-  | EventVcsBranchUpdated
-  | EventWorkspaceReady
-  | EventWorkspaceFailed
-  | EventWorkspaceStatus
-  | EventWorktreeReady
-  | EventWorktreeFailed
-  | EventServerConnected
-  | EventGlobalDisposed
-  | EventServerInstanceDisposed
-
-export type QuestionReplied = {
-  sessionID: string
-  requestID: string
-  answers: Array<QuestionAnswer>
-}
-
-export type QuestionRejected = {
-  sessionID: string
-  requestID: string
-}
-
-export type OAuth = {
-  type: "oauth"
-  refresh: string
-  access: string
-  expires: number
-  accountId?: string
-  enterpriseUrl?: string
-}
-
-export type ApiAuth = {
-  type: "api"
-  key: string
-  metadata?: {
-    [key: string]: string
-  }
-}
-
-export type WellKnownAuth = {
-  type: "wellknown"
-  key: string
-  token: string
-}
-
-export type ExternalAuth = {
-  type: "external"
-  method: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
-}
-
-export type Auth = OAuth | ApiAuth | WellKnownAuth | ExternalAuth
-
-export type EffectHttpApiErrorBadRequest = {
-  _tag: "BadRequest"
+export type UnauthorizedError = {
+  _tag: "UnauthorizedError"
+  message: string
 }
 
 export type InvalidRequestError = {
@@ -160,11 +16,78 @@ export type InvalidRequestError = {
   field?: string
 }
 
-export type MoveSessionError = {
-  name: "MoveSessionError"
-  data: {
-    message: string
+export type Project = {
+  id: string
+  worktree: string
+  vcs?: ProjectVcs
+  name?: string
+  icon?: ProjectIcon
+  commands?: ProjectCommands
+  time: ProjectTime
+  sandboxes: Array<string>
+}
+
+export type ServiceUnavailableError = {
+  _tag: "ServiceUnavailableError"
+  message: string
+  service?: string
+}
+
+export type ProjectNotFoundError = {
+  _tag: "ProjectNotFoundError"
+  projectID: string
+  message: string
+}
+
+export type SessionsResponse = {
+  data: Array<SessionV2Info>
+  cursor: {
+    previous?: string
+    next?: string
   }
+}
+
+export type InvalidCursorError = {
+  _tag: "InvalidCursorError"
+  message: string
+}
+
+export type ConflictError = {
+  _tag: "ConflictError"
+  message: string
+  resource?: string
+}
+
+export type SessionNotFoundError = {
+  _tag: "SessionNotFoundError"
+  sessionID: string
+  message: string
+}
+
+export type MessageNotFoundError = {
+  _tag: "MessageNotFoundError"
+  sessionID: string
+  messageID: string
+  message: string
+}
+
+export type SessionActive = {
+  type: "running"
+}
+
+export type Todo = {
+  /**
+   * Brief description of the task
+   */
+  content: string
+  /**
+   * Current status of the task: pending, in_progress, completed, cancelled
+   */
+  status: string
+  /**
+   * Priority level of the task: high, medium, low
+   */
+  priority: string
 }
 
 export type SnapshotFileDiff = {
@@ -173,6 +96,249 @@ export type SnapshotFileDiff = {
   additions: number
   deletions: number
   status?: "added" | "deleted" | "modified"
+}
+
+export type UnknownError = {
+  _tag: "UnknownError"
+  message: string
+  ref?: string
+}
+
+export type PromptInput = {
+  text: string
+  files?: Array<PromptInputFileAttachment>
+  agents?: Array<PromptAgentAttachment>
+}
+
+export type Prompt = {
+  text: string
+  files?: Array<PromptFileAttachment>
+  agents?: Array<PromptAgentAttachment>
+}
+
+export type SessionDurableEvent =
+  | SessionNextHistoryCopyStarted
+  | SessionNextHistoryCopyMessage
+  | SessionNextHistoryCopyCompleted
+  | SessionNextAgentSwitched
+  | SessionNextModelSwitched
+  | SessionNextMoved
+  | SessionNextPrompted
+  | SessionNextPromptAdmitted
+  | SessionNextPromptWithdrawn
+  | SessionNextInputExecutionSettled
+  | SessionNextContextUpdated
+  | SessionNextSynthetic
+  | SessionNextShellStarted
+  | SessionNextShellEnded
+  | SessionNextStepStarted
+  | SessionNextStepEnded
+  | SessionNextStepFailed
+  | SessionNextTextStarted
+  | SessionNextTextEnded
+  | SessionNextToolInputStarted
+  | SessionNextToolInputEnded
+  | SessionNextToolCalled
+  | SessionNextToolProgress
+  | SessionNextToolSuccess
+  | SessionNextToolFailed
+  | SessionNextReasoningStarted
+  | SessionNextReasoningEnded
+  | SessionNextRetried
+  | SessionNextCompactionStarted
+  | SessionNextCompactionEnded
+  | SessionNextRevertStaged
+  | SessionNextRevertCleared
+  | SessionNextRevertCommitted
+
+export type SessionHistory = {
+  data: Array<SessionDurableEvent>
+  hasMore: boolean
+}
+
+export type SessionDurableEventStream = string
+
+export type GoalReportNotFoundError = {
+  _tag: "GoalReportNotFoundError"
+  message: string
+}
+
+export type ForbiddenError = {
+  _tag: "ForbiddenError"
+  message: string
+}
+
+export type TaskNotFoundError = {
+  _tag: "TaskNotFoundError"
+  message: string
+}
+
+export type ProcessNotFoundError = {
+  _tag: "ProcessNotFoundError"
+  message: string
+}
+
+export type ScheduleNotFoundError = {
+  _tag: "ScheduleNotFoundError"
+  message: string
+}
+
+export type FeedbackNotFoundError = {
+  _tag: "FeedbackNotFoundError"
+  message: string
+}
+
+export type MemoryForbiddenError = {
+  _tag: "MemoryForbiddenError"
+  message: string
+}
+
+export type MemoryOperationNotFoundError = {
+  _tag: "MemoryOperationNotFoundError"
+  message: string
+}
+
+export type PluginStoreSource = {
+  id: string
+  name: string
+  location: string
+  official: boolean
+  updatedAt?: number
+  error?: string
+}
+
+export type PluginStoreItem = {
+  id: string
+  name: string
+  description: string
+  sourceID: string
+  source: string
+  category: string
+  author?: string
+  homepage?: string
+  version?: string
+  revision?: string
+  installedVersion?: string
+  installedRevision?: string
+  recommended: boolean
+  status: "available" | "downloaded" | "enabled" | "disabled"
+  components: Array<{
+    kind: "skills" | "commands" | "agents" | "mcpServers" | "lspServers" | "hooks"
+    name: string
+    description?: string
+  }>
+  warnings: Array<string>
+  path?: string
+}
+
+export type PluginStoreCatalog = {
+  sources: Array<PluginStoreSource>
+  items: Array<PluginStoreItem>
+  retainedData?: Array<{
+    id: string
+    reason: "readers" | "ownership"
+  }>
+}
+
+export type PluginStoreDetail = {
+  item: PluginStoreItem
+  readme: string
+}
+
+export type PluginStoreAction = {
+  action:
+    | "refresh"
+    | "add-source"
+    | "remove-source"
+    | "install"
+    | "download"
+    | "update"
+    | "enable"
+    | "disable"
+    | "uninstall"
+  id?: string
+  source?: string
+  trust?: boolean
+  keepData?: boolean
+}
+
+export type PluginStoreRuntimeFailure = {
+  code: "busy" | "invalid" | "load" | "unsupported"
+  message: string
+  components?: Array<"mcp" | "lsp">
+}
+
+export type PluginStoreRuntime = {
+  generation: number
+  active: Array<string>
+  failure?: PluginStoreRuntimeFailure
+}
+
+export type McpStatus = {
+  status: "connected" | "disabled" | "failed" | "needs_auth"
+  tools: number
+  error?: string
+  configuredEnabled?: boolean
+  preference?: boolean
+  preferenceError?: boolean
+  authentication?: McpAuthentication
+}
+
+export type McpStatusMap = {
+  [key: string]: McpStatus
+}
+
+export type McpServerNotFoundError = {
+  _tag: "McpServerNotFoundError"
+  server: string
+  message: string
+}
+
+export type McpAttachmentForbidden = {
+  _tag: "McpAttachmentForbidden"
+  message: string
+}
+
+export type NativeLspStatus = {
+  id: string
+  name: string
+  root: string
+  status: "pending" | "connected" | "disabled" | "failed"
+  operations: Array<
+    "goToDefinition" | "findReferences" | "hover" | "goToImplementation" | "documentSymbol" | "workspaceSymbol"
+  >
+  error?: string
+}
+
+export type WorkflowNotFoundError = {
+  _tag: "WorkflowNotFoundError"
+  message: string
+}
+
+export type McpElicitationNotFoundError = {
+  _tag: "McpElicitationNotFoundError"
+  requestID: string
+  message: string
+}
+
+export type SessionMessagesResponse = {
+  data: Array<SessionMessage>
+  cursor: {
+    previous?: string
+    next?: string
+  }
+}
+
+export type ProviderNotFoundError = {
+  _tag: "ProviderNotFoundError"
+  providerID: string
+  message: string
+}
+
+export type PermissionNotFoundError = {
+  _tag: "PermissionNotFoundError"
+  requestID: string
+  message: string
 }
 
 export type PermissionAction = "allow" | "deny" | "ask"
@@ -238,21 +404,19 @@ export type Session = {
   }
 }
 
-export type OutputFormatText = {
-  type: "text"
-}
-
 export type JsonSchema = {
   [key: string]: unknown
 }
 
-export type OutputFormatJsonSchema = {
-  type: "json_schema"
-  schema: JsonSchema
-  retryCount?: number
-}
-
-export type OutputFormat = OutputFormatText | OutputFormatJsonSchema
+export type OutputFormat =
+  | {
+      type: "text"
+    }
+  | {
+      type: "json_schema"
+      schema: JsonSchema
+      retryCount?: number
+    }
 
 export type UserMessage = {
   id: string
@@ -288,7 +452,7 @@ export type ProviderAuthError = {
   }
 }
 
-export type UnknownError = {
+export type UnknownError1 = {
   name: "UnknownError"
   data: {
     message: string
@@ -359,7 +523,7 @@ export type AssistantMessage = {
   }
   error?:
     | ProviderAuthError
-    | UnknownError
+    | UnknownError1
     | MessageOutputLengthError
     | MessageAbortedError
     | StructuredOutputError
@@ -657,27 +821,6 @@ export type Part =
   | RetryPart
   | CompactionPart
 
-export type Todo = {
-  /**
-   * Brief description of the task
-   */
-  content: string
-  /**
-   * Current status of the task: pending, in_progress, completed, cancelled
-   */
-  status: string
-  /**
-   * Priority level of the task: high, medium, low
-   */
-  priority: string
-}
-
-export type Prompt = {
-  text: string
-  files?: Array<PromptFileAttachment>
-  agents?: Array<PromptAgentAttachment>
-}
-
 export type Pty = {
   id: string
   title: string
@@ -687,2747 +830,6 @@ export type Pty = {
   status: "running" | "exited"
   pid: number
   exitCode?: number
-}
-
-export type SessionStatus =
-  | {
-      type: "idle"
-    }
-  | {
-      type: "retry"
-      attempt: number
-      message: string
-      action?: {
-        reason: string
-        provider: string
-        title: string
-        message: string
-        label: string
-        link?: string
-      }
-      next: number
-    }
-  | {
-      type: "busy"
-    }
-
-export type MemoryCaptureEntry = {
-  statement: string
-  body?: string
-  path: string
-}
-
-export type QuestionOption = {
-  /**
-   * Display text (1-5 words, concise)
-   */
-  label: string
-  /**
-   * Explanation of choice
-   */
-  description: string
-}
-
-export type QuestionInfo = {
-  /**
-   * Complete question
-   */
-  question: string
-  /**
-   * Very short label (max 30 chars)
-   */
-  header: string
-  /**
-   * Available choices
-   */
-  options: Array<QuestionOption>
-  multiple?: boolean
-  custom?: boolean
-}
-
-export type QuestionTool = {
-  messageID: string
-  callID: string
-}
-
-export type QuestionAnswer = Array<string>
-
-export type GlobalEvent = {
-  directory: string
-  project?: string
-  workspace?: string
-  payload:
-    | {
-        id: string
-        type: "models-dev.refreshed"
-        properties: {
-          [key: string]: unknown
-        }
-      }
-    | {
-        id: string
-        type: "integration.updated"
-        properties: {
-          [key: string]: unknown
-        }
-      }
-    | {
-        id: string
-        type: "integration.connection.updated"
-        properties: {
-          integrationID: string
-        }
-      }
-    | {
-        id: string
-        type: "catalog.updated"
-        properties: {
-          [key: string]: unknown
-        }
-      }
-    | {
-        id: string
-        type: "session.created"
-        properties: {
-          sessionID: string
-          info: Session
-        }
-      }
-    | {
-        id: string
-        type: "session.updated"
-        properties: {
-          sessionID: string
-          info: Session
-        }
-      }
-    | {
-        id: string
-        type: "session.deleted"
-        properties: {
-          sessionID: string
-          info: Session
-        }
-      }
-    | {
-        id: string
-        type: "message.updated"
-        properties: {
-          sessionID: string
-          info: Message
-        }
-      }
-    | {
-        id: string
-        type: "message.removed"
-        properties: {
-          sessionID: string
-          messageID: string
-        }
-      }
-    | {
-        id: string
-        type: "message.part.updated"
-        properties: {
-          sessionID: string
-          part: Part
-          time: number
-        }
-      }
-    | {
-        id: string
-        type: "message.part.removed"
-        properties: {
-          sessionID: string
-          messageID: string
-          partID: string
-        }
-      }
-    | {
-        id: string
-        type: "session.next.history.copy.started"
-        properties: {
-          timestamp: number
-          sessionID: string
-          source: {
-            sessionID: string
-            created: string
-            revision: number
-          }
-          count: number
-        }
-      }
-    | {
-        id: string
-        type: "session.next.history.copy.message"
-        properties: {
-          timestamp: number
-          sessionID: string
-          source: {
-            sessionID: string
-            created: string
-            revision: number
-          }
-          sourceMessageID: string
-          message: SessionMessage
-        }
-      }
-    | {
-        id: string
-        type: "session.next.history.copy.completed"
-        properties: {
-          timestamp: number
-          sessionID: string
-          source: {
-            sessionID: string
-            created: string
-            revision: number
-          }
-          count: number
-          todos: Array<Todo>
-        }
-      }
-    | {
-        id: string
-        type: "session.next.agent.switched"
-        properties: {
-          timestamp: number
-          sessionID: string
-          messageID: string
-          agent: string
-        }
-      }
-    | {
-        id: string
-        type: "session.next.model.switched"
-        properties: {
-          timestamp: number
-          sessionID: string
-          messageID: string
-          model: ModelRef
-        }
-      }
-    | {
-        id: string
-        type: "session.next.moved"
-        properties: {
-          timestamp: number
-          sessionID: string
-          location: LocationRef
-          subdirectory?: string
-        }
-      }
-    | {
-        id: string
-        type: "session.next.prompted"
-        properties: {
-          timestamp: number
-          sessionID: string
-          messageID: string
-          prompt: Prompt
-          delivery: "steer" | "queue"
-          origin?: SessionInputOrigin1
-          executionPolicy?: SessionInputExecutionPolicy
-          peerSender?: SessionNextEventPeerSender
-        }
-      }
-    | {
-        id: string
-        type: "session.next.prompt.admitted"
-        properties: {
-          timestamp: number
-          sessionID: string
-          messageID: string
-          prompt: Prompt
-          delivery: "steer" | "queue"
-          origin?: SessionInputOrigin1
-          executionPolicy?: SessionInputExecutionPolicy
-          peerSender?: SessionNextEventPeerSender
-        }
-      }
-    | {
-        id: string
-        type: "session.next.prompt.withdrawn"
-        properties: {
-          timestamp: number
-          sessionID: string
-          messageID: string
-        }
-      }
-    | {
-        id: string
-        type: "session.next.input.execution.settled"
-        properties: {
-          timestamp: number
-          sessionID: string
-          messageID: string
-          status: "completed" | "failed" | "interrupted" | "superseded"
-          reason:
-            | "completed"
-            | "provider_error"
-            | "turn_limit"
-            | "budget_limit"
-            | "interrupted"
-            | "process_restart"
-            | "superseded"
-            | "withdrawn"
-            | "unavailable"
-          finish?: string
-          usageIncomplete: boolean
-        }
-      }
-    | {
-        id: string
-        type: "session.next.context.updated"
-        properties: {
-          timestamp: number
-          sessionID: string
-          messageID: string
-          text: string
-        }
-      }
-    | {
-        id: string
-        type: "session.next.synthetic"
-        properties: {
-          timestamp: number
-          sessionID: string
-          messageID: string
-          text: string
-        }
-      }
-    | {
-        id: string
-        type: "session.next.shell.started"
-        properties: {
-          timestamp: number
-          sessionID: string
-          messageID: string
-          callID: string
-          command: string
-        }
-      }
-    | {
-        id: string
-        type: "session.next.shell.ended"
-        properties: {
-          timestamp: number
-          sessionID: string
-          callID: string
-          output: string
-        }
-      }
-    | {
-        id: string
-        type: "session.next.step.started"
-        properties: {
-          timestamp: number
-          sessionID: string
-          assistantMessageID: string
-          agent: string
-          model: ModelRef
-          snapshot?: string
-        }
-      }
-    | {
-        id: string
-        type: "session.next.step.ended"
-        properties: {
-          timestamp: number
-          sessionID: string
-          assistantMessageID: string
-          finish: string
-          cost: number
-          tokens: {
-            input: number
-            output: number
-            reasoning: number
-            cache: {
-              read: number
-              write: number
-            }
-          }
-          snapshot?: string
-          files?: Array<string>
-        }
-      }
-    | {
-        id: string
-        type: "session.next.step.failed"
-        properties: {
-          timestamp: number
-          sessionID: string
-          assistantMessageID: string
-          error: SessionErrorUnknown
-        }
-      }
-    | {
-        id: string
-        type: "session.next.text.started"
-        properties: {
-          timestamp: number
-          sessionID: string
-          assistantMessageID: string
-          textID: string
-        }
-      }
-    | {
-        id: string
-        type: "session.next.text.delta"
-        properties: {
-          timestamp: number
-          sessionID: string
-          assistantMessageID: string
-          textID: string
-          delta: string
-        }
-      }
-    | {
-        id: string
-        type: "session.next.text.ended"
-        properties: {
-          timestamp: number
-          sessionID: string
-          assistantMessageID: string
-          textID: string
-          text: string
-        }
-      }
-    | {
-        id: string
-        type: "session.next.reasoning.started"
-        properties: {
-          timestamp: number
-          sessionID: string
-          assistantMessageID: string
-          reasoningID: string
-          providerMetadata?: LlmProviderMetadata
-        }
-      }
-    | {
-        id: string
-        type: "session.next.reasoning.delta"
-        properties: {
-          timestamp: number
-          sessionID: string
-          assistantMessageID: string
-          reasoningID: string
-          delta: string
-        }
-      }
-    | {
-        id: string
-        type: "session.next.reasoning.ended"
-        properties: {
-          timestamp: number
-          sessionID: string
-          assistantMessageID: string
-          reasoningID: string
-          text: string
-          providerMetadata?: LlmProviderMetadata
-        }
-      }
-    | {
-        id: string
-        type: "session.next.tool.input.started"
-        properties: {
-          timestamp: number
-          sessionID: string
-          assistantMessageID: string
-          callID: string
-          name: string
-        }
-      }
-    | {
-        id: string
-        type: "session.next.tool.input.delta"
-        properties: {
-          timestamp: number
-          sessionID: string
-          assistantMessageID: string
-          callID: string
-          delta: string
-        }
-      }
-    | {
-        id: string
-        type: "session.next.tool.input.ended"
-        properties: {
-          timestamp: number
-          sessionID: string
-          assistantMessageID: string
-          callID: string
-          text: string
-        }
-      }
-    | {
-        id: string
-        type: "session.next.tool.called"
-        properties: {
-          timestamp: number
-          sessionID: string
-          assistantMessageID: string
-          callID: string
-          tool: string
-          input: {
-            [key: string]: unknown
-          }
-          provider: {
-            executed: boolean
-            metadata?: LlmProviderMetadata
-          }
-        }
-      }
-    | {
-        id: string
-        type: "session.next.tool.progress"
-        properties: {
-          timestamp: number
-          sessionID: string
-          assistantMessageID: string
-          callID: string
-          structured: {
-            [key: string]: unknown
-          }
-          content: Array<LlmToolContent>
-        }
-      }
-    | {
-        id: string
-        type: "session.next.tool.success"
-        properties: {
-          timestamp: number
-          sessionID: string
-          assistantMessageID: string
-          callID: string
-          structured: {
-            [key: string]: unknown
-          }
-          content: Array<LlmToolContent>
-          outputPaths?: Array<string>
-          result?: unknown
-          provider: {
-            executed: boolean
-            metadata?: LlmProviderMetadata
-          }
-        }
-      }
-    | {
-        id: string
-        type: "session.next.tool.failed"
-        properties: {
-          timestamp: number
-          sessionID: string
-          assistantMessageID: string
-          callID: string
-          error: SessionErrorUnknown
-          result?: unknown
-          provider: {
-            executed: boolean
-            metadata?: LlmProviderMetadata
-          }
-        }
-      }
-    | {
-        id: string
-        type: "session.next.retried"
-        properties: {
-          timestamp: number
-          sessionID: string
-          attempt: number
-          error: SessionNextRetryError
-        }
-      }
-    | {
-        id: string
-        type: "session.next.compaction.started"
-        properties: {
-          timestamp: number
-          sessionID: string
-          messageID: string
-          reason: "auto" | "manual"
-        }
-      }
-    | {
-        id: string
-        type: "session.next.compaction.delta"
-        properties: {
-          timestamp: number
-          sessionID: string
-          messageID: string
-          text: string
-        }
-      }
-    | {
-        id: string
-        type: "session.next.compaction.ended"
-        properties: {
-          timestamp: number
-          sessionID: string
-          messageID: string
-          reason: "auto" | "manual"
-          text: string
-          recent: string
-          files?: Array<PromptFileAttachment>
-          imageFiles?: Array<string>
-        }
-      }
-    | {
-        id: string
-        type: "session.next.revert.staged"
-        properties: {
-          timestamp: number
-          sessionID: string
-          revert: RevertState
-        }
-      }
-    | {
-        id: string
-        type: "session.next.revert.cleared"
-        properties: {
-          timestamp: number
-          sessionID: string
-        }
-      }
-    | {
-        id: string
-        type: "session.next.revert.committed"
-        properties: {
-          timestamp: number
-          sessionID: string
-          messageID: string
-        }
-      }
-    | {
-        id: string
-        type: "message.part.delta"
-        properties: {
-          sessionID: string
-          messageID: string
-          partID: string
-          field: string
-          delta: string
-        }
-      }
-    | {
-        id: string
-        type: "session.diff"
-        properties: {
-          sessionID: string
-          diff: Array<SnapshotFileDiff>
-        }
-      }
-    | {
-        id: string
-        type: "session.error"
-        properties: {
-          sessionID?: string
-          error?:
-            | ProviderAuthError
-            | UnknownError
-            | MessageOutputLengthError
-            | MessageAbortedError
-            | StructuredOutputError
-            | ContextOverflowError
-            | ContentFilterError
-            | ApiError
-        }
-      }
-    | {
-        id: string
-        type: "code_review.started"
-        properties: {
-          sessionID: string
-          reviewID: string
-          revision: number
-          status: "admitted" | "capturing" | "running" | "completed" | "failed" | "cancelled" | "interrupted"
-        }
-      }
-    | {
-        id: string
-        type: "code_review.updated"
-        properties: {
-          sessionID: string
-          reviewID: string
-          revision: number
-          status: "admitted" | "capturing" | "running" | "completed" | "failed" | "cancelled" | "interrupted"
-        }
-      }
-    | {
-        id: string
-        type: "code_review.finished"
-        properties: {
-          sessionID: string
-          reviewID: string
-          revision: number
-          status: "admitted" | "capturing" | "running" | "completed" | "failed" | "cancelled" | "interrupted"
-        }
-      }
-    | {
-        id: string
-        type: "mcp.elicitation.requested"
-        properties: {
-          id: string
-          sessionID: string
-          assistantMessageID: string
-          toolCallID: string
-          server: string
-          message: string
-          form: McpElicitationForm
-          createdAt: number
-          deadlineAt: number
-          status: "pending"
-        }
-      }
-    | {
-        id: string
-        type: "mcp.elicitation.settled"
-        properties: {
-          sessionID: string
-          requestID: string
-          server: string
-          action: "accept" | "decline" | "cancel"
-          reason:
-            | "replied"
-            | "dismissed"
-            | "server_cancelled"
-            | "interrupted"
-            | "timed_out"
-            | "call_completed"
-            | "disconnected"
-        }
-      }
-    | {
-        id: string
-        type: "file.edited"
-        properties: {
-          file: string
-        }
-      }
-    | {
-        id: string
-        type: "reference.updated"
-        properties: {
-          [key: string]: unknown
-        }
-      }
-    | {
-        id: string
-        type: "permission.v2.asked"
-        properties: {
-          id: string
-          sessionID: string
-          action: string
-          resources: Array<string>
-          save?: Array<string>
-          metadata?: {
-            [key: string]: unknown
-          }
-          source?: PermissionV2Source
-          review?: {
-            status: "reviewing" | "ask_manual"
-            reason?: string
-          }
-        }
-      }
-    | {
-        id: string
-        type: "permission.v2.replied"
-        properties: {
-          sessionID: string
-          requestID: string
-          reply: PermissionV2Reply
-        }
-      }
-    | {
-        id: string
-        type: "permission.review.started"
-        properties: {
-          sessionID: string
-          requestID: string
-          model?: string
-        }
-      }
-    | {
-        id: string
-        type: "permission.review.settled"
-        properties: {
-          sessionID: string
-          requestID: string
-          model?: string
-          outcome: "allowed_once" | "ask_manual" | "superseded"
-          reason: string
-        }
-      }
-    | {
-        id: string
-        type: "permission.review.mode.changed"
-        properties: {
-          sessionID: string
-          mode: PermissionReviewMode
-          revision: number
-        }
-      }
-    | {
-        id: string
-        type: "plugin.added"
-        properties: {
-          id: string
-        }
-      }
-    | {
-        id: string
-        type: "project.directories.updated"
-        properties: {
-          projectID: string
-        }
-      }
-    | {
-        id: string
-        type: "file.watcher.updated"
-        properties: {
-          file: string
-          event: "add" | "change" | "unlink"
-        }
-      }
-    | {
-        id: string
-        type: "pty.created"
-        properties: {
-          info: Pty
-        }
-      }
-    | {
-        id: string
-        type: "pty.updated"
-        properties: {
-          info: Pty
-        }
-      }
-    | {
-        id: string
-        type: "pty.exited"
-        properties: {
-          id: string
-          exitCode: number
-        }
-      }
-    | {
-        id: string
-        type: "pty.deleted"
-        properties: {
-          id: string
-        }
-      }
-    | {
-        id: string
-        type: "question.v2.asked"
-        properties: {
-          id: string
-          sessionID: string
-          /**
-           * Questions to ask
-           */
-          questions: Array<QuestionV2Info>
-          tool?: QuestionV2Tool
-        }
-      }
-    | {
-        id: string
-        type: "question.v2.replied"
-        properties: {
-          sessionID: string
-          requestID: string
-          answers: Array<QuestionV2Answer>
-        }
-      }
-    | {
-        id: string
-        type: "question.v2.rejected"
-        properties: {
-          sessionID: string
-          requestID: string
-        }
-      }
-    | {
-        id: string
-        type: "todo.updated"
-        properties: {
-          sessionID: string
-          todos: Array<Todo>
-        }
-      }
-    | {
-        id: string
-        type: "lsp.updated"
-        properties: {
-          [key: string]: unknown
-        }
-      }
-    | {
-        id: string
-        type: "permission.asked"
-        properties: {
-          id: string
-          sessionID: string
-          permission: string
-          patterns: Array<string>
-          metadata: {
-            [key: string]: unknown
-          }
-          always: Array<string>
-          tool?: {
-            messageID: string
-            callID: string
-          }
-        }
-      }
-    | {
-        id: string
-        type: "permission.replied"
-        properties: {
-          sessionID: string
-          requestID: string
-          reply: "once" | "always" | "reject"
-        }
-      }
-    | {
-        id: string
-        type: "tui.prompt.append"
-        properties: {
-          text: string
-        }
-      }
-    | {
-        id: string
-        type: "tui.command.execute"
-        properties: {
-          command:
-            | "session.list"
-            | "session.new"
-            | "session.interrupt"
-            | "session.compact"
-            | "session.page.up"
-            | "session.page.down"
-            | "session.line.up"
-            | "session.line.down"
-            | "session.half.page.up"
-            | "session.half.page.down"
-            | "session.first"
-            | "session.last"
-            | "prompt.clear"
-            | "prompt.submit"
-            | "agent.cycle"
-            | string
-        }
-      }
-    | {
-        id: string
-        type: "tui.toast.show"
-        properties: {
-          title?: string
-          message: string
-          variant: "info" | "success" | "warning" | "error"
-          duration?: number
-        }
-      }
-    | {
-        id: string
-        type: "tui.session.select"
-        properties: {
-          /**
-           * Session ID to navigate to
-           */
-          sessionID: string
-        }
-      }
-    | {
-        id: string
-        type: "mcp.tools.changed"
-        properties: {
-          server: string
-        }
-      }
-    | {
-        id: string
-        type: "mcp.browser.open.failed"
-        properties: {
-          mcpName: string
-          url: string
-        }
-      }
-    | {
-        id: string
-        type: "mcp.status.changed"
-        properties: {
-          server?: string
-        }
-      }
-    | {
-        id: string
-        type: "command.executed"
-        properties: {
-          name: string
-          sessionID: string
-          arguments: string
-          messageID: string
-        }
-      }
-    | {
-        id: string
-        type: "project.updated"
-        properties: {
-          id: string
-          worktree: string
-          vcs?: ProjectVcs
-          name?: string
-          icon?: ProjectIcon
-          commands?: ProjectCommands
-          time: ProjectTime
-          sandboxes: Array<string>
-        }
-      }
-    | {
-        id: string
-        type: "session.status"
-        properties: {
-          sessionID: string
-          status: SessionStatus
-        }
-      }
-    | {
-        id: string
-        type: "session.idle"
-        properties: {
-          sessionID: string
-        }
-      }
-    | {
-        id: string
-        type: "memory.capture.activity"
-        properties: {
-          sessionID: string
-          activity: "queued" | "running" | "completed" | "no_op" | "retry" | "failed"
-          fromTurn: number
-          throughTurn: number
-          attempt: number
-          memories?: Array<MemoryCaptureEntry>
-        }
-      }
-    | {
-        id: string
-        type: "question.asked"
-        properties: {
-          id: string
-          sessionID: string
-          /**
-           * Questions to ask
-           */
-          questions: Array<QuestionInfo>
-          tool?: QuestionTool
-        }
-      }
-    | {
-        id: string
-        type: "question.replied"
-        properties: {
-          sessionID: string
-          requestID: string
-          answers: Array<QuestionAnswer>
-        }
-      }
-    | {
-        id: string
-        type: "question.rejected"
-        properties: {
-          sessionID: string
-          requestID: string
-        }
-      }
-    | {
-        id: string
-        type: "session.compacted"
-        properties: {
-          sessionID: string
-        }
-      }
-    | {
-        id: string
-        type: "vcs.branch.updated"
-        properties: {
-          branch?: string
-        }
-      }
-    | {
-        id: string
-        type: "workspace.ready"
-        properties: {
-          name: string
-        }
-      }
-    | {
-        id: string
-        type: "workspace.failed"
-        properties: {
-          message: string
-        }
-      }
-    | {
-        id: string
-        type: "workspace.status"
-        properties: {
-          workspaceID: string
-          status: "connected" | "connecting" | "disconnected" | "error"
-        }
-      }
-    | {
-        id: string
-        type: "worktree.ready"
-        properties: {
-          name: string
-          branch?: string
-        }
-      }
-    | {
-        id: string
-        type: "worktree.failed"
-        properties: {
-          message: string
-        }
-      }
-    | {
-        id: string
-        type: "server.connected"
-        properties: {
-          [key: string]: unknown
-        }
-      }
-    | {
-        id: string
-        type: "global.disposed"
-        properties: {
-          [key: string]: unknown
-        }
-      }
-    | EventServerInstanceDisposed
-    | SyncEventSessionCreated
-    | SyncEventSessionUpdated
-    | SyncEventSessionDeleted
-    | SyncEventMessageUpdated
-    | SyncEventMessageRemoved
-    | SyncEventMessagePartUpdated
-    | SyncEventMessagePartRemoved
-    | SyncEventSessionNextHistoryCopyStarted
-    | SyncEventSessionNextHistoryCopyMessage
-    | SyncEventSessionNextHistoryCopyCompleted
-    | SyncEventSessionNextAgentSwitched
-    | SyncEventSessionNextModelSwitched
-    | SyncEventSessionNextMoved
-    | SyncEventSessionNextPrompted
-    | SyncEventSessionNextPromptAdmitted
-    | SyncEventSessionNextPromptWithdrawn
-    | SyncEventSessionNextInputExecutionSettled
-    | SyncEventSessionNextContextUpdated
-    | SyncEventSessionNextSynthetic
-    | SyncEventSessionNextShellStarted
-    | SyncEventSessionNextShellEnded
-    | SyncEventSessionNextStepStarted
-    | SyncEventSessionNextStepEnded
-    | SyncEventSessionNextStepFailed
-    | SyncEventSessionNextTextStarted
-    | SyncEventSessionNextTextEnded
-    | SyncEventSessionNextReasoningStarted
-    | SyncEventSessionNextReasoningEnded
-    | SyncEventSessionNextToolInputStarted
-    | SyncEventSessionNextToolInputEnded
-    | SyncEventSessionNextToolCalled
-    | SyncEventSessionNextToolProgress
-    | SyncEventSessionNextToolSuccess
-    | SyncEventSessionNextToolFailed
-    | SyncEventSessionNextRetried
-    | SyncEventSessionNextCompactionStarted
-    | SyncEventSessionNextCompactionEnded
-    | SyncEventSessionNextRevertStaged
-    | SyncEventSessionNextRevertCleared
-    | SyncEventSessionNextRevertCommitted
-}
-
-/**
- * Log level
- */
-export type LogLevel = "DEBUG" | "INFO" | "WARN" | "ERROR"
-
-/**
- * Server configuration for apexo serve and web commands
- */
-export type ServerConfig = {
-  port?: number
-  hostname?: string
-  mdns?: boolean
-  mdnsDomain?: string
-  cors?: Array<string>
-}
-
-export type PermissionActionConfig = "ask" | "allow" | "deny"
-
-export type PermissionObjectConfig = {
-  [key: string]: PermissionActionConfig
-}
-
-export type PermissionRuleConfig = PermissionActionConfig | PermissionObjectConfig
-
-export type PermissionConfig =
-  | PermissionActionConfig
-  | {
-      read?: PermissionRuleConfig
-      edit?: PermissionRuleConfig
-      glob?: PermissionRuleConfig
-      grep?: PermissionRuleConfig
-      list?: PermissionRuleConfig
-      bash?: PermissionRuleConfig
-      task?: PermissionRuleConfig
-      external_directory?: PermissionRuleConfig
-      todowrite?: PermissionActionConfig
-      question?: PermissionActionConfig
-      webfetch?: PermissionActionConfig
-      websearch?: PermissionActionConfig
-      lsp?: PermissionRuleConfig
-      doom_loop?: PermissionActionConfig
-      skill?: PermissionRuleConfig
-      [key: string]: PermissionRuleConfig | PermissionActionConfig | undefined
-    }
-
-export type AgentConfig = {
-  model?: string
-  variant?: string
-  temperature?: number
-  top_p?: number
-  prompt?: string
-  tools?: {
-    [key: string]: boolean
-  }
-  disable?: boolean
-  description?: string
-  mode?: "subagent" | "primary" | "all"
-  hidden?: boolean
-  options?: {
-    [key: string]: unknown
-  }
-  /**
-   * Hex color code (e.g., #FF5733) or theme color (e.g., primary)
-   */
-  color?: string | "primary" | "secondary" | "accent" | "success" | "warning" | "error" | "info"
-  steps?: number
-  maxSteps?: number
-  permission?: PermissionConfig
-  [key: string]:
-    | unknown
-    | string
-    | number
-    | {
-        [key: string]: boolean
-      }
-    | boolean
-    | "subagent"
-    | "primary"
-    | "all"
-    | {
-        [key: string]: unknown
-      }
-    | string
-    | "primary"
-    | "secondary"
-    | "accent"
-    | "success"
-    | "warning"
-    | "error"
-    | "info"
-    | number
-    | PermissionConfig
-    | undefined
-}
-
-export type ProviderConfig = {
-  api?: string
-  name?: string
-  env?: Array<string>
-  id?: string
-  npm?: string
-  whitelist?: Array<string>
-  blacklist?: Array<string>
-  options?: {
-    apiKey?: string
-    baseURL?: string
-    enterpriseUrl?: string
-    setCacheKey?: boolean
-    /**
-     * Timeout in milliseconds for full requests to this provider. Set to false to disable timeout.
-     */
-    timeout?: number | false
-    /**
-     * Timeout in milliseconds to wait for response headers (default: 300000). Set to false to disable timeout.
-     */
-    headerTimeout?: number | false
-    /**
-     * Timeout in milliseconds between streamed SSE chunks for this provider (default: 300000). If no chunk arrives within this window, the request is aborted. Set to false to disable timeout.
-     */
-    chunkTimeout?: number | false
-    [key: string]: unknown | string | boolean | number | false | number | false | number | false | undefined
-  }
-  models?: {
-    [key: string]: {
-      id?: string
-      name?: string
-      family?: string
-      release_date?: string
-      attachment?: boolean
-      reasoning?: boolean
-      temperature?: boolean
-      tool_call?: boolean
-      interleaved?:
-        | boolean
-        | "reasoning"
-        | "reasoning_content"
-        | "reasoning_text"
-        | string
-        | {
-            field: "reasoning" | "reasoning_content" | "reasoning_text" | string
-          }
-      cost?: {
-        input: number
-        output: number
-        cache_read?: number
-        cache_write?: number
-        context_over_200k?: {
-          input: number
-          output: number
-          cache_read?: number
-          cache_write?: number
-        }
-      }
-      limit?: {
-        context: number
-        input?: number
-        output: number
-        context_options?: Array<number>
-      }
-      modalities?: {
-        input?: Array<"text" | "audio" | "image" | "video" | "pdf">
-        output?: Array<"text" | "audio" | "image" | "video" | "pdf">
-      }
-      experimental?: boolean
-      status?: "alpha" | "beta" | "deprecated" | "active"
-      provider?: {
-        npm?: string
-        api?: string
-      }
-      options?: {
-        [key: string]: unknown
-      }
-      headers?: {
-        [key: string]: string
-      }
-      /**
-       * Variant-specific configuration
-       */
-      variants?: {
-        [key: string]: {
-          disabled?: boolean
-          [key: string]: unknown | boolean | undefined
-        }
-      }
-    }
-  }
-}
-
-export type McpLocalConfig = {
-  /**
-   * Type of MCP server connection
-   */
-  type: "local"
-  /**
-   * Command and arguments to run the MCP server
-   */
-  command: Array<string>
-  cwd?: string
-  environment?: {
-    [key: string]: string
-  }
-  enabled?: boolean
-  elicitation?: boolean
-  timeout?: number
-}
-
-export type McpOAuthConfig = {
-  clientId?: string
-  clientSecret?: string
-  scope?: string
-  callbackPort?: number
-  redirectUri?: string
-}
-
-export type McpRemoteConfig = {
-  /**
-   * Type of MCP server connection
-   */
-  type: "remote"
-  /**
-   * URL of the remote MCP server
-   */
-  url: string
-  elicitation?: boolean
-  enabled?: boolean
-  headers?: {
-    [key: string]: string
-  }
-  /**
-   * OAuth authentication configuration for the MCP server. Set to false to disable OAuth auto-detection.
-   */
-  oauth?: McpOAuthConfig | false
-  timeout?: number
-}
-
-/**
- * @deprecated Always uses stretch layout.
- */
-export type LayoutConfig = "auto" | "stretch"
-
-export type ImageAttachmentConfig = {
-  auto_resize?: boolean
-  max_width?: number
-  max_height?: number
-  max_base64_bytes?: number
-}
-
-export type AttachmentConfig = {
-  image?: ImageAttachmentConfig
-}
-
-export type Config = {
-  $schema?: string
-  shell?: string
-  logLevel?: LogLevel
-  server?: ServerConfig
-  command?: {
-    [key: string]: {
-      template: string
-      description?: string
-      agent?: string
-      model?: string
-      variant?: string
-      subtask?: boolean
-    }
-  }
-  skills?: {
-    paths?: Array<string>
-    urls?: Array<string>
-  }
-  references?: {
-    [key: string]: string | ConfigV2ReferenceGit | ConfigV2ReferenceLocal
-  }
-  reference?: {
-    [key: string]: string | ConfigV2ReferenceGit | ConfigV2ReferenceLocal
-  }
-  watcher?: {
-    ignore?: Array<string>
-  }
-  ui?: {
-    compact_mode?: boolean
-    permission_mode?: "ask" | "auto" | "always-approve"
-    vim_mode?: boolean
-  }
-  snapshot?: boolean
-  plugin?: Array<
-    | string
-    | [
-        string,
-        {
-          [key: string]: unknown
-        },
-      ]
-  >
-  disabled_providers?: Array<string>
-  enabled_providers?: Array<string>
-  model?: string
-  small_model?: string
-  default_agent?: string
-  subagent_depth?: number
-  username?: string
-  mode?: {
-    build?: AgentConfig
-    plan?: AgentConfig
-    [key: string]: AgentConfig | undefined
-  }
-  agent?: {
-    plan?: AgentConfig
-    build?: AgentConfig
-    general?: AgentConfig
-    explore?: AgentConfig
-    title?: AgentConfig
-    summary?: AgentConfig
-    compaction?: AgentConfig
-    [key: string]: AgentConfig | undefined
-  }
-  provider?: {
-    [key: string]: ProviderConfig
-  }
-  mcp?: {
-    [key: string]:
-      | McpLocalConfig
-      | McpRemoteConfig
-      | {
-          enabled: boolean
-        }
-  }
-  /**
-   * Enable or configure formatters. Omit or set to false to disable, true to enable built-ins, or an object to enable built-ins with overrides.
-   */
-  formatter?:
-    | boolean
-    | {
-        [key: string]: {
-          disabled?: boolean
-          command?: Array<string>
-          environment?: {
-            [key: string]: string
-          }
-          extensions?: Array<string>
-        }
-      }
-  /**
-   * Enable or configure LSP servers. Omit or set to false to disable, true to enable built-ins, or an object to enable built-ins with overrides.
-   */
-  lsp?:
-    | boolean
-    | {
-        [key: string]:
-          | {
-              disabled: true
-            }
-          | {
-              command: Array<string>
-              transport?: "stdio" | "socket"
-              extensions?: Array<string>
-              languageIds?: {
-                [key: string]: string
-              }
-              disabled?: boolean
-              env?: {
-                [key: string]: string
-              }
-              initialization?: {
-                [key: string]: unknown
-              }
-              settings?: {
-                [key: string]: unknown
-              }
-              workspaceFolder?: string
-              workspaceOpen?: {
-                solution?: string
-                projects?: Array<string>
-              }
-              restartOnCrash?: boolean
-              maxRestarts?: number
-              timeout?: {
-                startup?: number
-                shutdown?: number
-                request?: number
-              }
-            }
-      }
-  env?: {
-    [key: string]: string
-  }
-  instructions?: Array<string>
-  memory?: {
-    embedding?: {
-      provider?: "api" | "local" | "auto"
-      model?: string
-      dimensions?: number
-    }
-    search?: {
-      max_results?: number
-      min_score?: number
-      vector_weight?: number
-      text_weight?: number
-      recency_decay?: number
-      temporal_decay?: {
-        enabled?: boolean
-        half_life_days?: number
-      }
-      mmr?: {
-        enabled?: boolean
-        lambda?: number
-      }
-      source_weights?: {
-        global?: number
-        workspace?: number
-        session?: number
-      }
-    }
-    enabled?: boolean
-    initial_injection?: {
-      enabled?: boolean
-      min_score?: number
-    }
-    dream?: {
-      enabled?: boolean
-      min_hours?: number
-      min_sessions?: number
-      stale_lock_secs?: number
-      check_interval_secs?: number
-    }
-    session?: {
-      save_on_end?: boolean
-    }
-  }
-  memory_v2?: {
-    enabled?: boolean
-    rollout?: "off" | "record_only" | "shadow" | "active"
-    capture_enabled?: boolean
-    capture_status_enabled?: boolean
-    compact_index_enabled?: boolean
-    capture_model?: string
-    automatic_dream_enabled?: boolean
-    manual_dream_enabled?: boolean
-    batch_dream_enabled?: boolean
-    batch_dream_max_run_secs?: number
-    batch_dream_max_calls_per_batch?: number
-    batch_dream_max_batch_note_bytes?: number
-    dream_model?: string
-    archived_retention_days?: number
-    job_retention_days?: number
-    maintenance_interval_secs?: number
-    file_writes_enabled?: boolean
-  }
-  goal?: {
-    report_retention_days?: number
-    use_current_model_only?: boolean
-    planner_model?: GoalRoleModel
-    summary_enabled?: boolean
-    strategist_model?: GoalRoleModel
-    strategist_every?: number
-    skeptic_models?: Array<GoalRoleModel>
-    verifier_count?: number
-  }
-  task?: {
-    activeMessages?: boolean
-    peerMessages?: boolean
-    maxDepth?: number
-  }
-  toolset?: {
-    bash?: {
-      cmd_prefix?: string
-      output_byte_limit?: number
-      default_block_until_ms?: number
-      max_block_until_ms?: number
-      max_timeout_secs?: number
-      scrub_env?: boolean
-      env_allow?: Array<string>
-    }
-  }
-  grok_media?: {
-    image_gen_model_override?: string
-    image_edit_model_override?: string
-    disable_zdr_incompatible_tools?: boolean
-    team_blocked_reasons?: Array<string>
-    zdr_video_output_s3?: {
-      bucket: string
-      endpoint: string
-      region: string
-      key_prefix?: string
-      expires_secs?: number
-      zdr_only?: boolean
-      read_write: {
-        access_key_id: string
-        secret_access_key: string
-      }
-      read_only?: {
-        access_key_id: string
-        secret_access_key: string
-      }
-    }
-  }
-  media?: {
-    image_gen_model_override?: string
-    image_edit_model_override?: string
-    disable_zdr_incompatible_tools?: boolean
-    team_blocked_reasons?: Array<string>
-    video_output?:
-      | {
-          type: "provider"
-        }
-      | {
-          type: "s3"
-          bucket: string
-          endpoint: string
-          region: string
-          key_prefix?: string
-          expires_secs?: number
-          zdr_only?: boolean
-          read_write: {
-            access_key_id_env: string
-            secret_access_key_env: string
-          }
-          read_only?: {
-            access_key_id_env: string
-            secret_access_key_env: string
-          }
-        }
-  }
-  layout?: LayoutConfig
-  permission?: PermissionConfig
-  tools?: {
-    [key: string]: boolean
-  }
-  attachment?: AttachmentConfig
-  tool_output?: {
-    max_lines?: number
-    max_bytes?: number
-  }
-  compaction?: {
-    memory_flush?: {
-      enabled?: boolean
-      soft_threshold_tokens?: number
-      max_flush_write_chars?: number
-      flush_model?: string
-      idle_timeout_secs?: number
-      semantic_dedup_threshold?: number
-    }
-    auto?: boolean
-    prune?: boolean
-    tail_turns?: number
-    preserve_recent_tokens?: number
-    reserved?: number
-  }
-  experimental?: {
-    disable_paste_summary?: boolean
-    batch_tool?: boolean
-    openTelemetry?: boolean
-    primary_tools?: Array<string>
-    continue_loop_on_deny?: boolean
-    mcp_timeout?: number
-    policies?: Array<ConfigV2ExperimentalPolicy>
-  }
-}
-
-export type Model = {
-  id: string
-  providerID: string
-  api: {
-    id: string
-    url: string
-    npm: string
-  }
-  name: string
-  family?: string
-  capabilities: {
-    temperature: boolean
-    reasoning: boolean
-    attachment: boolean
-    toolcall: boolean
-    input: {
-      text: boolean
-      audio: boolean
-      image: boolean
-      video: boolean
-      pdf: boolean
-    }
-    output: {
-      text: boolean
-      audio: boolean
-      image: boolean
-      video: boolean
-      pdf: boolean
-    }
-    interleaved:
-      | boolean
-      | {
-          field: "reasoning" | "reasoning_content" | "reasoning_text" | string
-        }
-  }
-  cost: {
-    input: number
-    output: number
-    cache: {
-      read: number
-      write: number
-    }
-    tiers?: Array<{
-      input: number
-      output: number
-      cache: {
-        read: number
-        write: number
-      }
-      tier: {
-        type: "context"
-        size: number
-      }
-    }>
-    experimentalOver200K?: {
-      input: number
-      output: number
-      cache: {
-        read: number
-        write: number
-      }
-    }
-  }
-  limit: {
-    context: number
-    input?: number
-    output: number
-    context_options?: Array<number>
-  }
-  status: "alpha" | "beta" | "deprecated" | "active"
-  options: {
-    [key: string]: unknown
-  }
-  headers: {
-    [key: string]: string
-  }
-  release_date: string
-  variants?: {
-    [key: string]: {
-      [key: string]: unknown
-    }
-  }
-}
-
-export type Provider = {
-  id: string
-  name: string
-  source: "env" | "config" | "custom" | "api"
-  env: Array<string>
-  key?: string
-  options: {
-    [key: string]: unknown
-  }
-  models: {
-    [key: string]: Model
-  }
-}
-
-export type ServiceUnavailableError = {
-  _tag: "ServiceUnavailableError"
-  message: string
-  service?: string
-}
-
-export type ExperimentalCapabilities = {
-  backgroundSubagents: boolean
-  memoryManagement: boolean
-}
-
-export type ToolListItem = {
-  id: string
-  description: string
-  parameters: unknown
-}
-
-export type ToolList = Array<ToolListItem>
-
-export type NotFoundError = {
-  name: "NotFoundError"
-  data: {
-    message: string
-  }
-}
-
-export type ToolIds = Array<string>
-
-export type WorktreeError = {
-  name:
-    | "WorktreeNotGitError"
-    | "WorktreeNameGenerationFailedError"
-    | "WorktreeCreateFailedError"
-    | "WorktreeStartCommandFailedError"
-    | "WorktreeRemoveFailedError"
-    | "WorktreeResetFailedError"
-    | "WorktreeListFailedError"
-  data: {
-    message: string
-  }
-}
-
-export type WorktreeCreateInput = {
-  name?: string
-  /**
-   * Additional startup script to run after the project's start command
-   */
-  startCommand?: string
-}
-
-export type Worktree = {
-  name: string
-  branch?: string
-  directory: string
-}
-
-export type WorktreeRemoveInput = {
-  directory: string
-}
-
-export type WorktreeResetInput = {
-  directory: string
-}
-
-export type ProjectSummary = {
-  id: string
-  name?: string
-  worktree: string
-}
-
-export type GlobalSession = {
-  id: string
-  slug: string
-  projectID: string
-  workspaceID?: string
-  directory: string
-  path?: string
-  parentID?: string
-  summary?: {
-    additions: number
-    deletions: number
-    files: number
-    diffs?: Array<SnapshotFileDiff>
-  }
-  cost?: number
-  tokens?: {
-    input: number
-    output: number
-    reasoning: number
-    cache: {
-      read: number
-      write: number
-    }
-  }
-  share?: {
-    url: string
-  }
-  title: string
-  agent?: string
-  model?: {
-    id: string
-    providerID: string
-    variant?: string
-  }
-  version: string
-  metadata?: {
-    [key: string]: unknown
-  }
-  time: {
-    created: number
-    updated: number
-    compacting?: number
-    archived?: number
-  }
-  permission?: PermissionRuleset
-  revert?: {
-    messageID: string
-    partID?: string
-    snapshot?: string
-    diff?: string
-  }
-  project: ProjectSummary | null
-}
-
-export type BackgroundTaskSummary = {
-  id: string
-  type: string
-  title?: string
-  status: "running" | "completed" | "error" | "cancelled"
-  started_at: number
-  completed_at?: number
-  sessionID: string
-  childSessionID?: string
-  nextFireAt?: number
-  background: boolean
-}
-
-export type BackgroundTaskDetail = {
-  id: string
-  type: string
-  title?: string
-  status: "running" | "completed" | "error" | "cancelled"
-  started_at: number
-  completed_at?: number
-  sessionID: string
-  childSessionID?: string
-  nextFireAt?: number
-  background: boolean
-  output: string
-  error?: string
-}
-
-export type ForbiddenError = {
-  _tag: "ForbiddenError"
-  message: string
-}
-
-export type ConflictError = {
-  _tag: "ConflictError"
-  message: string
-  resource?: string
-}
-
-export type McpResource = {
-  name: string
-  uri: string
-  description?: string
-  mimeType?: string
-  client: string
-}
-
-export type PluginStoreSource = {
-  id: string
-  name: string
-  location: string
-  official: boolean
-  updatedAt?: number
-  error?: string
-}
-
-export type PluginStoreItem = {
-  id: string
-  name: string
-  description: string
-  sourceID: string
-  source: string
-  category: string
-  author?: string
-  homepage?: string
-  version?: string
-  revision?: string
-  installedVersion?: string
-  installedRevision?: string
-  recommended: boolean
-  status: "available" | "downloaded" | "enabled" | "disabled"
-  components: Array<{
-    kind: "skills" | "commands" | "agents" | "mcpServers" | "lspServers" | "hooks"
-    name: string
-    description?: string
-  }>
-  warnings: Array<string>
-  path?: string
-}
-
-export type PluginStoreCatalog = {
-  sources: Array<PluginStoreSource>
-  items: Array<PluginStoreItem>
-  retainedData?: Array<{
-    id: string
-    reason: "readers" | "ownership"
-  }>
-}
-
-export type PluginStoreDetail = {
-  item: PluginStoreItem
-  readme: string
-}
-
-export type PluginStoreAction = {
-  action:
-    | "refresh"
-    | "add-source"
-    | "remove-source"
-    | "install"
-    | "download"
-    | "update"
-    | "enable"
-    | "disable"
-    | "uninstall"
-  id?: string
-  source?: string
-  trust?: boolean
-  keepData?: boolean
-}
-
-export type SessionBusyError = {
-  _tag: "SessionBusyError"
-  sessionID: string
-  message: string
-}
-
-export type Symbol = {
-  name: string
-  kind: number
-  location: {
-    uri: string
-    range: Range
-  }
-}
-
-export type FileNode = {
-  name: string
-  path: string
-  absolute: string
-  type: "file" | "directory"
-  ignored: boolean
-}
-
-export type FileContent = {
-  type: "text" | "binary"
-  content: string
-  diff?: string
-  patch?: {
-    oldFileName: string
-    newFileName: string
-    oldHeader?: string
-    newHeader?: string
-    hunks: Array<{
-      oldStart: number
-      oldLines: number
-      newStart: number
-      newLines: number
-      lines: Array<string>
-    }>
-    index?: string
-  }
-  encoding?: "base64"
-  mimeType?: string
-}
-
-export type File = {
-  path: string
-  added: number
-  removed: number
-  status: "added" | "deleted" | "modified"
-}
-
-export type Path = {
-  home: string
-  state: string
-  config: string
-  worktree: string
-  directory: string
-}
-
-export type VcsInfo = {
-  branch?: string
-  default_branch?: string
-}
-
-export type VcsFileStatus = {
-  file: string
-  additions: number
-  deletions: number
-  status: "added" | "deleted" | "modified"
-}
-
-export type VcsFileDiff = {
-  file: string
-  patch?: string
-  additions: number
-  deletions: number
-  status?: "added" | "deleted" | "modified"
-}
-
-export type VcsApplyError = {
-  name: "VcsApplyError"
-  data: {
-    message: string
-    reason: "non-git" | "not-clean"
-  }
-}
-
-export type Command = {
-  name: string
-  description?: string
-  agent?: string
-  model?: string
-  source?: "command" | "mcp" | "skill"
-  template: string
-  subtask?: boolean
-  hints: Array<string>
-}
-
-export type Agent = {
-  name: string
-  description?: string
-  mode: "subagent" | "primary" | "all"
-  native?: boolean
-  hidden?: boolean
-  topP?: number
-  temperature?: number
-  color?: string
-  permission: PermissionRuleset
-  model?: {
-    modelID: string
-    providerID: string
-  }
-  variant?: string
-  prompt?: string
-  options: {
-    [key: string]: unknown
-  }
-  steps?: number
-}
-
-export type LspStatus = {
-  id: string
-  name: string
-  root: string
-  status: "connected" | "error"
-}
-
-export type FormatterStatus = {
-  name: string
-  extensions: Array<string>
-  enabled: boolean
-}
-
-export type McpStatusConnected = {
-  status: "connected"
-}
-
-export type McpStatusDisabled = {
-  status: "disabled"
-}
-
-export type McpStatusFailed = {
-  status: "failed"
-  error: string
-}
-
-export type McpStatusNeedsAuth = {
-  status: "needs_auth"
-}
-
-export type McpStatusNeedsClientRegistration = {
-  status: "needs_client_registration"
-  error: string
-}
-
-export type McpStatus =
-  | McpStatusConnected
-  | McpStatusDisabled
-  | McpStatusFailed
-  | McpStatusNeedsAuth
-  | McpStatusNeedsClientRegistration
-
-export type McpUnsupportedOAuthError = {
-  error: string
-}
-
-export type McpServerNotFoundError = {
-  _tag: "McpServerNotFoundError"
-  name: string
-  message: string
-}
-
-export type Project = {
-  id: string
-  worktree: string
-  vcs?: ProjectVcs
-  name?: string
-  icon?: ProjectIcon
-  commands?: ProjectCommands
-  time: ProjectTime
-  sandboxes: Array<string>
-}
-
-export type ProjectNotFoundError = {
-  _tag: "ProjectNotFoundError"
-  projectID: string
-  message: string
-}
-
-export type PtyNotFoundError = {
-  _tag: "PtyNotFoundError"
-  ptyID: string
-  message: string
-}
-
-export type PtyForbiddenError = {
-  _tag: "PtyForbiddenError"
-  message: string
-}
-
-export type QuestionRequest = {
-  id: string
-  sessionID: string
-  /**
-   * Questions to ask
-   */
-  questions: Array<QuestionInfo>
-  tool?: QuestionTool
-}
-
-export type QuestionNotFoundError = {
-  _tag: "QuestionNotFoundError"
-  requestID: string
-  message: string
-}
-
-export type PermissionRequest = {
-  id: string
-  sessionID: string
-  permission: string
-  patterns: Array<string>
-  metadata: {
-    [key: string]: unknown
-  }
-  always: Array<string>
-  tool?: {
-    messageID: string
-    callID: string
-  }
-}
-
-export type PermissionNotFoundError = {
-  _tag: "PermissionNotFoundError"
-  requestID: string
-  message: string
-}
-
-export type ProviderAuthMethod = {
-  type: "oauth" | "api" | "external"
-  label: string
-  command?: Array<string>
-  prompts?: Array<
-    | {
-        type: "text"
-        key: string
-        message: string
-        placeholder?: string
-        when?: {
-          key: string
-          op: "eq" | "neq"
-          value: string
-        }
-      }
-    | {
-        type: "select"
-        key: string
-        message: string
-        options: Array<{
-          label: string
-          value: string
-          hint?: string
-        }>
-        when?: {
-          key: string
-          op: "eq" | "neq"
-          value: string
-        }
-      }
-  >
-}
-
-export type ProviderAuthError1 = {
-  name:
-    | "BadRequest"
-    | "ProviderAuthOauthMissing"
-    | "ProviderAuthOauthCodeMissing"
-    | "ProviderAuthOauthCallbackFailed"
-    | "ProviderAuthValidationFailed"
-  data: {
-    providerID?: string
-    field?: string
-    message?: string
-    kind?: string
-  }
-}
-
-export type ProviderAuthAuthorization = {
-  url: string
-  method: "auto" | "code"
-  instructions: string
-}
-
-export type TextPartInput = {
-  id?: string
-  type: "text"
-  text: string
-  synthetic?: boolean
-  ignored?: boolean
-  time?: {
-    start: number
-    end?: number
-  }
-  metadata?: {
-    [key: string]: unknown
-  }
-}
-
-export type FilePartInput = {
-  id?: string
-  type: "file"
-  mime: string
-  filename?: string
-  url: string
-  source?: FilePartSource
-}
-
-export type AgentPartInput = {
-  id?: string
-  type: "agent"
-  name: string
-  source?: {
-    value: string
-    start: number
-    end: number
-  }
-}
-
-export type SubtaskPartInput = {
-  id?: string
-  type: "subtask"
-  prompt: string
-  description: string
-  agent: string
-  model?: {
-    providerID: string
-    modelID: string
-  }
-  command?: string
-}
-
-export type EventTuiPromptAppend = {
-  type: "tui.prompt.append"
-  properties: {
-    text: string
-  }
-}
-
-export type EventTuiCommandExecute = {
-  type: "tui.command.execute"
-  properties: {
-    command:
-      | "session.list"
-      | "session.new"
-      | "session.interrupt"
-      | "session.compact"
-      | "session.page.up"
-      | "session.page.down"
-      | "session.line.up"
-      | "session.line.down"
-      | "session.half.page.up"
-      | "session.half.page.down"
-      | "session.first"
-      | "session.last"
-      | "prompt.clear"
-      | "prompt.submit"
-      | "agent.cycle"
-      | string
-  }
-}
-
-export type EventTuiToastShow = {
-  type: "tui.toast.show"
-  properties: {
-    title?: string
-    message: string
-    variant: "info" | "success" | "warning" | "error"
-    duration?: number
-  }
-}
-
-export type EventTuiSessionSelect = {
-  type: "tui.session.select"
-  properties: {
-    /**
-     * Session ID to navigate to
-     */
-    sessionID: string
-  }
-}
-
-export type Workspace = {
-  id: string
-  type: string
-  name: string
-  branch?: string | null
-  directory?: string | null
-  extra?: unknown | null
-  projectID: string
-  timeUsed: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
-}
-
-export type WorkspaceCreateError = {
-  name: "WorkspaceCreateError"
-  data: {
-    message: string
-  }
-}
-
-export type WorkspaceWarpError = {
-  name: "WorkspaceWarpError"
-  data: {
-    message: string
-  }
-}
-
-export type UnauthorizedError = {
-  _tag: "UnauthorizedError"
-  message: string
-}
-
-export type SessionsResponse = {
-  data: Array<SessionV2Info>
-  cursor: {
-    previous?: string
-    next?: string
-  }
-}
-
-export type InvalidCursorError = {
-  _tag: "InvalidCursorError"
-  message: string
-}
-
-export type SessionNotFoundError = {
-  _tag: "SessionNotFoundError"
-  sessionID: string
-  message: string
-}
-
-export type MessageNotFoundError = {
-  _tag: "MessageNotFoundError"
-  sessionID: string
-  messageID: string
-  message: string
-}
-
-export type SessionActive = {
-  type: "running"
-}
-
-export type UnknownError1 = {
-  _tag: "UnknownError"
-  message: string
-  ref?: string
-}
-
-export type PromptInput = {
-  text: string
-  files?: Array<PromptInputFileAttachment>
-  agents?: Array<PromptAgentAttachment>
-}
-
-export type SessionDurableEvent =
-  | SessionNextHistoryCopyStarted
-  | SessionNextHistoryCopyMessage
-  | SessionNextHistoryCopyCompleted
-  | SessionNextAgentSwitched
-  | SessionNextModelSwitched
-  | SessionNextMoved
-  | SessionNextPrompted
-  | SessionNextPromptAdmitted
-  | SessionNextPromptWithdrawn
-  | SessionNextInputExecutionSettled
-  | SessionNextContextUpdated
-  | SessionNextSynthetic
-  | SessionNextShellStarted
-  | SessionNextShellEnded
-  | SessionNextStepStarted
-  | SessionNextStepEnded
-  | SessionNextStepFailed
-  | SessionNextTextStarted
-  | SessionNextTextEnded
-  | SessionNextToolInputStarted
-  | SessionNextToolInputEnded
-  | SessionNextToolCalled
-  | SessionNextToolProgress
-  | SessionNextToolSuccess
-  | SessionNextToolFailed
-  | SessionNextReasoningStarted
-  | SessionNextReasoningEnded
-  | SessionNextRetried
-  | SessionNextCompactionStarted
-  | SessionNextCompactionEnded
-  | SessionNextRevertStaged
-  | SessionNextRevertCleared
-  | SessionNextRevertCommitted
-
-export type SessionHistory = {
-  data: Array<SessionDurableEvent>
-  hasMore: boolean
-}
-
-export type SessionDurableEventStream = string
-
-export type GoalReportNotFoundError = {
-  _tag: "GoalReportNotFoundError"
-  message: string
-}
-
-export type TaskNotFoundError = {
-  _tag: "TaskNotFoundError"
-  message: string
-}
-
-export type ProcessNotFoundError = {
-  _tag: "ProcessNotFoundError"
-  message: string
-}
-
-export type ScheduleNotFoundError = {
-  _tag: "ScheduleNotFoundError"
-  message: string
-}
-
-export type FeedbackNotFoundError = {
-  _tag: "FeedbackNotFoundError"
-  message: string
-}
-
-export type MemoryForbiddenError = {
-  _tag: "MemoryForbiddenError"
-  message: string
-}
-
-export type MemoryOperationNotFoundError = {
-  _tag: "MemoryOperationNotFoundError"
-  message: string
-}
-
-export type PluginStoreRuntimeFailure = {
-  code: "busy" | "invalid" | "load" | "unsupported"
-  message: string
-  components?: Array<"mcp" | "lsp">
-}
-
-export type PluginStoreRuntime = {
-  generation: number
-  active: Array<string>
-  failure?: PluginStoreRuntimeFailure
-}
-
-export type McpStatus2 = {
-  status: "connected" | "disabled" | "failed" | "needs_auth"
-  tools: number
-  error?: string
-  configuredEnabled?: boolean
-  preference?: boolean
-  preferenceError?: boolean
-  authentication?: McpAuthentication
-}
-
-export type McpStatusMap = {
-  [key: string]: McpStatus2
-}
-
-export type McpResource2 = {
-  server: string
-  name: string
-  uri: string
-  description?: string
-  mimeType?: string
-}
-
-export type McpServerNotFoundError1 = {
-  _tag: "McpServerNotFoundError"
-  server: string
-  message: string
-}
-
-export type McpAttachmentForbidden = {
-  _tag: "McpAttachmentForbidden"
-  message: string
-}
-
-export type NativeLspStatus = {
-  id: string
-  name: string
-  root: string
-  status: "pending" | "connected" | "disabled" | "failed"
-  operations: Array<
-    "goToDefinition" | "findReferences" | "hover" | "goToImplementation" | "documentSymbol" | "workspaceSymbol"
-  >
-  error?: string
-}
-
-export type WorkflowNotFoundError = {
-  _tag: "WorkflowNotFoundError"
-  message: string
-}
-
-export type McpElicitationNotFoundError = {
-  _tag: "McpElicitationNotFoundError"
-  requestID: string
-  message: string
-}
-
-export type SessionMessagesResponse = {
-  data: Array<SessionMessage>
-  cursor: {
-    previous?: string
-    next?: string
-  }
-}
-
-export type ProviderNotFoundError = {
-  _tag: "ProviderNotFoundError"
-  providerID: string
-  message: string
-}
-
-export type OutputFormat1 =
-  | {
-      type: "text"
-    }
-  | {
-      type: "json_schema"
-      schema: JsonSchema
-      retryCount?: number
-    }
-
-export type SessionStatus2 = {
-  id: string
-  metadata?: {
-    [key: string]: unknown
-  }
-  type: "session.status"
-  durable?: {
-    aggregateID: string
-    seq: number
-    version: number
-  }
-  location?: LocationRef
-  data: {
-    sessionID: string
-    status: SessionStatus
-  }
-}
-
-export type QuestionReplied2 = {
-  id: string
-  metadata?: {
-    [key: string]: unknown
-  }
-  type: "question.replied"
-  durable?: {
-    aggregateID: string
-    seq: number
-    version: number
-  }
-  location?: LocationRef
-  data: {
-    sessionID: string
-    requestID: string
-    answers: Array<QuestionAnswer>
-  }
-}
-
-export type QuestionRejected2 = {
-  id: string
-  metadata?: {
-    [key: string]: unknown
-  }
-  type: "question.rejected"
-  durable?: {
-    aggregateID: string
-    seq: number
-    version: number
-  }
-  location?: LocationRef
-  data: {
-    sessionID: string
-    requestID: string
-  }
 }
 
 export type V2Event =
@@ -3479,9 +881,6 @@ export type V2Event =
   | SessionNextRevertStaged
   | SessionNextRevertCleared
   | SessionNextRevertCommitted
-  | MessagePartDelta
-  | SessionDiff
-  | SessionError
   | CodeReviewStarted
   | CodeReviewUpdated
   | CodeReviewFinished
@@ -3504,100 +903,34 @@ export type V2Event =
   | QuestionV2Asked
   | QuestionV2Replied
   | QuestionV2Rejected
-  | TodoUpdated
-  | LspUpdated
-  | PermissionAsked
-  | PermissionReplied
-  | TuiPromptAppend
-  | TuiCommandExecute
-  | TuiToastShow
-  | TuiSessionSelect
-  | McpToolsChanged
-  | McpBrowserOpenFailed
-  | McpStatusChanged
-  | CommandExecuted
   | ProjectUpdated
-  | SessionStatus2
-  | SessionIdle
-  | MemoryCaptureActivity
-  | QuestionAsked
-  | QuestionReplied2
-  | QuestionRejected2
-  | SessionCompacted
   | VcsBranchUpdated
-  | WorkspaceReady
-  | WorkspaceFailed
-  | WorkspaceStatus
   | WorktreeReady
   | WorktreeFailed
-  | ServerConnected
-  | GlobalDisposed
+  | TodoUpdated
+  | McpStatusChanged
+  | LspUpdated
+  | V2EventServerConnected
 
 export type V2EventStream = string
+
+export type PtyNotFoundError = {
+  _tag: "PtyNotFoundError"
+  ptyID: string
+  message: string
+}
+
+export type QuestionNotFoundError = {
+  _tag: "QuestionNotFoundError"
+  requestID: string
+  message: string
+}
 
 export type ProjectCopyError = {
   name: "ProjectCopyError"
   data: {
     message: string
     forceRequired?: boolean
-  }
-}
-
-export type EffectHttpApiErrorForbidden = {
-  _tag: "Forbidden"
-}
-
-export type EventTuiPromptAppend2 = {
-  id: string
-  type: "tui.prompt.append"
-  properties: {
-    text: string
-  }
-}
-
-export type EventTuiCommandExecute2 = {
-  id: string
-  type: "tui.command.execute"
-  properties: {
-    command:
-      | "session.list"
-      | "session.new"
-      | "session.interrupt"
-      | "session.compact"
-      | "session.page.up"
-      | "session.page.down"
-      | "session.line.up"
-      | "session.line.down"
-      | "session.half.page.up"
-      | "session.half.page.down"
-      | "session.first"
-      | "session.last"
-      | "prompt.clear"
-      | "prompt.submit"
-      | "agent.cycle"
-      | string
-  }
-}
-
-export type EventTuiToastShow2 = {
-  id: string
-  type: "tui.toast.show"
-  properties: {
-    title?: string
-    message: string
-    variant: "info" | "success" | "warning" | "error"
-    duration?: number
-  }
-}
-
-export type EventTuiSessionSelect2 = {
-  id: string
-  type: "tui.session.select"
-  properties: {
-    /**
-     * Session ID to navigate to
-     */
-    sessionID: string
   }
 }
 
@@ -3620,8 +953,328 @@ export type IntegrationRef = {
 
 export type SkillV2Source = SkillV2DirectorySource | SkillV2UrlSource | SkillV2EmbeddedSource
 
-export type MoveSessionDestination = {
+export type ProjectVcs = "git"
+
+export type ProjectIcon = {
+  url?: string
+  override?: string
+  color?: string
+}
+
+export type ProjectCommands = {
+  /**
+   * Startup script to run when creating a new workspace (worktree)
+   */
+  start?: string
+}
+
+export type ProjectTime = {
+  created: number
+  updated: number
+  initialized?: number
+}
+
+export type ProjectCurrent = {
+  id: string
   directory: string
+}
+
+export type ProjectDirectory = {
+  directory: string
+  strategy?: string
+}
+
+export type ProjectUpdateInput = {
+  name?: string
+  icon?: ProjectIcon
+  commands?: ProjectCommands
+}
+
+export type LocationDetails = {
+  directory: string
+  workspaceID?: string
+  project: {
+    id: string
+    directory: string
+  }
+  /**
+   * Verified spellings of the requested migrated worktree.
+   */
+  aliases?: Array<string>
+}
+
+export type LocationPath = {
+  home: string
+  state: string
+  config: string
+  worktree: string
+  directory: string
+}
+
+export type LocationInfo = {
+  directory: string
+  workspaceID?: string
+  project: {
+    id: string
+    directory: string
+  }
+}
+
+export type ModelRef = {
+  id: string
+  providerID: string
+  variant?: string
+}
+
+export type ProviderRequest = {
+  headers: {
+    [key: string]: string
+  }
+  body: {
+    [key: string]: unknown
+  }
+}
+
+export type AgentColor = string | "primary" | "secondary" | "accent" | "success" | "warning" | "error" | "info"
+
+export type PermissionV2Effect = "allow" | "deny" | "ask"
+
+export type PermissionV2Rule = {
+  action: string
+  resource: string
+  effect: PermissionV2Effect
+}
+
+export type PermissionV2Ruleset = Array<PermissionV2Rule>
+
+export type AgentV2Info = {
+  id: string
+  model?: ModelRef
+  request: ProviderRequest
+  system?: string
+  description?: string
+  mode: "subagent" | "primary" | "all"
+  hidden: boolean
+  color?: AgentColor
+  steps?: number
+  permissions: PermissionV2Ruleset
+}
+
+export type LocationRef = {
+  directory: string
+  workspaceID?: string
+}
+
+export type FileDiff = {
+  path: string
+  status: "added" | "modified" | "deleted"
+  additions: number
+  deletions: number
+  patch: string
+}
+
+export type RevertState = {
+  messageID: string
+  partID?: string
+  snapshot?: string
+  diff?: string
+  files?: Array<FileDiff>
+}
+
+export type SessionV2Info = {
+  id: string
+  parentID?: string
+  projectID: string
+  agent?: string
+  model?: ModelRef
+  cost: number
+  tokens: {
+    input: number
+    output: number
+    reasoning: number
+    cache: {
+      read: number
+      write: number
+    }
+  }
+  time: {
+    created: number
+    updated: number
+    archived?: number
+  }
+  title: string
+  location: LocationRef
+  subpath?: string
+  revert?: RevertState
+}
+
+export type SandboxProfile = string
+
+export type SandboxBaseProfile = "workspace" | "read-only" | "strict" | "devbox"
+
+export type SandboxReceipt = {
+  id: string
+  revision: string
+  backend: "seatbelt" | "bwrap"
+  confirmedAt: number
+  outcome: "exited"
+  exitCode: number
+}
+
+export type SandboxFailureCode =
+  | "invalid_policy"
+  | "unsupported_platform"
+  | "unavailable"
+  | "identity_conflict"
+  | "unsafe_path"
+  | "missing_inheritance"
+
+export type SandboxStatus = {
+  scope: "native_commands"
+  stored: boolean
+  profile?: SandboxProfile
+  base?: SandboxBaseProfile
+  revision?: string
+  backend: {
+    kind: "seatbelt" | "bwrap" | "none"
+    availability: "unchecked" | "available" | "unsupported" | "unavailable"
+  }
+  network?: "off" | "unrestricted"
+  allowDomains?: Array<string>
+  latestExecution?: SandboxReceipt
+  failure?: {
+    code: SandboxFailureCode
+    message: string
+  }
+}
+
+export type SessionMessageShell = {
+  id: string
+  metadata?: {
+    [key: string]: unknown
+  }
+  time: {
+    created: number
+    completed?: number
+  }
+  type: "shell"
+  callID: string
+  command: string
+  output: string
+}
+
+export type PromptSource = {
+  start: number
+  end: number
+  text: string
+}
+
+export type PromptInputFileAttachment = {
+  uri: string
+  name?: string
+  description?: string
+  source?: PromptSource
+}
+
+export type PromptAgentAttachment = {
+  name: string
+  source?: PromptSource
+}
+
+export type SessionInputExecutionPolicy = {
+  mode: "headless"
+  permissions: "reject" | "approve_once"
+  maxTurns?: number
+  maxTokens?: number
+  maxBudgetUsd?: number
+  fallbackModel?: ModelRef
+  outputSchema?: {
+    [key: string]: unknown
+  }
+  systemPrompt?: string
+  tools?: Array<string>
+  disallowedTools?: Array<string>
+  disallowedAgents?: "*" | Array<string>
+  permissionRules?: PermissionV2Ruleset
+}
+
+export type PromptFileAttachment = {
+  uri: string
+  mime: string
+  name?: string
+  description?: string
+  source?: PromptSource
+}
+
+export type SessionInputOrigin = "user" | "task" | "workflow" | "schedule" | "imported" | "unknown"
+
+export type SessionInputAdmitted = {
+  admittedSeq: number
+  id: string
+  sessionID: string
+  prompt: Prompt
+  delivery: "steer" | "queue"
+  origin: SessionInputOrigin
+  executionPolicy?: SessionInputExecutionPolicy
+  timeCreated: number
+  promotedSeq?: number
+  withdrawnSeq?: number
+}
+
+export type SessionInputExecution = {
+  id: string
+  sessionID: string
+  policy: SessionInputExecutionPolicy
+  status: "admitted" | "active" | "completed" | "failed" | "interrupted" | "superseded"
+  admittedSeq: number
+  promotedSeq?: number
+  startedSeq?: number
+  endedSeq?: number
+  reason?:
+    | "completed"
+    | "provider_error"
+    | "turn_limit"
+    | "budget_limit"
+    | "interrupted"
+    | "process_restart"
+    | "superseded"
+    | "withdrawn"
+    | "unavailable"
+  finish?: string
+  usageIncomplete: boolean
+}
+
+export type SessionInputExecutionWait = {
+  execution: SessionInputExecution
+  timedOut: boolean
+}
+
+export type SessionScheduleId = string
+
+export type SessionScheduleRestoreReason =
+  | "restored"
+  | "already_active"
+  | "paused"
+  | "stopped"
+  | "expired"
+  | "deleted"
+  | "permission_required"
+  | "denied"
+  | "unavailable"
+  | "goal_active"
+  | "plan_pending"
+  | "headless_input"
+  | "unfinished_owner"
+  | "changed"
+
+export type SessionScheduleRestoreOutcome = {
+  id: SessionScheduleId
+  reason: SessionScheduleRestoreReason
+}
+
+export type SessionScheduleRestoration = {
+  sessionID: string
+  schedules: Array<SessionScheduleRestoreOutcome>
 }
 
 export type SessionMessageAgentSwitched = {
@@ -3636,12 +1289,6 @@ export type SessionMessageAgentSwitched = {
   agent: string
 }
 
-export type ModelRef = {
-  id: string
-  providerID: string
-  variant?: string
-}
-
 export type SessionMessageModelSwitched = {
   id: string
   metadata?: {
@@ -3652,25 +1299,6 @@ export type SessionMessageModelSwitched = {
   }
   type: "model-switched"
   model: ModelRef
-}
-
-export type PromptSource = {
-  start: number
-  end: number
-  text: string
-}
-
-export type PromptFileAttachment = {
-  uri: string
-  mime: string
-  name?: string
-  description?: string
-  source?: PromptSource
-}
-
-export type PromptAgentAttachment = {
-  name: string
-  source?: PromptSource
 }
 
 export type SessionMessageUser = {
@@ -3710,21 +1338,6 @@ export type SessionMessageSystem = {
   }
   type: "system"
   text: string
-}
-
-export type SessionMessageShell = {
-  id: string
-  metadata?: {
-    [key: string]: unknown
-  }
-  time: {
-    created: number
-    completed?: number
-  }
-  type: "shell"
-  callID: string
-  command: string
-  output: string
 }
 
 export type SessionMessageAssistantText = {
@@ -3892,1752 +1505,6 @@ export type SessionMessage =
   | SessionMessageAssistant
   | SessionMessageCompaction
 
-export type LocationRef = {
-  directory: string
-  workspaceID?: string
-}
-
-export type SessionInputOrigin1 = "user" | "task" | "workflow" | "schedule" | "imported" | "unknown"
-
-export type SessionInputOrigin = SessionInputOrigin1
-
-export type PermissionV2Effect = "allow" | "deny" | "ask"
-
-export type PermissionV2Rule = {
-  action: string
-  resource: string
-  effect: PermissionV2Effect
-}
-
-export type PermissionV2Ruleset = Array<PermissionV2Rule>
-
-export type SessionInputExecutionPolicy = {
-  mode: "headless"
-  permissions: "reject" | "approve_once"
-  maxTurns?: number
-  maxTokens?: number
-  maxBudgetUsd?: number
-  fallbackModel?: ModelRef
-  outputSchema?: {
-    [key: string]: unknown
-  }
-  systemPrompt?: string
-  tools?: Array<string>
-  disallowedTools?: Array<string>
-  disallowedAgents?: "*" | Array<string>
-  permissionRules?: PermissionV2Ruleset
-}
-
-export type SessionNextEventPeerSender = {
-  fromSessionID: string
-  fromDescription?: string
-}
-
-export type SessionNextRetryError = {
-  message: string
-  statusCode?: number
-  isRetryable: boolean
-  responseHeaders?: {
-    [key: string]: string
-  }
-  responseBody?: string
-  metadata?: {
-    [key: string]: string
-  }
-}
-
-export type FileDiff = {
-  path: string
-  status: "added" | "modified" | "deleted"
-  additions: number
-  deletions: number
-  patch: string
-}
-
-export type RevertState = {
-  messageID: string
-  partID?: string
-  snapshot?: string
-  diff?: string
-  files?: Array<FileDiff>
-}
-
-export type McpElicitationOption = {
-  value: string
-  title: string
-}
-
-export type McpElicitationField =
-  | {
-      name: string
-      title: string
-      description?: string
-      required: boolean
-      type: "string"
-      minLength?: number
-      maxLength?: number
-      format?: "email" | "uri" | "date" | "date-time"
-      default?: string
-    }
-  | {
-      name: string
-      title: string
-      description?: string
-      required: boolean
-      type: "number" | "integer"
-      minimum?: number
-      maximum?: number
-      default?: number
-    }
-  | {
-      name: string
-      title: string
-      description?: string
-      required: boolean
-      type: "boolean"
-      default?: boolean
-    }
-  | {
-      name: string
-      title: string
-      description?: string
-      required: boolean
-      type: "select"
-      options: Array<McpElicitationOption>
-      default?: string
-    }
-  | {
-      name: string
-      title: string
-      description?: string
-      required: boolean
-      type: "multi"
-      options: Array<McpElicitationOption>
-      minItems?: number
-      maxItems?: number
-      default?: Array<string>
-    }
-
-export type McpElicitationForm = {
-  fields: Array<McpElicitationField>
-}
-
-export type PermissionV2Source = {
-  type: "tool"
-  messageID: string
-  callID: string
-}
-
-export type PermissionV2Reply = "once" | "always" | "reject"
-
-export type PermissionReviewMode = "manual" | "review"
-
-export type QuestionV2Option = {
-  /**
-   * Display text (1-5 words, concise)
-   */
-  label: string
-  /**
-   * Explanation of choice
-   */
-  description: string
-}
-
-export type QuestionV2Info = {
-  /**
-   * Complete question
-   */
-  question: string
-  /**
-   * Very short label (max 30 chars)
-   */
-  header: string
-  /**
-   * Available choices
-   */
-  options: Array<QuestionV2Option>
-  multiple?: boolean
-  purpose?: "plan_approval"
-  custom?: boolean
-}
-
-export type QuestionV2Tool = {
-  messageID: string
-  callID: string
-}
-
-export type QuestionV2Answer = Array<string>
-
-export type ProjectVcs = "git"
-
-export type ProjectIcon = {
-  url?: string
-  override?: string
-  color?: string
-}
-
-export type ProjectCommands = {
-  /**
-   * Startup script to run when creating a new workspace (worktree)
-   */
-  start?: string
-}
-
-export type ProjectTime = {
-  created: number
-  updated: number
-  initialized?: number
-}
-
-export type EventServerInstanceDisposed = {
-  id: string
-  type: "server.instance.disposed"
-  properties: {
-    directory: string
-  }
-}
-
-export type SyncEventSessionCreated = {
-  type: "sync"
-  id: string
-  syncEvent: {
-    type: "session.created.1"
-    id: string
-    seq: number
-    aggregateID: string
-    data: {
-      sessionID: string
-      info: Session
-    }
-  }
-}
-
-export type SyncEventSessionUpdated = {
-  type: "sync"
-  id: string
-  syncEvent: {
-    type: "session.updated.1"
-    id: string
-    seq: number
-    aggregateID: string
-    data: {
-      sessionID: string
-      info: Session
-    }
-  }
-}
-
-export type SyncEventSessionDeleted = {
-  type: "sync"
-  id: string
-  syncEvent: {
-    type: "session.deleted.1"
-    id: string
-    seq: number
-    aggregateID: string
-    data: {
-      sessionID: string
-      info: Session
-    }
-  }
-}
-
-export type SyncEventMessageUpdated = {
-  type: "sync"
-  id: string
-  syncEvent: {
-    type: "message.updated.1"
-    id: string
-    seq: number
-    aggregateID: string
-    data: {
-      sessionID: string
-      info: Message
-    }
-  }
-}
-
-export type SyncEventMessageRemoved = {
-  type: "sync"
-  id: string
-  syncEvent: {
-    type: "message.removed.1"
-    id: string
-    seq: number
-    aggregateID: string
-    data: {
-      sessionID: string
-      messageID: string
-    }
-  }
-}
-
-export type SyncEventMessagePartUpdated = {
-  type: "sync"
-  id: string
-  syncEvent: {
-    type: "message.part.updated.1"
-    id: string
-    seq: number
-    aggregateID: string
-    data: {
-      sessionID: string
-      part: Part
-      time: number
-    }
-  }
-}
-
-export type SyncEventMessagePartRemoved = {
-  type: "sync"
-  id: string
-  syncEvent: {
-    type: "message.part.removed.1"
-    id: string
-    seq: number
-    aggregateID: string
-    data: {
-      sessionID: string
-      messageID: string
-      partID: string
-    }
-  }
-}
-
-export type SyncEventSessionNextHistoryCopyStarted = {
-  type: "sync"
-  id: string
-  syncEvent: {
-    type: "session.next.history.copy.started.1"
-    id: string
-    seq: number
-    aggregateID: string
-    data: {
-      timestamp: number
-      sessionID: string
-      source: {
-        sessionID: string
-        created: string
-        revision: number
-      }
-      count: number
-    }
-  }
-}
-
-export type SyncEventSessionNextHistoryCopyMessage = {
-  type: "sync"
-  id: string
-  syncEvent: {
-    type: "session.next.history.copy.message.1"
-    id: string
-    seq: number
-    aggregateID: string
-    data: {
-      timestamp: number
-      sessionID: string
-      source: {
-        sessionID: string
-        created: string
-        revision: number
-      }
-      sourceMessageID: string
-      message: SessionMessage
-    }
-  }
-}
-
-export type SyncEventSessionNextHistoryCopyCompleted = {
-  type: "sync"
-  id: string
-  syncEvent: {
-    type: "session.next.history.copy.completed.1"
-    id: string
-    seq: number
-    aggregateID: string
-    data: {
-      timestamp: number
-      sessionID: string
-      source: {
-        sessionID: string
-        created: string
-        revision: number
-      }
-      count: number
-      todos: Array<Todo>
-    }
-  }
-}
-
-export type SyncEventSessionNextAgentSwitched = {
-  type: "sync"
-  id: string
-  syncEvent: {
-    type: "session.next.agent.switched.1"
-    id: string
-    seq: number
-    aggregateID: string
-    data: {
-      timestamp: number
-      sessionID: string
-      messageID: string
-      agent: string
-    }
-  }
-}
-
-export type SyncEventSessionNextModelSwitched = {
-  type: "sync"
-  id: string
-  syncEvent: {
-    type: "session.next.model.switched.1"
-    id: string
-    seq: number
-    aggregateID: string
-    data: {
-      timestamp: number
-      sessionID: string
-      messageID: string
-      model: ModelRef
-    }
-  }
-}
-
-export type SyncEventSessionNextMoved = {
-  type: "sync"
-  id: string
-  syncEvent: {
-    type: "session.next.moved.1"
-    id: string
-    seq: number
-    aggregateID: string
-    data: {
-      timestamp: number
-      sessionID: string
-      location: LocationRef
-      subdirectory?: string
-    }
-  }
-}
-
-export type SyncEventSessionNextPrompted = {
-  type: "sync"
-  id: string
-  syncEvent: {
-    type: "session.next.prompted.1"
-    id: string
-    seq: number
-    aggregateID: string
-    data: {
-      timestamp: number
-      sessionID: string
-      messageID: string
-      prompt: Prompt
-      delivery: "steer" | "queue"
-      origin?: SessionInputOrigin1
-      executionPolicy?: SessionInputExecutionPolicy
-      peerSender?: SessionNextEventPeerSender
-    }
-  }
-}
-
-export type SyncEventSessionNextPromptAdmitted = {
-  type: "sync"
-  id: string
-  syncEvent: {
-    type: "session.next.prompt.admitted.1"
-    id: string
-    seq: number
-    aggregateID: string
-    data: {
-      timestamp: number
-      sessionID: string
-      messageID: string
-      prompt: Prompt
-      delivery: "steer" | "queue"
-      origin?: SessionInputOrigin1
-      executionPolicy?: SessionInputExecutionPolicy
-      peerSender?: SessionNextEventPeerSender
-    }
-  }
-}
-
-export type SyncEventSessionNextPromptWithdrawn = {
-  type: "sync"
-  id: string
-  syncEvent: {
-    type: "session.next.prompt.withdrawn.1"
-    id: string
-    seq: number
-    aggregateID: string
-    data: {
-      timestamp: number
-      sessionID: string
-      messageID: string
-    }
-  }
-}
-
-export type SyncEventSessionNextInputExecutionSettled = {
-  type: "sync"
-  id: string
-  syncEvent: {
-    type: "session.next.input.execution.settled.1"
-    id: string
-    seq: number
-    aggregateID: string
-    data: {
-      timestamp: number
-      sessionID: string
-      messageID: string
-      status: "completed" | "failed" | "interrupted" | "superseded"
-      reason:
-        | "completed"
-        | "provider_error"
-        | "turn_limit"
-        | "budget_limit"
-        | "interrupted"
-        | "process_restart"
-        | "superseded"
-        | "withdrawn"
-        | "unavailable"
-      finish?: string
-      usageIncomplete: boolean
-    }
-  }
-}
-
-export type SyncEventSessionNextContextUpdated = {
-  type: "sync"
-  id: string
-  syncEvent: {
-    type: "session.next.context.updated.1"
-    id: string
-    seq: number
-    aggregateID: string
-    data: {
-      timestamp: number
-      sessionID: string
-      messageID: string
-      text: string
-    }
-  }
-}
-
-export type SyncEventSessionNextSynthetic = {
-  type: "sync"
-  id: string
-  syncEvent: {
-    type: "session.next.synthetic.1"
-    id: string
-    seq: number
-    aggregateID: string
-    data: {
-      timestamp: number
-      sessionID: string
-      messageID: string
-      text: string
-    }
-  }
-}
-
-export type SyncEventSessionNextShellStarted = {
-  type: "sync"
-  id: string
-  syncEvent: {
-    type: "session.next.shell.started.1"
-    id: string
-    seq: number
-    aggregateID: string
-    data: {
-      timestamp: number
-      sessionID: string
-      messageID: string
-      callID: string
-      command: string
-    }
-  }
-}
-
-export type SyncEventSessionNextShellEnded = {
-  type: "sync"
-  id: string
-  syncEvent: {
-    type: "session.next.shell.ended.1"
-    id: string
-    seq: number
-    aggregateID: string
-    data: {
-      timestamp: number
-      sessionID: string
-      callID: string
-      output: string
-    }
-  }
-}
-
-export type SyncEventSessionNextStepStarted = {
-  type: "sync"
-  id: string
-  syncEvent: {
-    type: "session.next.step.started.1"
-    id: string
-    seq: number
-    aggregateID: string
-    data: {
-      timestamp: number
-      sessionID: string
-      assistantMessageID: string
-      agent: string
-      model: ModelRef
-      snapshot?: string
-    }
-  }
-}
-
-export type SyncEventSessionNextStepEnded = {
-  type: "sync"
-  id: string
-  syncEvent: {
-    type: "session.next.step.ended.2"
-    id: string
-    seq: number
-    aggregateID: string
-    data: {
-      timestamp: number
-      sessionID: string
-      assistantMessageID: string
-      finish: string
-      cost: number
-      tokens: {
-        input: number
-        output: number
-        reasoning: number
-        cache: {
-          read: number
-          write: number
-        }
-      }
-      snapshot?: string
-      files?: Array<string>
-    }
-  }
-}
-
-export type SyncEventSessionNextStepFailed = {
-  type: "sync"
-  id: string
-  syncEvent: {
-    type: "session.next.step.failed.2"
-    id: string
-    seq: number
-    aggregateID: string
-    data: {
-      timestamp: number
-      sessionID: string
-      assistantMessageID: string
-      error: SessionErrorUnknown
-    }
-  }
-}
-
-export type SyncEventSessionNextTextStarted = {
-  type: "sync"
-  id: string
-  syncEvent: {
-    type: "session.next.text.started.1"
-    id: string
-    seq: number
-    aggregateID: string
-    data: {
-      timestamp: number
-      sessionID: string
-      assistantMessageID: string
-      textID: string
-    }
-  }
-}
-
-export type SyncEventSessionNextTextEnded = {
-  type: "sync"
-  id: string
-  syncEvent: {
-    type: "session.next.text.ended.1"
-    id: string
-    seq: number
-    aggregateID: string
-    data: {
-      timestamp: number
-      sessionID: string
-      assistantMessageID: string
-      textID: string
-      text: string
-    }
-  }
-}
-
-export type SyncEventSessionNextReasoningStarted = {
-  type: "sync"
-  id: string
-  syncEvent: {
-    type: "session.next.reasoning.started.1"
-    id: string
-    seq: number
-    aggregateID: string
-    data: {
-      timestamp: number
-      sessionID: string
-      assistantMessageID: string
-      reasoningID: string
-      providerMetadata?: LlmProviderMetadata
-    }
-  }
-}
-
-export type SyncEventSessionNextReasoningEnded = {
-  type: "sync"
-  id: string
-  syncEvent: {
-    type: "session.next.reasoning.ended.1"
-    id: string
-    seq: number
-    aggregateID: string
-    data: {
-      timestamp: number
-      sessionID: string
-      assistantMessageID: string
-      reasoningID: string
-      text: string
-      providerMetadata?: LlmProviderMetadata
-    }
-  }
-}
-
-export type SyncEventSessionNextToolInputStarted = {
-  type: "sync"
-  id: string
-  syncEvent: {
-    type: "session.next.tool.input.started.1"
-    id: string
-    seq: number
-    aggregateID: string
-    data: {
-      timestamp: number
-      sessionID: string
-      assistantMessageID: string
-      callID: string
-      name: string
-    }
-  }
-}
-
-export type SyncEventSessionNextToolInputEnded = {
-  type: "sync"
-  id: string
-  syncEvent: {
-    type: "session.next.tool.input.ended.1"
-    id: string
-    seq: number
-    aggregateID: string
-    data: {
-      timestamp: number
-      sessionID: string
-      assistantMessageID: string
-      callID: string
-      text: string
-    }
-  }
-}
-
-export type SyncEventSessionNextToolCalled = {
-  type: "sync"
-  id: string
-  syncEvent: {
-    type: "session.next.tool.called.1"
-    id: string
-    seq: number
-    aggregateID: string
-    data: {
-      timestamp: number
-      sessionID: string
-      assistantMessageID: string
-      callID: string
-      tool: string
-      input: {
-        [key: string]: unknown
-      }
-      provider: {
-        executed: boolean
-        metadata?: LlmProviderMetadata
-      }
-    }
-  }
-}
-
-export type SyncEventSessionNextToolProgress = {
-  type: "sync"
-  id: string
-  syncEvent: {
-    type: "session.next.tool.progress.1"
-    id: string
-    seq: number
-    aggregateID: string
-    data: {
-      timestamp: number
-      sessionID: string
-      assistantMessageID: string
-      callID: string
-      structured: {
-        [key: string]: unknown
-      }
-      content: Array<LlmToolContent>
-    }
-  }
-}
-
-export type SyncEventSessionNextToolSuccess = {
-  type: "sync"
-  id: string
-  syncEvent: {
-    type: "session.next.tool.success.1"
-    id: string
-    seq: number
-    aggregateID: string
-    data: {
-      timestamp: number
-      sessionID: string
-      assistantMessageID: string
-      callID: string
-      structured: {
-        [key: string]: unknown
-      }
-      content: Array<LlmToolContent>
-      outputPaths?: Array<string>
-      result?: unknown
-      provider: {
-        executed: boolean
-        metadata?: LlmProviderMetadata
-      }
-    }
-  }
-}
-
-export type SyncEventSessionNextToolFailed = {
-  type: "sync"
-  id: string
-  syncEvent: {
-    type: "session.next.tool.failed.1"
-    id: string
-    seq: number
-    aggregateID: string
-    data: {
-      timestamp: number
-      sessionID: string
-      assistantMessageID: string
-      callID: string
-      error: SessionErrorUnknown
-      result?: unknown
-      provider: {
-        executed: boolean
-        metadata?: LlmProviderMetadata
-      }
-    }
-  }
-}
-
-export type SyncEventSessionNextRetried = {
-  type: "sync"
-  id: string
-  syncEvent: {
-    type: "session.next.retried.1"
-    id: string
-    seq: number
-    aggregateID: string
-    data: {
-      timestamp: number
-      sessionID: string
-      attempt: number
-      error: SessionNextRetryError
-    }
-  }
-}
-
-export type SyncEventSessionNextCompactionStarted = {
-  type: "sync"
-  id: string
-  syncEvent: {
-    type: "session.next.compaction.started.1"
-    id: string
-    seq: number
-    aggregateID: string
-    data: {
-      timestamp: number
-      sessionID: string
-      messageID: string
-      reason: "auto" | "manual"
-    }
-  }
-}
-
-export type SyncEventSessionNextCompactionEnded = {
-  type: "sync"
-  id: string
-  syncEvent: {
-    type: "session.next.compaction.ended.1"
-    id: string
-    seq: number
-    aggregateID: string
-    data: {
-      timestamp: number
-      sessionID: string
-      messageID: string
-      reason: "auto" | "manual"
-      text: string
-      recent: string
-      files?: Array<PromptFileAttachment>
-      imageFiles?: Array<string>
-    }
-  }
-}
-
-export type SyncEventSessionNextRevertStaged = {
-  type: "sync"
-  id: string
-  syncEvent: {
-    type: "session.next.revert.staged.1"
-    id: string
-    seq: number
-    aggregateID: string
-    data: {
-      timestamp: number
-      sessionID: string
-      revert: RevertState
-    }
-  }
-}
-
-export type SyncEventSessionNextRevertCleared = {
-  type: "sync"
-  id: string
-  syncEvent: {
-    type: "session.next.revert.cleared.1"
-    id: string
-    seq: number
-    aggregateID: string
-    data: {
-      timestamp: number
-      sessionID: string
-    }
-  }
-}
-
-export type SyncEventSessionNextRevertCommitted = {
-  type: "sync"
-  id: string
-  syncEvent: {
-    type: "session.next.revert.committed.1"
-    id: string
-    seq: number
-    aggregateID: string
-    data: {
-      timestamp: number
-      sessionID: string
-      messageID: string
-    }
-  }
-}
-
-export type ConfigV2ReferenceGit = {
-  repository: string
-  branch?: string
-  description?: string
-  hidden?: boolean
-}
-
-export type ConfigV2ReferenceLocal = {
-  path: string
-  description?: string
-  hidden?: boolean
-}
-
-export type GoalRoleModel = {
-  model: string
-  agent_type: string
-}
-
-export type PolicyEffect = "allow" | "deny"
-
-export type ConfigV2ExperimentalPolicy = {
-  action: "provider.use"
-  effect: PolicyEffect
-  resource: string
-}
-
-export type ClaudeImportSectionId = "permissions" | "env" | "mcp" | "hooks" | "paths"
-
-export type ClaudeImportSection = {
-  id: ClaudeImportSectionId
-  count: number
-  items: Array<string>
-}
-
-export type ClaudeImportPreview = {
-  found: boolean
-  sources: Array<string>
-  sections: Array<ClaudeImportSection>
-  skipped: Array<string>
-}
-
-export type ClaudeImportApplyResult = {
-  applied: Array<ClaudeImportSection>
-  skipped: Array<string>
-  hooksFile?: string
-}
-
-export type HostHooksId = string
-
-export type HostHooksInspection = {
-  projectTrusted: boolean
-  diagnostics: Array<string>
-  hooks: Array<{
-    id: HostHooksId
-    name: string
-    event: string
-    source: string
-    type: string
-    matcher?: string
-    supported: boolean
-    configurable: boolean
-    configuredEnabled: boolean
-    effectiveDisabled?: boolean
-    savedDisabled?: boolean
-    pendingChange?: boolean
-    readOnlyReason?: "managed" | "unknown_source" | "unsupported"
-  }>
-}
-
-export type MemoryHealthSnapshot = {
-  pendingCaptureJobs: number
-  runningCaptureJobs: number
-  publishingCaptureJobs: number
-  retryCaptureJobs: number
-  failedCaptureJobs: number
-  completedCaptureJobs: number
-  pendingObservations: number
-  hiddenPendingObservations: number
-  quarantinedObservations: number
-  oldestPendingAgeSecs: number
-  dreamLease: "none" | "active" | "expired"
-  dreamSnapshotSize: number
-  dreamPlanPending: boolean
-  hasCoalescedTrigger: boolean
-  lastSuccessAt: number
-  lastFailureAt: number
-  archiveCount: number
-  tombstoneCount: number
-  pendingDeletions: number
-}
-
-export type MemoryHealthScope = {
-  scope: "global" | "workspace"
-  state: "ready" | "empty" | "denied" | "unavailable"
-  reason?: "path" | "schema" | "corrupt" | "storage"
-  snapshot?: MemoryHealthSnapshot
-}
-
-export type MemoryHealthInfo = {
-  backend: "legacy" | "v2"
-  enabled: boolean
-  scopes: Array<MemoryHealthScope>
-}
-
-export type MemoryModeInfo = {
-  enabled: boolean
-  busy: boolean
-  canToggle: boolean
-  source: "process" | "profile" | "session" | "config" | "environment" | "default"
-}
-
-export type MemoryModeUpdate = {
-  enabled: boolean
-}
-
-export type MemoryNoteSummary = {
-  path: string
-  name: string
-  source: "global" | "workspace" | "session"
-  size: number
-  modified: number
-  deletable: boolean
-}
-
-export type MemoryNoteDetail = {
-  path: string
-  name: string
-  source: "global" | "workspace" | "session"
-  size: number
-  modified: number
-  deletable: boolean
-  content: string
-  hash: string
-  truncated: boolean
-}
-
-export type MemoryNoteForget = {
-  path: string
-  hash: string
-}
-
-export type MemoryReviewSave = {
-  content: string
-  scope?: "global" | "workspace"
-}
-
-export type MemoryReviewSaved = {
-  path: string
-}
-
-export type MemoryWorkResult = {
-  status:
-    | "completed"
-    | "shadow"
-    | "no_work"
-    | "disabled"
-    | "too_soon"
-    | "too_few_sessions"
-    | "busy"
-    | "denied"
-    | "conflict"
-    | "cancelled"
-    | "failed"
-    | "retry_required"
-    | "timed_out"
-  reason?: "historical_capture_ownership"
-  eligible?: number
-  processed?: number
-  deferred?: number
-  unplaceable?: number
-  topics?: number
-  cleaned?: number
-  chars?: number
-  path?: string
-}
-
-export type MemoryWorkInfo = {
-  id: string
-  kind: "flush" | "dream"
-  state: "running" | "finished"
-  startedAt: number
-  finishedAt?: number
-  result?: MemoryWorkResult
-}
-
-export type MemoryWorkStart = {
-  kind: "flush" | "dream"
-}
-
-export type MemoryWorkCancel = {
-  id: string
-}
-
-export type MemoryReviewRewrite = {
-  content: string
-}
-
-export type MemoryReviewRewritten = {
-  content: string
-}
-
-export type GoalId = string
-
-export type GoalStatus =
-  | "active"
-  | "user_paused"
-  | "back_off_paused"
-  | "no_progress_paused"
-  | "infra_paused"
-  | "blocked"
-  | "budget_limited"
-  | "complete"
-
-export type GoalLaunch = {
-  model: ModelRef
-  agent: string
-  messageID: string
-}
-
-export type GoalPhase = "idle" | "planning" | "executing" | "evaluating" | "verifying"
-
-export type GoalPlanProgress = {
-  completed: Array<number>
-  deviations: Array<string>
-}
-
-export type GoalRoleExecution = {
-  requested?: GoalRoleModel
-  model: ModelRef
-  agent: string
-  fallback?: "model_unavailable" | "agent_unavailable" | "agent_incapable" | "spawn_failed"
-}
-
-export type GoalFile = {
-  path: string
-  sha256: string
-  bytes: number
-}
-
-export type GoalReviewFiles = {
-  directory: string
-  objective: GoalFile
-  evidence: GoalFile
-  plan: GoalFile
-  verdict?: GoalFile
-  details?: GoalFile
-  strategy?: GoalFile
-  changes?: GoalFile
-  changedFiles?: GoalFile
-  workerScratch: string
-}
-
-export type GoalStrategy = {
-  round: number
-  workerRound: number
-  status: "running" | "advised" | "failed"
-  recommendation?: string
-  failure?: string
-  sessionID?: string
-  execution?: GoalRoleExecution
-  files?: GoalReviewFiles
-}
-
-export type GoalSummary = {
-  status: "running" | "completed" | "failed" | "skipped"
-  sessionID?: string
-  text?: string
-  reason?: "disabled" | "budget" | "interrupted" | "provider" | "output" | "usage" | "execution"
-  model?: ModelRef
-  tokensUsed?: number
-  startedAt?: number
-  finishedAt?: number
-}
-
-export type GoalEvaluation = {
-  decision: "continue" | "candidate_complete" | "blocked"
-  evidence: string
-  next_step: string
-  blocker_key: string
-}
-
-export type GoalReviewer = {
-  achieved: boolean
-  evidence: string
-  unmet: Array<string>
-  confidence: "high" | "medium" | "low"
-  blocking: "none" | "contradiction" | "unverifiable"
-  index: number
-  callID: string
-  sessionID?: string
-  execution?: GoalRoleExecution
-  files?: GoalReviewFiles
-  tokensUsed: number
-  elapsedMs: number
-}
-
-export type GoalPanel = {
-  count: number
-  round: number
-  evidenceSha256: string
-  results: Array<GoalReviewer>
-  previous?: GoalReviewer
-}
-
-export type GoalHistory = {
-  at: number
-  event:
-    | "created"
-    | "resumed"
-    | "paused"
-    | "recovered"
-    | "planning_started"
-    | "planning_completed"
-    | "worker_started"
-    | "worker_completed"
-    | "evaluation_started"
-    | "evaluation_completed"
-    | "progress"
-    | "completion_requested"
-    | "verification_started"
-    | "verification_rejected"
-    | "completed"
-    | "budget_exceeded"
-    | "usage_incomplete"
-  message?: string
-  tokensUsed: number
-}
-
-export type GoalInfo = {
-  id: GoalId
-  sessionID: string
-  objective: string
-  status: GoalStatus
-  launch?: GoalLaunch
-  phase: GoalPhase
-  tokenBudget?: number
-  tokensUsed: number
-  usageIncomplete?: boolean
-  elapsedMs: number
-  createdAt: number
-  updatedAt: number
-  revision: number
-  workerRounds: number
-  verificationRounds: number
-  message?: string
-  plan?: string
-  planProgress?: GoalPlanProgress
-  plannerSessionID?: string
-  plannerExecution?: GoalRoleExecution
-  plannerFiles?: GoalReviewFiles
-  strategy?: GoalStrategy
-  summary?: GoalSummary
-  changesBaselineCommit?: string
-  skepticModels?: Array<GoalRoleModel>
-  evaluation?: GoalEvaluation
-  verification?: GoalPanel
-  unmet: Array<string>
-  history: Array<GoalHistory>
-}
-
-export type GoalCreate = {
-  id: GoalId
-  objective: string
-  tokenBudget?: number
-}
-
-export type GoalStart = {
-  model: ModelRef
-  agent: string
-}
-
-export type GoalReportId = string
-
-export type GoalReportFileKey =
-  | "objective"
-  | "evidence"
-  | "plan"
-  | "verdict"
-  | "details"
-  | "strategy"
-  | "changes"
-  | "changedFiles"
-
-export type GoalReport = {
-  id: GoalReportId
-  kind: "planning" | "verifying" | "strategizing"
-  createdAt?: number
-  complete: boolean
-  files: Array<{
-    key: GoalReportFileKey
-    name: string
-    bytes: number
-    sha256: string
-  }>
-}
-
-export type GoalReportContent = {
-  name: string
-  contentType: string
-  text: string
-  bytes: number
-  sha256: string
-}
-
-export type GoalReportCleanup = {
-  removed: number
-  failed: Array<GoalReportId>
-}
-
-export type FeedbackId = string
-
-export type FeedbackImageId = string
-
-export type FeedbackImage = {
-  id: FeedbackImageId
-  mimeType: "image/png" | "image/jpeg" | "image/gif"
-  fileName: string
-  size: number
-}
-
-export type FeedbackDraft = {
-  title: string
-  details: string
-  product_area?: string
-  type: "bug" | "idea" | "missing_capability"
-  task_category?: "code_edit" | "debug" | "explain" | "plan" | "shell" | "search" | "review" | "other"
-  failure_mode?:
-    | "overeager"
-    | "stopped_early"
-    | "unwanted_scope"
-    | "didnt_ask_for_help"
-    | "excessive_questions"
-    | "subagent_overspawn"
-    | "over_correction"
-    | "ignored_instructions"
-    | "hallucinated"
-    | "sloppy_code"
-    | "destructive"
-    | "lost_context"
-    | "stuck_in_a_loop"
-    | "model_regression"
-    | "disputed"
-    | "wrong_tone"
-    | "unclear_output"
-    | "other"
-  id: FeedbackId
-  sessionID: string
-  revision: number
-  createdAt: number
-  updatedAt: number
-  images?: Array<FeedbackImage>
-}
-
-export type FeedbackImageSnapshot = {
-  data: string
-  mimeType: "image/png" | "image/jpeg" | "image/gif"
-  fileName?: string
-}
-
-export type FeedbackImageInput =
-  | {
-      id: FeedbackImageId
-    }
-  | FeedbackImageSnapshot
-
-export type FeedbackSave = {
-  title: string
-  details: string
-  product_area?: string
-  type: "bug" | "idea" | "missing_capability"
-  task_category?: "code_edit" | "debug" | "explain" | "plan" | "shell" | "search" | "review" | "other"
-  failure_mode?:
-    | "overeager"
-    | "stopped_early"
-    | "unwanted_scope"
-    | "didnt_ask_for_help"
-    | "excessive_questions"
-    | "subagent_overspawn"
-    | "over_correction"
-    | "ignored_instructions"
-    | "hallucinated"
-    | "sloppy_code"
-    | "destructive"
-    | "lost_context"
-    | "stuck_in_a_loop"
-    | "model_regression"
-    | "disputed"
-    | "wrong_tone"
-    | "unclear_output"
-    | "other"
-  draft_id?: string
-  revision?: number
-  images?: Array<FeedbackImageInput>
-}
-
-export type FeedbackReview = {
-  revision: number
-}
-
-export type FeedbackIssue = {
-  draft: FeedbackDraft
-  title: string
-  body: string
-  url: string
-}
-
-export type FeedbackImageContent = {
-  id: FeedbackImageId
-  mimeType: "image/png" | "image/jpeg" | "image/gif"
-  fileName: string
-  size: number
-  data: string
-}
-
-export type HostHooksRepository = {
-  root: string
-  token: string
-  trusted: boolean
-  allowed: boolean
-}
-
-export type HostHooksSnapshot = {
-  captured: boolean
-  repository?: HostHooksRepository
-  generation: number
-  preferenceRevision?: string
-  savedPreferenceRevision?: string
-  preferenceFailure?: "invalid" | "read" | "write" | "conflict" | "rollback"
-  inspection?: HostHooksInspection
-}
-
-export type HostHooksRepositoryTrust = {
-  root: string
-  token: string
-  trusted: boolean
-}
-
-export type HostHooksPreference = {
-  hookID: HostHooksId
-  enabled: boolean
-}
-
-export type SideQuestionEntry = {
-  id: string
-  sessionID: string
-  question: string
-  imageCount: number
-  status: "running" | "completed" | "cancelled" | "failed"
-  answer: string
-  error?: string
-  model: string
-  createdAt: number
-  updatedAt: number
-}
-
-export type SideQuestionInput = {
-  question: string
-  images?: Array<{
-    mediaType: "image/png" | "image/jpeg" | "image/webp" | "image/gif"
-    data: string
-  }>
-}
-
-export type ProjectDirectories = Array<{
-  directory: string
-  strategy?: string
-}>
-
-export type PtyTicketConnectToken = {
-  ticket: string
-  expires_in: number
-}
-
-export type WorkspaceEventConnectionStatus = {
-  workspaceID: string
-  status: "connected" | "connecting" | "disconnected" | "error"
-}
-
-export type ProjectCurrent = {
-  id: string
-  directory: string
-}
-
-export type ProjectDirectory = {
-  directory: string
-  strategy?: string
-}
-
-export type ProjectUpdateInput = {
-  name?: string
-  icon?: ProjectIcon
-  commands?: ProjectCommands
-}
-
-export type LocationDetails = {
-  directory: string
-  workspaceID?: string
-  project: {
-    id: string
-    directory: string
-  }
-  /**
-   * Verified spellings of the requested migrated worktree.
-   */
-  aliases?: Array<string>
-}
-
-export type LocationPath = {
-  home: string
-  state: string
-  config: string
-  worktree: string
-  directory: string
-}
-
-export type LocationInfo = {
-  directory: string
-  workspaceID?: string
-  project: {
-    id: string
-    directory: string
-  }
-}
-
-export type ProviderRequest = {
-  headers: {
-    [key: string]: string
-  }
-  body: {
-    [key: string]: unknown
-  }
-}
-
-export type AgentColor = string | "primary" | "secondary" | "accent" | "success" | "warning" | "error" | "info"
-
-export type AgentV2Info = {
-  id: string
-  model?: ModelRef
-  request: ProviderRequest
-  system?: string
-  description?: string
-  mode: "subagent" | "primary" | "all"
-  hidden: boolean
-  color?: AgentColor
-  steps?: number
-  permissions: PermissionV2Ruleset
-}
-
-export type SessionV2Info = {
-  id: string
-  parentID?: string
-  projectID: string
-  agent?: string
-  model?: ModelRef
-  cost: number
-  tokens: {
-    input: number
-    output: number
-    reasoning: number
-    cache: {
-      read: number
-      write: number
-    }
-  }
-  time: {
-    created: number
-    updated: number
-    archived?: number
-  }
-  title: string
-  location: LocationRef
-  subpath?: string
-  revert?: RevertState
-}
-
-export type SandboxProfile = string
-
-export type SandboxBaseProfile = "workspace" | "read-only" | "strict" | "devbox"
-
-export type SandboxReceipt = {
-  id: string
-  revision: string
-  backend: "seatbelt" | "bwrap"
-  confirmedAt: number
-  outcome: "exited"
-  exitCode: number
-}
-
-export type SandboxFailureCode =
-  | "invalid_policy"
-  | "unsupported_platform"
-  | "unavailable"
-  | "identity_conflict"
-  | "unsafe_path"
-  | "missing_inheritance"
-
-export type SandboxStatus = {
-  scope: "native_commands"
-  stored: boolean
-  profile?: SandboxProfile
-  base?: SandboxBaseProfile
-  revision?: string
-  backend: {
-    kind: "seatbelt" | "bwrap" | "none"
-    availability: "unchecked" | "available" | "unsupported" | "unavailable"
-  }
-  network?: "off" | "unrestricted"
-  allowDomains?: Array<string>
-  latestExecution?: SandboxReceipt
-  failure?: {
-    code: SandboxFailureCode
-    message: string
-  }
-}
-
-export type PromptInputFileAttachment = {
-  uri: string
-  name?: string
-  description?: string
-  source?: PromptSource
-}
-
-export type SessionInputAdmitted = {
-  admittedSeq: number
-  id: string
-  sessionID: string
-  prompt: Prompt
-  delivery: "steer" | "queue"
-  origin: SessionInputOrigin1
-  executionPolicy?: SessionInputExecutionPolicy
-  timeCreated: number
-  promotedSeq?: number
-  withdrawnSeq?: number
-}
-
-export type SessionInputExecution = {
-  id: string
-  sessionID: string
-  policy: SessionInputExecutionPolicy
-  status: "admitted" | "active" | "completed" | "failed" | "interrupted" | "superseded"
-  admittedSeq: number
-  promotedSeq?: number
-  startedSeq?: number
-  endedSeq?: number
-  reason?:
-    | "completed"
-    | "provider_error"
-    | "turn_limit"
-    | "budget_limit"
-    | "interrupted"
-    | "process_restart"
-    | "superseded"
-    | "withdrawn"
-    | "unavailable"
-  finish?: string
-  usageIncomplete: boolean
-}
-
-export type SessionInputExecutionWait = {
-  execution: SessionInputExecution
-  timedOut: boolean
-}
-
-export type SessionScheduleId = string
-
-export type SessionScheduleRestoreReason =
-  | "restored"
-  | "already_active"
-  | "paused"
-  | "stopped"
-  | "expired"
-  | "deleted"
-  | "permission_required"
-  | "denied"
-  | "unavailable"
-  | "goal_active"
-  | "plan_pending"
-  | "headless_input"
-  | "unfinished_owner"
-  | "changed"
-
-export type SessionScheduleRestoreOutcome = {
-  id: SessionScheduleId
-  reason: SessionScheduleRestoreReason
-}
-
-export type SessionScheduleRestoration = {
-  sessionID: string
-  schedules: Array<SessionScheduleRestoreOutcome>
-}
-
 export type SessionNextHistoryCopyStarted = {
   id: string
   metadata?: {
@@ -5772,6 +1639,13 @@ export type SessionNextMoved = {
   }
 }
 
+export type SessionInputOrigin1 = SessionInputOrigin
+
+export type SessionNextEventPeerSender = {
+  fromSessionID: string
+  fromDescription?: string
+}
+
 export type SessionNextPrompted = {
   id: string
   metadata?: {
@@ -5790,7 +1664,7 @@ export type SessionNextPrompted = {
     messageID: string
     prompt: Prompt
     delivery: "steer" | "queue"
-    origin?: SessionInputOrigin1
+    origin?: SessionInputOrigin
     executionPolicy?: SessionInputExecutionPolicy
     peerSender?: SessionNextEventPeerSender
   }
@@ -5814,7 +1688,7 @@ export type SessionNextPromptAdmitted = {
     messageID: string
     prompt: Prompt
     delivery: "steer" | "queue"
-    origin?: SessionInputOrigin1
+    origin?: SessionInputOrigin
     executionPolicy?: SessionInputExecutionPolicy
     peerSender?: SessionNextEventPeerSender
   }
@@ -6260,6 +2134,19 @@ export type SessionNextReasoningEnded = {
   }
 }
 
+export type SessionNextRetryError = {
+  message: string
+  statusCode?: number
+  isRetryable: boolean
+  responseHeaders?: {
+    [key: string]: string
+  }
+  responseBody?: string
+  metadata?: {
+    [key: string]: string
+  }
+}
+
 export type SessionNextRetried = {
   id: string
   metadata?: {
@@ -6378,6 +2265,219 @@ export type SessionNextRevertCommitted = {
     sessionID: string
     messageID: string
   }
+}
+
+export type GoalId = string
+
+export type GoalStatus =
+  | "active"
+  | "user_paused"
+  | "back_off_paused"
+  | "no_progress_paused"
+  | "infra_paused"
+  | "blocked"
+  | "budget_limited"
+  | "complete"
+
+export type GoalLaunch = {
+  model: ModelRef
+  agent: string
+  messageID: string
+}
+
+export type GoalPhase = "idle" | "planning" | "executing" | "evaluating" | "verifying"
+
+export type GoalPlanProgress = {
+  completed: Array<number>
+  deviations: Array<string>
+}
+
+export type GoalRoleModel = {
+  model: string
+  agent_type: string
+}
+
+export type GoalRoleExecution = {
+  requested?: GoalRoleModel
+  model: ModelRef
+  agent: string
+  fallback?: "model_unavailable" | "agent_unavailable" | "agent_incapable" | "spawn_failed"
+}
+
+export type GoalFile = {
+  path: string
+  sha256: string
+  bytes: number
+}
+
+export type GoalReviewFiles = {
+  directory: string
+  objective: GoalFile
+  evidence: GoalFile
+  plan: GoalFile
+  verdict?: GoalFile
+  details?: GoalFile
+  strategy?: GoalFile
+  changes?: GoalFile
+  changedFiles?: GoalFile
+  workerScratch: string
+}
+
+export type GoalStrategy = {
+  round: number
+  workerRound: number
+  status: "running" | "advised" | "failed"
+  recommendation?: string
+  failure?: string
+  sessionID?: string
+  execution?: GoalRoleExecution
+  files?: GoalReviewFiles
+}
+
+export type GoalSummary = {
+  status: "running" | "completed" | "failed" | "skipped"
+  sessionID?: string
+  text?: string
+  reason?: "disabled" | "budget" | "interrupted" | "provider" | "output" | "usage" | "execution"
+  model?: ModelRef
+  tokensUsed?: number
+  startedAt?: number
+  finishedAt?: number
+}
+
+export type GoalEvaluation = {
+  decision: "continue" | "candidate_complete" | "blocked"
+  evidence: string
+  next_step: string
+  blocker_key: string
+}
+
+export type GoalReviewer = {
+  achieved: boolean
+  evidence: string
+  unmet: Array<string>
+  confidence: "high" | "medium" | "low"
+  blocking: "none" | "contradiction" | "unverifiable"
+  index: number
+  callID: string
+  sessionID?: string
+  execution?: GoalRoleExecution
+  files?: GoalReviewFiles
+  tokensUsed: number
+  elapsedMs: number
+}
+
+export type GoalPanel = {
+  count: number
+  round: number
+  evidenceSha256: string
+  results: Array<GoalReviewer>
+  previous?: GoalReviewer
+}
+
+export type GoalHistory = {
+  at: number
+  event:
+    | "created"
+    | "resumed"
+    | "paused"
+    | "recovered"
+    | "planning_started"
+    | "planning_completed"
+    | "worker_started"
+    | "worker_completed"
+    | "evaluation_started"
+    | "evaluation_completed"
+    | "progress"
+    | "completion_requested"
+    | "verification_started"
+    | "verification_rejected"
+    | "completed"
+    | "budget_exceeded"
+    | "usage_incomplete"
+  message?: string
+  tokensUsed: number
+}
+
+export type GoalInfo = {
+  id: GoalId
+  sessionID: string
+  objective: string
+  status: GoalStatus
+  launch?: GoalLaunch
+  phase: GoalPhase
+  tokenBudget?: number
+  tokensUsed: number
+  usageIncomplete?: boolean
+  elapsedMs: number
+  createdAt: number
+  updatedAt: number
+  revision: number
+  workerRounds: number
+  verificationRounds: number
+  message?: string
+  plan?: string
+  planProgress?: GoalPlanProgress
+  plannerSessionID?: string
+  plannerExecution?: GoalRoleExecution
+  plannerFiles?: GoalReviewFiles
+  strategy?: GoalStrategy
+  summary?: GoalSummary
+  changesBaselineCommit?: string
+  skepticModels?: Array<GoalRoleModel>
+  evaluation?: GoalEvaluation
+  verification?: GoalPanel
+  unmet: Array<string>
+  history: Array<GoalHistory>
+}
+
+export type GoalCreate = {
+  id: GoalId
+  objective: string
+  tokenBudget?: number
+}
+
+export type GoalStart = {
+  model: ModelRef
+  agent: string
+}
+
+export type GoalReportId = string
+
+export type GoalReportFileKey =
+  | "objective"
+  | "evidence"
+  | "plan"
+  | "verdict"
+  | "details"
+  | "strategy"
+  | "changes"
+  | "changedFiles"
+
+export type GoalReport = {
+  id: GoalReportId
+  kind: "planning" | "verifying" | "strategizing"
+  createdAt?: number
+  complete: boolean
+  files: Array<{
+    key: GoalReportFileKey
+    name: string
+    bytes: number
+    sha256: string
+  }>
+}
+
+export type GoalReportContent = {
+  name: string
+  contentType: string
+  text: string
+  bytes: number
+  sha256: string
+}
+
+export type GoalReportCleanup = {
+  removed: number
+  failed: Array<GoalReportId>
 }
 
 export type TaskMessageInput = {
@@ -6528,12 +2628,147 @@ export type SessionScheduleDetail = {
   prompt: string
 }
 
+export type FeedbackId = string
+
+export type FeedbackImageId = string
+
+export type FeedbackImage = {
+  id: FeedbackImageId
+  mimeType: "image/png" | "image/jpeg" | "image/gif"
+  fileName: string
+  size: number
+}
+
+export type FeedbackDraft = {
+  title: string
+  details: string
+  product_area?: string
+  type: "bug" | "idea" | "missing_capability"
+  task_category?: "code_edit" | "debug" | "explain" | "plan" | "shell" | "search" | "review" | "other"
+  failure_mode?:
+    | "overeager"
+    | "stopped_early"
+    | "unwanted_scope"
+    | "didnt_ask_for_help"
+    | "excessive_questions"
+    | "subagent_overspawn"
+    | "over_correction"
+    | "ignored_instructions"
+    | "hallucinated"
+    | "sloppy_code"
+    | "destructive"
+    | "lost_context"
+    | "stuck_in_a_loop"
+    | "model_regression"
+    | "disputed"
+    | "wrong_tone"
+    | "unclear_output"
+    | "other"
+  id: FeedbackId
+  sessionID: string
+  revision: number
+  createdAt: number
+  updatedAt: number
+  images?: Array<FeedbackImage>
+}
+
+export type FeedbackImageSnapshot = {
+  data: string
+  mimeType: "image/png" | "image/jpeg" | "image/gif"
+  fileName?: string
+}
+
+export type FeedbackImageInput =
+  | {
+      id: FeedbackImageId
+    }
+  | FeedbackImageSnapshot
+
+export type FeedbackSave = {
+  title: string
+  details: string
+  product_area?: string
+  type: "bug" | "idea" | "missing_capability"
+  task_category?: "code_edit" | "debug" | "explain" | "plan" | "shell" | "search" | "review" | "other"
+  failure_mode?:
+    | "overeager"
+    | "stopped_early"
+    | "unwanted_scope"
+    | "didnt_ask_for_help"
+    | "excessive_questions"
+    | "subagent_overspawn"
+    | "over_correction"
+    | "ignored_instructions"
+    | "hallucinated"
+    | "sloppy_code"
+    | "destructive"
+    | "lost_context"
+    | "stuck_in_a_loop"
+    | "model_regression"
+    | "disputed"
+    | "wrong_tone"
+    | "unclear_output"
+    | "other"
+  draft_id?: string
+  revision?: number
+  images?: Array<FeedbackImageInput>
+}
+
+export type FeedbackReview = {
+  revision: number
+}
+
+export type FeedbackIssue = {
+  draft: FeedbackDraft
+  title: string
+  body: string
+  url: string
+}
+
+export type FeedbackImageContent = {
+  id: FeedbackImageId
+  mimeType: "image/png" | "image/jpeg" | "image/gif"
+  fileName: string
+  size: number
+  data: string
+}
+
 export type NativeMemoryInfo = {
   enabled: boolean
   busy: boolean
   canToggle: boolean
   source: "process" | "profile" | "session" | "config" | "environment" | "default"
   backend: "legacy" | "v2"
+}
+
+export type MemoryModeUpdate = {
+  enabled: boolean
+}
+
+export type MemoryNoteSummary = {
+  path: string
+  name: string
+  source: "global" | "workspace" | "session"
+  size: number
+  modified: number
+  deletable: boolean
+}
+
+export type MemoryNoteDetail = {
+  path: string
+  name: string
+  source: "global" | "workspace" | "session"
+  size: number
+  modified: number
+  deletable: boolean
+  content: string
+  hash: string
+  truncated: boolean
+}
+
+export type MemoryNoteForget = {
+  path: string
+  hash: string
 }
 
 export type MemoryOperationRetryInput = {
@@ -6625,6 +2860,56 @@ export type MemoryOperationInput = {
   retryOf?: string
 }
 
+export type HostHooksRepository = {
+  root: string
+  token: string
+  trusted: boolean
+  allowed: boolean
+}
+
+export type HostHooksId = string
+
+export type HostHooksInspection = {
+  projectTrusted: boolean
+  diagnostics: Array<string>
+  hooks: Array<{
+    id: HostHooksId
+    name: string
+    event: string
+    source: string
+    type: string
+    matcher?: string
+    supported: boolean
+    configurable: boolean
+    configuredEnabled: boolean
+    effectiveDisabled?: boolean
+    savedDisabled?: boolean
+    pendingChange?: boolean
+    readOnlyReason?: "managed" | "unknown_source" | "unsupported"
+  }>
+}
+
+export type HostHooksSnapshot = {
+  captured: boolean
+  repository?: HostHooksRepository
+  generation: number
+  preferenceRevision?: string
+  savedPreferenceRevision?: string
+  preferenceFailure?: "invalid" | "read" | "write" | "conflict" | "rollback"
+  inspection?: HostHooksInspection
+}
+
+export type HostHooksRepositoryTrust = {
+  root: string
+  token: string
+  trusted: boolean
+}
+
+export type HostHooksPreference = {
+  hookID: HostHooksId
+  enabled: boolean
+}
+
 export type McpAuthenticationError =
   | "invalid"
   | "auth"
@@ -6648,6 +2933,14 @@ export type McpAuthentication = {
   }
 }
 
+export type McpResource = {
+  server: string
+  name: string
+  uri: string
+  description?: string
+  mimeType?: string
+}
+
 export type McpResourceCatalogError = {
   server: string
   code: string
@@ -6655,7 +2948,7 @@ export type McpResourceCatalogError = {
 }
 
 export type McpResourceCatalog = {
-  resources: Array<McpResource2>
+  resources: Array<McpResource>
   errors: Array<McpResourceCatalogError>
 }
 
@@ -6847,6 +3140,27 @@ export type WorkflowStart = {
   concurrency?: number
 }
 
+export type SideQuestionEntry = {
+  id: string
+  sessionID: string
+  question: string
+  imageCount: number
+  status: "running" | "completed" | "cancelled" | "failed"
+  answer: string
+  error?: string
+  model: string
+  createdAt: number
+  updatedAt: number
+}
+
+export type SideQuestionInput = {
+  question: string
+  images?: Array<{
+    mediaType: "image/png" | "image/jpeg" | "image/webp" | "image/gif"
+    data: string
+  }>
+}
+
 export type CodeReviewTarget =
   | {
       type: "uncommitted"
@@ -6949,6 +3263,66 @@ export type CodeReviewRun = {
   result?: CodeReviewResult
   error?: string
   workspaceStatus?: "current" | "stale" | "unavailable" | "not_applicable"
+}
+
+export type McpElicitationOption = {
+  value: string
+  title: string
+}
+
+export type McpElicitationField =
+  | {
+      name: string
+      title: string
+      description?: string
+      required: boolean
+      type: "string"
+      minLength?: number
+      maxLength?: number
+      format?: "email" | "uri" | "date" | "date-time"
+      default?: string
+    }
+  | {
+      name: string
+      title: string
+      description?: string
+      required: boolean
+      type: "number" | "integer"
+      minimum?: number
+      maximum?: number
+      default?: number
+    }
+  | {
+      name: string
+      title: string
+      description?: string
+      required: boolean
+      type: "boolean"
+      default?: boolean
+    }
+  | {
+      name: string
+      title: string
+      description?: string
+      required: boolean
+      type: "select"
+      options: Array<McpElicitationOption>
+      default?: string
+    }
+  | {
+      name: string
+      title: string
+      description?: string
+      required: boolean
+      type: "multi"
+      options: Array<McpElicitationOption>
+      minItems?: number
+      maxItems?: number
+      default?: Array<string>
+    }
+
+export type McpElicitationForm = {
+  fields: Array<McpElicitationField>
 }
 
 export type McpElicitationRequest = {
@@ -7216,6 +3590,12 @@ export type IntegrationAttemptStatus =
       }
     }
 
+export type PermissionV2Source = {
+  type: "tool"
+  messageID: string
+  callID: string
+}
+
 export type PermissionV2Request = {
   id: string
   sessionID: string
@@ -7239,10 +3619,14 @@ export type PermissionSavedInfo = {
   resource: string
 }
 
+export type PermissionReviewMode = "manual" | "review"
+
 export type PermissionReviewState = {
   mode: PermissionReviewMode
   revision: number
 }
+
+export type PermissionV2Reply = "once" | "always" | "reject"
 
 export type FileSystemEntry = {
   path: string
@@ -7556,71 +3940,6 @@ export type SessionNextCompactionDelta = {
     sessionID: string
     messageID: string
     text: string
-  }
-}
-
-export type MessagePartDelta = {
-  id: string
-  metadata?: {
-    [key: string]: unknown
-  }
-  type: "message.part.delta"
-  durable?: {
-    aggregateID: string
-    seq: number
-    version: number
-  }
-  location?: LocationRef
-  data: {
-    sessionID: string
-    messageID: string
-    partID: string
-    field: string
-    delta: string
-  }
-}
-
-export type SessionDiff = {
-  id: string
-  metadata?: {
-    [key: string]: unknown
-  }
-  type: "session.diff"
-  durable?: {
-    aggregateID: string
-    seq: number
-    version: number
-  }
-  location?: LocationRef
-  data: {
-    sessionID: string
-    diff: Array<SnapshotFileDiff>
-  }
-}
-
-export type SessionError = {
-  id: string
-  metadata?: {
-    [key: string]: unknown
-  }
-  type: "session.error"
-  durable?: {
-    aggregateID: string
-    seq: number
-    version: number
-  }
-  location?: LocationRef
-  data: {
-    sessionID?: string
-    error?:
-      | ProviderAuthError
-      | UnknownError
-      | MessageOutputLengthError
-      | MessageAbortedError
-      | StructuredOutputError
-      | ContextOverflowError
-      | ContentFilterError
-      | ApiError
   }
 }
 
@@ -8004,6 +4323,40 @@ export type PtyDeleted = {
   }
 }
 
+export type QuestionV2Option = {
+  /**
+   * Display text (1-5 words, concise)
+   */
+  label: string
+  /**
+   * Explanation of choice
+   */
+  description: string
+}
+
+export type QuestionV2Info = {
+  /**
+   * Complete question
+   */
+  question: string
+  /**
+   * Very short label (max 30 chars)
+   */
+  header: string
+  /**
+   * Available choices
+   */
+  options: Array<QuestionV2Option>
+  multiple?: boolean
+  purpose?: "plan_approval"
+  custom?: boolean
+}
+
+export type QuestionV2Tool = {
+  messageID: string
+  callID: string
+}
+
 export type QuestionV2Asked = {
   id: string
   metadata?: {
@@ -8026,6 +4379,8 @@ export type QuestionV2Asked = {
     tool?: QuestionV2Tool
   }
 }
+
+export type QuestionV2Answer = Array<string>
 
 export type QuestionV2Replied = {
   id: string
@@ -8064,250 +4419,6 @@ export type QuestionV2Rejected = {
   }
 }
 
-export type TodoUpdated = {
-  id: string
-  metadata?: {
-    [key: string]: unknown
-  }
-  type: "todo.updated"
-  durable?: {
-    aggregateID: string
-    seq: number
-    version: number
-  }
-  location?: LocationRef
-  data: {
-    sessionID: string
-    todos: Array<Todo>
-  }
-}
-
-export type LspUpdated = {
-  id: string
-  metadata?: {
-    [key: string]: unknown
-  }
-  type: "lsp.updated"
-  durable?: {
-    aggregateID: string
-    seq: number
-    version: number
-  }
-  location?: LocationRef
-  data: {
-    [key: string]: unknown
-  }
-}
-
-export type PermissionAsked = {
-  id: string
-  metadata?: {
-    [key: string]: unknown
-  }
-  type: "permission.asked"
-  durable?: {
-    aggregateID: string
-    seq: number
-    version: number
-  }
-  location?: LocationRef
-  data: {
-    id: string
-    sessionID: string
-    permission: string
-    patterns: Array<string>
-    metadata: {
-      [key: string]: unknown
-    }
-    always: Array<string>
-    tool?: {
-      messageID: string
-      callID: string
-    }
-  }
-}
-
-export type PermissionReplied = {
-  id: string
-  metadata?: {
-    [key: string]: unknown
-  }
-  type: "permission.replied"
-  durable?: {
-    aggregateID: string
-    seq: number
-    version: number
-  }
-  location?: LocationRef
-  data: {
-    sessionID: string
-    requestID: string
-    reply: "once" | "always" | "reject"
-  }
-}
-
-export type TuiPromptAppend = {
-  id: string
-  metadata?: {
-    [key: string]: unknown
-  }
-  type: "tui.prompt.append"
-  durable?: {
-    aggregateID: string
-    seq: number
-    version: number
-  }
-  location?: LocationRef
-  data: {
-    text: string
-  }
-}
-
-export type TuiCommandExecute = {
-  id: string
-  metadata?: {
-    [key: string]: unknown
-  }
-  type: "tui.command.execute"
-  durable?: {
-    aggregateID: string
-    seq: number
-    version: number
-  }
-  location?: LocationRef
-  data: {
-    command:
-      | "session.list"
-      | "session.new"
-      | "session.interrupt"
-      | "session.compact"
-      | "session.page.up"
-      | "session.page.down"
-      | "session.line.up"
-      | "session.line.down"
-      | "session.half.page.up"
-      | "session.half.page.down"
-      | "session.first"
-      | "session.last"
-      | "prompt.clear"
-      | "prompt.submit"
-      | "agent.cycle"
-      | string
-  }
-}
-
-export type TuiToastShow = {
-  id: string
-  metadata?: {
-    [key: string]: unknown
-  }
-  type: "tui.toast.show"
-  durable?: {
-    aggregateID: string
-    seq: number
-    version: number
-  }
-  location?: LocationRef
-  data: {
-    title?: string
-    message: string
-    variant: "info" | "success" | "warning" | "error"
-    duration?: number
-  }
-}
-
-export type TuiSessionSelect = {
-  id: string
-  metadata?: {
-    [key: string]: unknown
-  }
-  type: "tui.session.select"
-  durable?: {
-    aggregateID: string
-    seq: number
-    version: number
-  }
-  location?: LocationRef
-  data: {
-    /**
-     * Session ID to navigate to
-     */
-    sessionID: string
-  }
-}
-
-export type McpToolsChanged = {
-  id: string
-  metadata?: {
-    [key: string]: unknown
-  }
-  type: "mcp.tools.changed"
-  durable?: {
-    aggregateID: string
-    seq: number
-    version: number
-  }
-  location?: LocationRef
-  data: {
-    server: string
-  }
-}
-
-export type McpBrowserOpenFailed = {
-  id: string
-  metadata?: {
-    [key: string]: unknown
-  }
-  type: "mcp.browser.open.failed"
-  durable?: {
-    aggregateID: string
-    seq: number
-    version: number
-  }
-  location?: LocationRef
-  data: {
-    mcpName: string
-    url: string
-  }
-}
-
-export type McpStatusChanged = {
-  id: string
-  metadata?: {
-    [key: string]: unknown
-  }
-  type: "mcp.status.changed"
-  durable?: {
-    aggregateID: string
-    seq: number
-    version: number
-  }
-  location?: LocationRef
-  data: {
-    server?: string
-  }
-}
-
-export type CommandExecuted = {
-  id: string
-  metadata?: {
-    [key: string]: unknown
-  }
-  type: "command.executed"
-  durable?: {
-    aggregateID: string
-    seq: number
-    version: number
-  }
-  location?: LocationRef
-  data: {
-    name: string
-    sessionID: string
-    arguments: string
-    messageID: string
-  }
-}
-
 export type ProjectUpdated = {
   id: string
   metadata?: {
@@ -8332,85 +4443,6 @@ export type ProjectUpdated = {
   }
 }
 
-export type SessionIdle = {
-  id: string
-  metadata?: {
-    [key: string]: unknown
-  }
-  type: "session.idle"
-  durable?: {
-    aggregateID: string
-    seq: number
-    version: number
-  }
-  location?: LocationRef
-  data: {
-    sessionID: string
-  }
-}
-
-export type MemoryCaptureActivity = {
-  id: string
-  metadata?: {
-    [key: string]: unknown
-  }
-  type: "memory.capture.activity"
-  durable?: {
-    aggregateID: string
-    seq: number
-    version: number
-  }
-  location?: LocationRef
-  data: {
-    sessionID: string
-    activity: "queued" | "running" | "completed" | "no_op" | "retry" | "failed"
-    fromTurn: number
-    throughTurn: number
-    attempt: number
-    memories?: Array<MemoryCaptureEntry>
-  }
-}
-
-export type QuestionAsked = {
-  id: string
-  metadata?: {
-    [key: string]: unknown
-  }
-  type: "question.asked"
-  durable?: {
-    aggregateID: string
-    seq: number
-    version: number
-  }
-  location?: LocationRef
-  data: {
-    id: string
-    sessionID: string
-    /**
-     * Questions to ask
-     */
-    questions: Array<QuestionInfo>
-    tool?: QuestionTool
-  }
-}
-
-export type SessionCompacted = {
-  id: string
-  metadata?: {
-    [key: string]: unknown
-  }
-  type: "session.compacted"
-  durable?: {
-    aggregateID: string
-    seq: number
-    version: number
-  }
-  location?: LocationRef
-  data: {
-    sessionID: string
-  }
-}
-
 export type VcsBranchUpdated = {
   id: string
   metadata?: {
@@ -8425,58 +4457,6 @@ export type VcsBranchUpdated = {
   location?: LocationRef
   data: {
     branch?: string
-  }
-}
-
-export type WorkspaceReady = {
-  id: string
-  metadata?: {
-    [key: string]: unknown
-  }
-  type: "workspace.ready"
-  durable?: {
-    aggregateID: string
-    seq: number
-    version: number
-  }
-  location?: LocationRef
-  data: {
-    name: string
-  }
-}
-
-export type WorkspaceFailed = {
-  id: string
-  metadata?: {
-    [key: string]: unknown
-  }
-  type: "workspace.failed"
-  durable?: {
-    aggregateID: string
-    seq: number
-    version: number
-  }
-  location?: LocationRef
-  data: {
-    message: string
-  }
-}
-
-export type WorkspaceStatus = {
-  id: string
-  metadata?: {
-    [key: string]: unknown
-  }
-  type: "workspace.status"
-  durable?: {
-    aggregateID: string
-    seq: number
-    version: number
-  }
-  location?: LocationRef
-  data: {
-    workspaceID: string
-    status: "connected" | "connecting" | "disconnected" | "error"
   }
 }
 
@@ -8515,12 +4495,47 @@ export type WorktreeFailed = {
   }
 }
 
-export type ServerConnected = {
+export type TodoUpdated = {
   id: string
   metadata?: {
     [key: string]: unknown
   }
-  type: "server.connected"
+  type: "todo.updated"
+  durable?: {
+    aggregateID: string
+    seq: number
+    version: number
+  }
+  location?: LocationRef
+  data: {
+    sessionID: string
+    todos: Array<Todo>
+  }
+}
+
+export type McpStatusChanged = {
+  id: string
+  metadata?: {
+    [key: string]: unknown
+  }
+  type: "mcp.status.changed"
+  durable?: {
+    aggregateID: string
+    seq: number
+    version: number
+  }
+  location?: LocationRef
+  data: {
+    server?: string
+  }
+}
+
+export type LspUpdated = {
+  id: string
+  metadata?: {
+    [key: string]: unknown
+  }
+  type: "lsp.updated"
   durable?: {
     aggregateID: string
     seq: number
@@ -8532,18 +4547,18 @@ export type ServerConnected = {
   }
 }
 
-export type GlobalDisposed = {
+export type V2EventServerConnected = {
   id: string
   metadata?: {
     [key: string]: unknown
   }
-  type: "global.disposed"
   durable?: {
     aggregateID: string
     seq: number
     version: number
   }
   location?: LocationRef
+  type: "server.connected"
   data: {
     [key: string]: unknown
   }
@@ -8553,6 +4568,11 @@ export type PtyShell = {
   path: string
   name: string
   acceptable: boolean
+}
+
+export type PtyTicketConnectToken = {
+  ticket: string
+  expires_in: number
 }
 
 export type QuestionV2Request = {
@@ -8601,7 +4621,27 @@ export type ProjectCopyCopy = {
   directory: string
 }
 
+export type VcsInfo = {
+  branch?: string
+  default_branch?: string
+}
+
+export type VcsFileStatus = {
+  file: string
+  additions: number
+  deletions: number
+  status: "added" | "deleted" | "modified"
+}
+
 export type VcsMode = "git" | "working" | "branch"
+
+export type VcsFileDiff = {
+  file: string
+  patch?: string
+  additions: number
+  deletions: number
+  status?: "added" | "deleted" | "modified"
+}
 
 export type VcsApplyInput = {
   patch: string
@@ -8615,6 +4655,27 @@ export type WorktreeInfo = {
   name: string
   branch?: string
   directory: string
+}
+
+export type ClaudeImportSectionId = "permissions" | "env" | "mcp" | "hooks" | "paths"
+
+export type ClaudeImportSection = {
+  id: ClaudeImportSectionId
+  count: number
+  items: Array<string>
+}
+
+export type ClaudeImportPreview = {
+  found: boolean
+  sources: Array<string>
+  sections: Array<ClaudeImportSection>
+  skipped: Array<string>
+}
+
+export type ClaudeImportApplyResult = {
+  applied: Array<ClaudeImportSection>
+  skipped: Array<string>
+  hooksFile?: string
 }
 
 export type StatusLineType = "builtin" | "command"
@@ -8728,1105 +4789,6 @@ export type StatusLineRendered = {
   warning?: string
 }
 
-export type EventModelsDevRefreshed = {
-  id: string
-  type: "models-dev.refreshed"
-  properties: {
-    [key: string]: unknown
-  }
-}
-
-export type EventIntegrationUpdated = {
-  id: string
-  type: "integration.updated"
-  properties: {
-    [key: string]: unknown
-  }
-}
-
-export type EventIntegrationConnectionUpdated = {
-  id: string
-  type: "integration.connection.updated"
-  properties: {
-    integrationID: string
-  }
-}
-
-export type EventCatalogUpdated = {
-  id: string
-  type: "catalog.updated"
-  properties: {
-    [key: string]: unknown
-  }
-}
-
-export type EventSessionCreated = {
-  id: string
-  type: "session.created"
-  properties: {
-    sessionID: string
-    info: Session
-  }
-}
-
-export type EventSessionUpdated = {
-  id: string
-  type: "session.updated"
-  properties: {
-    sessionID: string
-    info: Session
-  }
-}
-
-export type EventSessionDeleted = {
-  id: string
-  type: "session.deleted"
-  properties: {
-    sessionID: string
-    info: Session
-  }
-}
-
-export type EventMessageUpdated = {
-  id: string
-  type: "message.updated"
-  properties: {
-    sessionID: string
-    info: Message
-  }
-}
-
-export type EventMessageRemoved = {
-  id: string
-  type: "message.removed"
-  properties: {
-    sessionID: string
-    messageID: string
-  }
-}
-
-export type EventMessagePartUpdated = {
-  id: string
-  type: "message.part.updated"
-  properties: {
-    sessionID: string
-    part: Part
-    time: number
-  }
-}
-
-export type EventMessagePartRemoved = {
-  id: string
-  type: "message.part.removed"
-  properties: {
-    sessionID: string
-    messageID: string
-    partID: string
-  }
-}
-
-export type EventSessionNextHistoryCopyStarted = {
-  id: string
-  type: "session.next.history.copy.started"
-  properties: {
-    timestamp: number
-    sessionID: string
-    source: {
-      sessionID: string
-      created: string
-      revision: number
-    }
-    count: number
-  }
-}
-
-export type EventSessionNextHistoryCopyMessage = {
-  id: string
-  type: "session.next.history.copy.message"
-  properties: {
-    timestamp: number
-    sessionID: string
-    source: {
-      sessionID: string
-      created: string
-      revision: number
-    }
-    sourceMessageID: string
-    message: SessionMessage
-  }
-}
-
-export type EventSessionNextHistoryCopyCompleted = {
-  id: string
-  type: "session.next.history.copy.completed"
-  properties: {
-    timestamp: number
-    sessionID: string
-    source: {
-      sessionID: string
-      created: string
-      revision: number
-    }
-    count: number
-    todos: Array<Todo>
-  }
-}
-
-export type EventSessionNextAgentSwitched = {
-  id: string
-  type: "session.next.agent.switched"
-  properties: {
-    timestamp: number
-    sessionID: string
-    messageID: string
-    agent: string
-  }
-}
-
-export type EventSessionNextModelSwitched = {
-  id: string
-  type: "session.next.model.switched"
-  properties: {
-    timestamp: number
-    sessionID: string
-    messageID: string
-    model: ModelRef
-  }
-}
-
-export type EventSessionNextMoved = {
-  id: string
-  type: "session.next.moved"
-  properties: {
-    timestamp: number
-    sessionID: string
-    location: LocationRef
-    subdirectory?: string
-  }
-}
-
-export type EventSessionNextPrompted = {
-  id: string
-  type: "session.next.prompted"
-  properties: {
-    timestamp: number
-    sessionID: string
-    messageID: string
-    prompt: Prompt
-    delivery: "steer" | "queue"
-    origin?: SessionInputOrigin1
-    executionPolicy?: SessionInputExecutionPolicy
-    peerSender?: SessionNextEventPeerSender
-  }
-}
-
-export type EventSessionNextPromptAdmitted = {
-  id: string
-  type: "session.next.prompt.admitted"
-  properties: {
-    timestamp: number
-    sessionID: string
-    messageID: string
-    prompt: Prompt
-    delivery: "steer" | "queue"
-    origin?: SessionInputOrigin1
-    executionPolicy?: SessionInputExecutionPolicy
-    peerSender?: SessionNextEventPeerSender
-  }
-}
-
-export type EventSessionNextPromptWithdrawn = {
-  id: string
-  type: "session.next.prompt.withdrawn"
-  properties: {
-    timestamp: number
-    sessionID: string
-    messageID: string
-  }
-}
-
-export type EventSessionNextInputExecutionSettled = {
-  id: string
-  type: "session.next.input.execution.settled"
-  properties: {
-    timestamp: number
-    sessionID: string
-    messageID: string
-    status: "completed" | "failed" | "interrupted" | "superseded"
-    reason:
-      | "completed"
-      | "provider_error"
-      | "turn_limit"
-      | "budget_limit"
-      | "interrupted"
-      | "process_restart"
-      | "superseded"
-      | "withdrawn"
-      | "unavailable"
-    finish?: string
-    usageIncomplete: boolean
-  }
-}
-
-export type EventSessionNextContextUpdated = {
-  id: string
-  type: "session.next.context.updated"
-  properties: {
-    timestamp: number
-    sessionID: string
-    messageID: string
-    text: string
-  }
-}
-
-export type EventSessionNextSynthetic = {
-  id: string
-  type: "session.next.synthetic"
-  properties: {
-    timestamp: number
-    sessionID: string
-    messageID: string
-    text: string
-  }
-}
-
-export type EventSessionNextShellStarted = {
-  id: string
-  type: "session.next.shell.started"
-  properties: {
-    timestamp: number
-    sessionID: string
-    messageID: string
-    callID: string
-    command: string
-  }
-}
-
-export type EventSessionNextShellEnded = {
-  id: string
-  type: "session.next.shell.ended"
-  properties: {
-    timestamp: number
-    sessionID: string
-    callID: string
-    output: string
-  }
-}
-
-export type EventSessionNextStepStarted = {
-  id: string
-  type: "session.next.step.started"
-  properties: {
-    timestamp: number
-    sessionID: string
-    assistantMessageID: string
-    agent: string
-    model: ModelRef
-    snapshot?: string
-  }
-}
-
-export type EventSessionNextStepEnded = {
-  id: string
-  type: "session.next.step.ended"
-  properties: {
-    timestamp: number
-    sessionID: string
-    assistantMessageID: string
-    finish: string
-    cost: number
-    tokens: {
-      input: number
-      output: number
-      reasoning: number
-      cache: {
-        read: number
-        write: number
-      }
-    }
-    snapshot?: string
-    files?: Array<string>
-  }
-}
-
-export type EventSessionNextStepFailed = {
-  id: string
-  type: "session.next.step.failed"
-  properties: {
-    timestamp: number
-    sessionID: string
-    assistantMessageID: string
-    error: SessionErrorUnknown
-  }
-}
-
-export type EventSessionNextTextStarted = {
-  id: string
-  type: "session.next.text.started"
-  properties: {
-    timestamp: number
-    sessionID: string
-    assistantMessageID: string
-    textID: string
-  }
-}
-
-export type EventSessionNextTextDelta = {
-  id: string
-  type: "session.next.text.delta"
-  properties: {
-    timestamp: number
-    sessionID: string
-    assistantMessageID: string
-    textID: string
-    delta: string
-  }
-}
-
-export type EventSessionNextTextEnded = {
-  id: string
-  type: "session.next.text.ended"
-  properties: {
-    timestamp: number
-    sessionID: string
-    assistantMessageID: string
-    textID: string
-    text: string
-  }
-}
-
-export type EventSessionNextReasoningStarted = {
-  id: string
-  type: "session.next.reasoning.started"
-  properties: {
-    timestamp: number
-    sessionID: string
-    assistantMessageID: string
-    reasoningID: string
-    providerMetadata?: LlmProviderMetadata
-  }
-}
-
-export type EventSessionNextReasoningDelta = {
-  id: string
-  type: "session.next.reasoning.delta"
-  properties: {
-    timestamp: number
-    sessionID: string
-    assistantMessageID: string
-    reasoningID: string
-    delta: string
-  }
-}
-
-export type EventSessionNextReasoningEnded = {
-  id: string
-  type: "session.next.reasoning.ended"
-  properties: {
-    timestamp: number
-    sessionID: string
-    assistantMessageID: string
-    reasoningID: string
-    text: string
-    providerMetadata?: LlmProviderMetadata
-  }
-}
-
-export type EventSessionNextToolInputStarted = {
-  id: string
-  type: "session.next.tool.input.started"
-  properties: {
-    timestamp: number
-    sessionID: string
-    assistantMessageID: string
-    callID: string
-    name: string
-  }
-}
-
-export type EventSessionNextToolInputDelta = {
-  id: string
-  type: "session.next.tool.input.delta"
-  properties: {
-    timestamp: number
-    sessionID: string
-    assistantMessageID: string
-    callID: string
-    delta: string
-  }
-}
-
-export type EventSessionNextToolInputEnded = {
-  id: string
-  type: "session.next.tool.input.ended"
-  properties: {
-    timestamp: number
-    sessionID: string
-    assistantMessageID: string
-    callID: string
-    text: string
-  }
-}
-
-export type EventSessionNextToolCalled = {
-  id: string
-  type: "session.next.tool.called"
-  properties: {
-    timestamp: number
-    sessionID: string
-    assistantMessageID: string
-    callID: string
-    tool: string
-    input: {
-      [key: string]: unknown
-    }
-    provider: {
-      executed: boolean
-      metadata?: LlmProviderMetadata
-    }
-  }
-}
-
-export type EventSessionNextToolProgress = {
-  id: string
-  type: "session.next.tool.progress"
-  properties: {
-    timestamp: number
-    sessionID: string
-    assistantMessageID: string
-    callID: string
-    structured: {
-      [key: string]: unknown
-    }
-    content: Array<LlmToolContent>
-  }
-}
-
-export type EventSessionNextToolSuccess = {
-  id: string
-  type: "session.next.tool.success"
-  properties: {
-    timestamp: number
-    sessionID: string
-    assistantMessageID: string
-    callID: string
-    structured: {
-      [key: string]: unknown
-    }
-    content: Array<LlmToolContent>
-    outputPaths?: Array<string>
-    result?: unknown
-    provider: {
-      executed: boolean
-      metadata?: LlmProviderMetadata
-    }
-  }
-}
-
-export type EventSessionNextToolFailed = {
-  id: string
-  type: "session.next.tool.failed"
-  properties: {
-    timestamp: number
-    sessionID: string
-    assistantMessageID: string
-    callID: string
-    error: SessionErrorUnknown
-    result?: unknown
-    provider: {
-      executed: boolean
-      metadata?: LlmProviderMetadata
-    }
-  }
-}
-
-export type EventSessionNextRetried = {
-  id: string
-  type: "session.next.retried"
-  properties: {
-    timestamp: number
-    sessionID: string
-    attempt: number
-    error: SessionNextRetryError
-  }
-}
-
-export type EventSessionNextCompactionStarted = {
-  id: string
-  type: "session.next.compaction.started"
-  properties: {
-    timestamp: number
-    sessionID: string
-    messageID: string
-    reason: "auto" | "manual"
-  }
-}
-
-export type EventSessionNextCompactionDelta = {
-  id: string
-  type: "session.next.compaction.delta"
-  properties: {
-    timestamp: number
-    sessionID: string
-    messageID: string
-    text: string
-  }
-}
-
-export type EventSessionNextCompactionEnded = {
-  id: string
-  type: "session.next.compaction.ended"
-  properties: {
-    timestamp: number
-    sessionID: string
-    messageID: string
-    reason: "auto" | "manual"
-    text: string
-    recent: string
-    files?: Array<PromptFileAttachment>
-    imageFiles?: Array<string>
-  }
-}
-
-export type EventSessionNextRevertStaged = {
-  id: string
-  type: "session.next.revert.staged"
-  properties: {
-    timestamp: number
-    sessionID: string
-    revert: RevertState
-  }
-}
-
-export type EventSessionNextRevertCleared = {
-  id: string
-  type: "session.next.revert.cleared"
-  properties: {
-    timestamp: number
-    sessionID: string
-  }
-}
-
-export type EventSessionNextRevertCommitted = {
-  id: string
-  type: "session.next.revert.committed"
-  properties: {
-    timestamp: number
-    sessionID: string
-    messageID: string
-  }
-}
-
-export type EventMessagePartDelta = {
-  id: string
-  type: "message.part.delta"
-  properties: {
-    sessionID: string
-    messageID: string
-    partID: string
-    field: string
-    delta: string
-  }
-}
-
-export type EventSessionDiff = {
-  id: string
-  type: "session.diff"
-  properties: {
-    sessionID: string
-    diff: Array<SnapshotFileDiff>
-  }
-}
-
-export type EventSessionError = {
-  id: string
-  type: "session.error"
-  properties: {
-    sessionID?: string
-    error?:
-      | ProviderAuthError
-      | UnknownError
-      | MessageOutputLengthError
-      | MessageAbortedError
-      | StructuredOutputError
-      | ContextOverflowError
-      | ContentFilterError
-      | ApiError
-  }
-}
-
-export type EventCodeReviewStarted = {
-  id: string
-  type: "code_review.started"
-  properties: {
-    sessionID: string
-    reviewID: string
-    revision: number
-    status: "admitted" | "capturing" | "running" | "completed" | "failed" | "cancelled" | "interrupted"
-  }
-}
-
-export type EventCodeReviewUpdated = {
-  id: string
-  type: "code_review.updated"
-  properties: {
-    sessionID: string
-    reviewID: string
-    revision: number
-    status: "admitted" | "capturing" | "running" | "completed" | "failed" | "cancelled" | "interrupted"
-  }
-}
-
-export type EventCodeReviewFinished = {
-  id: string
-  type: "code_review.finished"
-  properties: {
-    sessionID: string
-    reviewID: string
-    revision: number
-    status: "admitted" | "capturing" | "running" | "completed" | "failed" | "cancelled" | "interrupted"
-  }
-}
-
-export type EventMcpElicitationRequested = {
-  id: string
-  type: "mcp.elicitation.requested"
-  properties: {
-    id: string
-    sessionID: string
-    assistantMessageID: string
-    toolCallID: string
-    server: string
-    message: string
-    form: McpElicitationForm
-    createdAt: number
-    deadlineAt: number
-    status: "pending"
-  }
-}
-
-export type EventMcpElicitationSettled = {
-  id: string
-  type: "mcp.elicitation.settled"
-  properties: {
-    sessionID: string
-    requestID: string
-    server: string
-    action: "accept" | "decline" | "cancel"
-    reason:
-      | "replied"
-      | "dismissed"
-      | "server_cancelled"
-      | "interrupted"
-      | "timed_out"
-      | "call_completed"
-      | "disconnected"
-  }
-}
-
-export type EventFileEdited = {
-  id: string
-  type: "file.edited"
-  properties: {
-    file: string
-  }
-}
-
-export type EventReferenceUpdated = {
-  id: string
-  type: "reference.updated"
-  properties: {
-    [key: string]: unknown
-  }
-}
-
-export type EventPermissionV2Asked = {
-  id: string
-  type: "permission.v2.asked"
-  properties: {
-    id: string
-    sessionID: string
-    action: string
-    resources: Array<string>
-    save?: Array<string>
-    metadata?: {
-      [key: string]: unknown
-    }
-    source?: PermissionV2Source
-    review?: {
-      status: "reviewing" | "ask_manual"
-      reason?: string
-    }
-  }
-}
-
-export type EventPermissionV2Replied = {
-  id: string
-  type: "permission.v2.replied"
-  properties: {
-    sessionID: string
-    requestID: string
-    reply: PermissionV2Reply
-  }
-}
-
-export type EventPermissionReviewStarted = {
-  id: string
-  type: "permission.review.started"
-  properties: {
-    sessionID: string
-    requestID: string
-    model?: string
-  }
-}
-
-export type EventPermissionReviewSettled = {
-  id: string
-  type: "permission.review.settled"
-  properties: {
-    sessionID: string
-    requestID: string
-    model?: string
-    outcome: "allowed_once" | "ask_manual" | "superseded"
-    reason: string
-  }
-}
-
-export type EventPermissionReviewModeChanged = {
-  id: string
-  type: "permission.review.mode.changed"
-  properties: {
-    sessionID: string
-    mode: PermissionReviewMode
-    revision: number
-  }
-}
-
-export type EventPluginAdded = {
-  id: string
-  type: "plugin.added"
-  properties: {
-    id: string
-  }
-}
-
-export type EventProjectDirectoriesUpdated = {
-  id: string
-  type: "project.directories.updated"
-  properties: {
-    projectID: string
-  }
-}
-
-export type EventFileWatcherUpdated = {
-  id: string
-  type: "file.watcher.updated"
-  properties: {
-    file: string
-    event: "add" | "change" | "unlink"
-  }
-}
-
-export type EventPtyCreated = {
-  id: string
-  type: "pty.created"
-  properties: {
-    info: Pty
-  }
-}
-
-export type EventPtyUpdated = {
-  id: string
-  type: "pty.updated"
-  properties: {
-    info: Pty
-  }
-}
-
-export type EventPtyExited = {
-  id: string
-  type: "pty.exited"
-  properties: {
-    id: string
-    exitCode: number
-  }
-}
-
-export type EventPtyDeleted = {
-  id: string
-  type: "pty.deleted"
-  properties: {
-    id: string
-  }
-}
-
-export type EventQuestionV2Asked = {
-  id: string
-  type: "question.v2.asked"
-  properties: {
-    id: string
-    sessionID: string
-    /**
-     * Questions to ask
-     */
-    questions: Array<QuestionV2Info>
-    tool?: QuestionV2Tool
-  }
-}
-
-export type EventQuestionV2Replied = {
-  id: string
-  type: "question.v2.replied"
-  properties: {
-    sessionID: string
-    requestID: string
-    answers: Array<QuestionV2Answer>
-  }
-}
-
-export type EventQuestionV2Rejected = {
-  id: string
-  type: "question.v2.rejected"
-  properties: {
-    sessionID: string
-    requestID: string
-  }
-}
-
-export type EventTodoUpdated = {
-  id: string
-  type: "todo.updated"
-  properties: {
-    sessionID: string
-    todos: Array<Todo>
-  }
-}
-
-export type EventLspUpdated = {
-  id: string
-  type: "lsp.updated"
-  properties: {
-    [key: string]: unknown
-  }
-}
-
-export type EventPermissionAsked = {
-  id: string
-  type: "permission.asked"
-  properties: {
-    id: string
-    sessionID: string
-    permission: string
-    patterns: Array<string>
-    metadata: {
-      [key: string]: unknown
-    }
-    always: Array<string>
-    tool?: {
-      messageID: string
-      callID: string
-    }
-  }
-}
-
-export type EventPermissionReplied = {
-  id: string
-  type: "permission.replied"
-  properties: {
-    sessionID: string
-    requestID: string
-    reply: "once" | "always" | "reject"
-  }
-}
-
-export type EventMcpToolsChanged = {
-  id: string
-  type: "mcp.tools.changed"
-  properties: {
-    server: string
-  }
-}
-
-export type EventMcpBrowserOpenFailed = {
-  id: string
-  type: "mcp.browser.open.failed"
-  properties: {
-    mcpName: string
-    url: string
-  }
-}
-
-export type EventMcpStatusChanged = {
-  id: string
-  type: "mcp.status.changed"
-  properties: {
-    server?: string
-  }
-}
-
-export type EventCommandExecuted = {
-  id: string
-  type: "command.executed"
-  properties: {
-    name: string
-    sessionID: string
-    arguments: string
-    messageID: string
-  }
-}
-
-export type EventProjectUpdated = {
-  id: string
-  type: "project.updated"
-  properties: {
-    id: string
-    worktree: string
-    vcs?: ProjectVcs
-    name?: string
-    icon?: ProjectIcon
-    commands?: ProjectCommands
-    time: ProjectTime
-    sandboxes: Array<string>
-  }
-}
-
-export type EventSessionStatus = {
-  id: string
-  type: "session.status"
-  properties: {
-    sessionID: string
-    status: SessionStatus
-  }
-}
-
-export type EventSessionIdle = {
-  id: string
-  type: "session.idle"
-  properties: {
-    sessionID: string
-  }
-}
-
-export type EventMemoryCaptureActivity = {
-  id: string
-  type: "memory.capture.activity"
-  properties: {
-    sessionID: string
-    activity: "queued" | "running" | "completed" | "no_op" | "retry" | "failed"
-    fromTurn: number
-    throughTurn: number
-    attempt: number
-    memories?: Array<MemoryCaptureEntry>
-  }
-}
-
-export type EventQuestionAsked = {
-  id: string
-  type: "question.asked"
-  properties: {
-    id: string
-    sessionID: string
-    /**
-     * Questions to ask
-     */
-    questions: Array<QuestionInfo>
-    tool?: QuestionTool
-  }
-}
-
-export type EventQuestionReplied = {
-  id: string
-  type: "question.replied"
-  properties: {
-    sessionID: string
-    requestID: string
-    answers: Array<QuestionAnswer>
-  }
-}
-
-export type EventQuestionRejected = {
-  id: string
-  type: "question.rejected"
-  properties: {
-    sessionID: string
-    requestID: string
-  }
-}
-
-export type EventSessionCompacted = {
-  id: string
-  type: "session.compacted"
-  properties: {
-    sessionID: string
-  }
-}
-
-export type EventVcsBranchUpdated = {
-  id: string
-  type: "vcs.branch.updated"
-  properties: {
-    branch?: string
-  }
-}
-
-export type EventWorkspaceReady = {
-  id: string
-  type: "workspace.ready"
-  properties: {
-    name: string
-  }
-}
-
-export type EventWorkspaceFailed = {
-  id: string
-  type: "workspace.failed"
-  properties: {
-    message: string
-  }
-}
-
-export type EventWorkspaceStatus = {
-  id: string
-  type: "workspace.status"
-  properties: {
-    workspaceID: string
-    status: "connected" | "connecting" | "disconnected" | "error"
-  }
-}
-
-export type EventWorktreeReady = {
-  id: string
-  type: "worktree.ready"
-  properties: {
-    name: string
-    branch?: string
-  }
-}
-
-export type EventWorktreeFailed = {
-  id: string
-  type: "worktree.failed"
-  properties: {
-    message: string
-  }
-}
-
-export type EventServerConnected = {
-  id: string
-  type: "server.connected"
-  properties: {
-    [key: string]: unknown
-  }
-}
-
-export type EventGlobalDisposed = {
-  id: string
-  type: "global.disposed"
-  properties: {
-    [key: string]: unknown
-  }
-}
-
 export type CredentialOAuth = {
   type: "oauth"
   methodID: string
@@ -9865,5844 +4827,6 @@ export type SkillV2EmbeddedSource = {
   type: "embedded"
   skill: SkillV2Info
 }
-
-export type BadRequestError = {
-  name: "BadRequest"
-  data: {
-    message: string
-    kind?: "Params" | "Headers" | "Query" | "Body" | "Payload"
-  }
-}
-
-export type AuthRemoveData = {
-  body?: never
-  path: {
-    providerID: string
-  }
-  query?: never
-  url: "/auth/{providerID}"
-}
-
-export type AuthRemoveErrors = {
-  /**
-   * BadRequest | InvalidRequestError
-   */
-  400: EffectHttpApiErrorBadRequest | InvalidRequestError
-}
-
-export type AuthRemoveError = AuthRemoveErrors[keyof AuthRemoveErrors]
-
-export type AuthRemoveResponses = {
-  /**
-   * Successfully removed authentication credentials
-   */
-  200: boolean
-}
-
-export type AuthRemoveResponse = AuthRemoveResponses[keyof AuthRemoveResponses]
-
-export type AuthSetData = {
-  body?: Auth
-  path: {
-    providerID: string
-  }
-  query?: never
-  url: "/auth/{providerID}"
-}
-
-export type AuthSetErrors = {
-  /**
-   * BadRequest | InvalidRequestError
-   */
-  400: EffectHttpApiErrorBadRequest | InvalidRequestError
-}
-
-export type AuthSetError = AuthSetErrors[keyof AuthSetErrors]
-
-export type AuthSetResponses = {
-  /**
-   * Successfully set authentication credentials
-   */
-  200: boolean
-}
-
-export type AuthSetResponse = AuthSetResponses[keyof AuthSetResponses]
-
-export type AppLogData = {
-  body?: {
-    /**
-     * Service name for the log entry
-     */
-    service: string
-    /**
-     * Log level
-     */
-    level: "debug" | "info" | "error" | "warn"
-    /**
-     * Log message
-     */
-    message: string
-    extra?: {
-      [key: string]: unknown
-    }
-  }
-  path?: never
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/log"
-}
-
-export type AppLogErrors = {
-  /**
-   * BadRequest | InvalidRequestError
-   */
-  400: EffectHttpApiErrorBadRequest | InvalidRequestError
-}
-
-export type AppLogError = AppLogErrors[keyof AppLogErrors]
-
-export type AppLogResponses = {
-  /**
-   * Log entry written successfully
-   */
-  200: boolean
-}
-
-export type AppLogResponse = AppLogResponses[keyof AppLogResponses]
-
-export type ExperimentalControlPlaneMoveSessionData = {
-  body?: {
-    sessionID: string
-    destination: MoveSessionDestination
-    moveChanges?: boolean
-  }
-  path?: never
-  query?: never
-  url: "/experimental/control-plane/move-session"
-}
-
-export type ExperimentalControlPlaneMoveSessionErrors = {
-  /**
-   * MoveSessionError | InvalidRequestError
-   */
-  400: MoveSessionError | InvalidRequestError
-}
-
-export type ExperimentalControlPlaneMoveSessionError =
-  ExperimentalControlPlaneMoveSessionErrors[keyof ExperimentalControlPlaneMoveSessionErrors]
-
-export type ExperimentalControlPlaneMoveSessionResponses = {
-  /**
-   * Session moved
-   */
-  204: void
-}
-
-export type ExperimentalControlPlaneMoveSessionResponse =
-  ExperimentalControlPlaneMoveSessionResponses[keyof ExperimentalControlPlaneMoveSessionResponses]
-
-export type GlobalHealthData = {
-  body?: never
-  path?: never
-  query?: never
-  url: "/global/health"
-}
-
-export type GlobalHealthErrors = {
-  /**
-   * Bad request
-   */
-  400: BadRequestError
-}
-
-export type GlobalHealthError = GlobalHealthErrors[keyof GlobalHealthErrors]
-
-export type GlobalHealthResponses = {
-  /**
-   * Health information
-   */
-  200: {
-    healthy: true
-    version: string
-  }
-}
-
-export type GlobalHealthResponse = GlobalHealthResponses[keyof GlobalHealthResponses]
-
-export type GlobalEventData = {
-  body?: never
-  path?: never
-  query?: never
-  url: "/global/event"
-}
-
-export type GlobalEventErrors = {
-  /**
-   * Bad request
-   */
-  400: BadRequestError
-}
-
-export type GlobalEventError = GlobalEventErrors[keyof GlobalEventErrors]
-
-export type GlobalEventResponses = {
-  /**
-   * Event stream
-   */
-  200: GlobalEvent
-}
-
-export type GlobalEventResponse = GlobalEventResponses[keyof GlobalEventResponses]
-
-export type GlobalConfigGetData = {
-  body?: never
-  path?: never
-  query?: never
-  url: "/global/config"
-}
-
-export type GlobalConfigGetErrors = {
-  /**
-   * Bad request
-   */
-  400: BadRequestError
-}
-
-export type GlobalConfigGetError = GlobalConfigGetErrors[keyof GlobalConfigGetErrors]
-
-export type GlobalConfigGetResponses = {
-  /**
-   * Get global config info
-   */
-  200: Config
-}
-
-export type GlobalConfigGetResponse = GlobalConfigGetResponses[keyof GlobalConfigGetResponses]
-
-export type GlobalConfigUpdateData = {
-  body?: Config
-  path?: never
-  query?: never
-  url: "/global/config"
-}
-
-export type GlobalConfigUpdateErrors = {
-  /**
-   * BadRequest | InvalidRequestError
-   */
-  400: EffectHttpApiErrorBadRequest | InvalidRequestError
-}
-
-export type GlobalConfigUpdateError = GlobalConfigUpdateErrors[keyof GlobalConfigUpdateErrors]
-
-export type GlobalConfigUpdateResponses = {
-  /**
-   * Successfully updated global config
-   */
-  200: Config
-}
-
-export type GlobalConfigUpdateResponse = GlobalConfigUpdateResponses[keyof GlobalConfigUpdateResponses]
-
-export type GlobalDisposeData = {
-  body?: never
-  path?: never
-  query?: never
-  url: "/global/dispose"
-}
-
-export type GlobalDisposeErrors = {
-  /**
-   * Bad request
-   */
-  400: BadRequestError
-}
-
-export type GlobalDisposeError = GlobalDisposeErrors[keyof GlobalDisposeErrors]
-
-export type GlobalDisposeResponses = {
-  /**
-   * Global disposed
-   */
-  200: boolean
-}
-
-export type GlobalDisposeResponse = GlobalDisposeResponses[keyof GlobalDisposeResponses]
-
-export type EventSubscribeData = {
-  body?: never
-  path?: never
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/event"
-}
-
-export type EventSubscribeResponses = {
-  /**
-   * Event stream
-   */
-  200: Event
-}
-
-export type EventSubscribeResponse = EventSubscribeResponses[keyof EventSubscribeResponses]
-
-export type ConfigGetData = {
-  body?: never
-  path?: never
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/config"
-}
-
-export type ConfigGetErrors = {
-  /**
-   * Bad request
-   */
-  400: BadRequestError
-}
-
-export type ConfigGetError = ConfigGetErrors[keyof ConfigGetErrors]
-
-export type ConfigGetResponses = {
-  /**
-   * Get config info
-   */
-  200: Config
-}
-
-export type ConfigGetResponse = ConfigGetResponses[keyof ConfigGetResponses]
-
-export type ConfigUpdateData = {
-  body?: Config
-  path?: never
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/config"
-}
-
-export type ConfigUpdateErrors = {
-  /**
-   * BadRequest | InvalidRequestError
-   */
-  400: EffectHttpApiErrorBadRequest | InvalidRequestError
-}
-
-export type ConfigUpdateError = ConfigUpdateErrors[keyof ConfigUpdateErrors]
-
-export type ConfigUpdateResponses = {
-  /**
-   * Successfully updated config
-   */
-  200: Config
-}
-
-export type ConfigUpdateResponse = ConfigUpdateResponses[keyof ConfigUpdateResponses]
-
-export type ConfigClaudeImportPreviewData = {
-  body?: never
-  path?: never
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/config/import-claude"
-}
-
-export type ConfigClaudeImportPreviewErrors = {
-  /**
-   * Bad request
-   */
-  400: BadRequestError
-}
-
-export type ConfigClaudeImportPreviewError = ConfigClaudeImportPreviewErrors[keyof ConfigClaudeImportPreviewErrors]
-
-export type ConfigClaudeImportPreviewResponses = {
-  /**
-   * Claude settings found under ~/.claude
-   */
-  200: ClaudeImportPreview
-}
-
-export type ConfigClaudeImportPreviewResponse =
-  ConfigClaudeImportPreviewResponses[keyof ConfigClaudeImportPreviewResponses]
-
-export type ConfigClaudeImportApplyData = {
-  body?: {
-    sections: Array<ClaudeImportSectionId>
-  }
-  path?: never
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/config/import-claude"
-}
-
-export type ConfigClaudeImportApplyErrors = {
-  /**
-   * Bad request
-   */
-  400: BadRequestError
-}
-
-export type ConfigClaudeImportApplyError = ConfigClaudeImportApplyErrors[keyof ConfigClaudeImportApplyErrors]
-
-export type ConfigClaudeImportApplyResponses = {
-  /**
-   * Imported sections
-   */
-  200: ClaudeImportApplyResult
-}
-
-export type ConfigClaudeImportApplyResponse = ConfigClaudeImportApplyResponses[keyof ConfigClaudeImportApplyResponses]
-
-export type ConfigProvidersData = {
-  body?: never
-  path?: never
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/config/providers"
-}
-
-export type ConfigProvidersErrors = {
-  /**
-   * Bad request
-   */
-  400: BadRequestError
-}
-
-export type ConfigProvidersError = ConfigProvidersErrors[keyof ConfigProvidersErrors]
-
-export type ConfigProvidersResponses = {
-  /**
-   * List of providers
-   */
-  200: {
-    providers: Array<Provider>
-    default: {
-      [key: string]: string
-    }
-  }
-}
-
-export type ConfigProvidersResponse = ConfigProvidersResponses[keyof ConfigProvidersResponses]
-
-export type ExperimentalHooksData = {
-  body?: never
-  path?: never
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/hooks"
-}
-
-export type ExperimentalHooksErrors = {
-  /**
-   * Bad request
-   */
-  400: BadRequestError
-  /**
-   * ServiceUnavailableError
-   */
-  503: ServiceUnavailableError
-}
-
-export type ExperimentalHooksError = ExperimentalHooksErrors[keyof ExperimentalHooksErrors]
-
-export type ExperimentalHooksResponses = {
-  /**
-   * HostHooks.Inspection
-   */
-  200: HostHooksInspection
-}
-
-export type ExperimentalHooksResponse = ExperimentalHooksResponses[keyof ExperimentalHooksResponses]
-
-export type ExperimentalCapabilitiesGetData = {
-  body?: never
-  path?: never
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/experimental/capabilities"
-}
-
-export type ExperimentalCapabilitiesGetErrors = {
-  /**
-   * Bad request
-   */
-  400: BadRequestError
-}
-
-export type ExperimentalCapabilitiesGetError =
-  ExperimentalCapabilitiesGetErrors[keyof ExperimentalCapabilitiesGetErrors]
-
-export type ExperimentalCapabilitiesGetResponses = {
-  /**
-   * Experimental capabilities
-   */
-  200: ExperimentalCapabilities
-}
-
-export type ExperimentalCapabilitiesGetResponse =
-  ExperimentalCapabilitiesGetResponses[keyof ExperimentalCapabilitiesGetResponses]
-
-export type ToolListData = {
-  body?: never
-  path?: never
-  query: {
-    directory?: string
-    workspace?: string
-    provider: string
-    model: string
-    sessionID?: string
-  }
-  url: "/experimental/tool"
-}
-
-export type ToolListErrors = {
-  /**
-   * BadRequest | InvalidRequestError
-   */
-  400: EffectHttpApiErrorBadRequest | InvalidRequestError
-  /**
-   * NotFoundError
-   */
-  404: NotFoundError
-}
-
-export type ToolListError = ToolListErrors[keyof ToolListErrors]
-
-export type ToolListResponses = {
-  /**
-   * Tools
-   */
-  200: ToolList
-}
-
-export type ToolListResponse = ToolListResponses[keyof ToolListResponses]
-
-export type ToolIdsData = {
-  body?: never
-  path?: never
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/experimental/tool/ids"
-}
-
-export type ToolIdsErrors = {
-  /**
-   * BadRequest | InvalidRequestError
-   */
-  400: EffectHttpApiErrorBadRequest | InvalidRequestError
-}
-
-export type ToolIdsError = ToolIdsErrors[keyof ToolIdsErrors]
-
-export type ToolIdsResponses = {
-  /**
-   * Tool IDs
-   */
-  200: ToolIds
-}
-
-export type ToolIdsResponse = ToolIdsResponses[keyof ToolIdsResponses]
-
-export type WorktreeRemoveData = {
-  body?: WorktreeRemoveInput
-  path?: never
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/experimental/worktree"
-}
-
-export type WorktreeRemoveErrors = {
-  /**
-   * WorktreeError | InvalidRequestError
-   */
-  400: WorktreeError | InvalidRequestError
-}
-
-export type WorktreeRemoveError = WorktreeRemoveErrors[keyof WorktreeRemoveErrors]
-
-export type WorktreeRemoveResponses = {
-  /**
-   * Worktree removed
-   */
-  200: boolean
-}
-
-export type WorktreeRemoveResponse = WorktreeRemoveResponses[keyof WorktreeRemoveResponses]
-
-export type WorktreeListData = {
-  body?: never
-  path?: never
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/experimental/worktree"
-}
-
-export type WorktreeListErrors = {
-  /**
-   * WorktreeError | InvalidRequestError
-   */
-  400: WorktreeError | InvalidRequestError
-}
-
-export type WorktreeListError = WorktreeListErrors[keyof WorktreeListErrors]
-
-export type WorktreeListResponses = {
-  /**
-   * List of worktree directories
-   */
-  200: Array<string>
-}
-
-export type WorktreeListResponse = WorktreeListResponses[keyof WorktreeListResponses]
-
-export type WorktreeCreateData = {
-  body?: WorktreeCreateInput
-  path?: never
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/experimental/worktree"
-}
-
-export type WorktreeCreateErrors = {
-  /**
-   * WorktreeError | InvalidRequestError
-   */
-  400: WorktreeError | InvalidRequestError
-}
-
-export type WorktreeCreateError = WorktreeCreateErrors[keyof WorktreeCreateErrors]
-
-export type WorktreeCreateResponses = {
-  /**
-   * Worktree created
-   */
-  200: Worktree
-}
-
-export type WorktreeCreateResponse = WorktreeCreateResponses[keyof WorktreeCreateResponses]
-
-export type WorktreeResetData = {
-  body?: WorktreeResetInput
-  path?: never
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/experimental/worktree/reset"
-}
-
-export type WorktreeResetErrors = {
-  /**
-   * WorktreeError | InvalidRequestError
-   */
-  400: WorktreeError | InvalidRequestError
-}
-
-export type WorktreeResetError = WorktreeResetErrors[keyof WorktreeResetErrors]
-
-export type WorktreeResetResponses = {
-  /**
-   * Worktree reset
-   */
-  200: boolean
-}
-
-export type WorktreeResetResponse = WorktreeResetResponses[keyof WorktreeResetResponses]
-
-export type ExperimentalSessionListData = {
-  body?: never
-  path?: never
-  query?: {
-    directory?: string
-    workspace?: string
-    roots?: boolean | "true" | "false"
-    start?: number
-    cursor?: number
-    search?: string
-    limit?: number
-    archived?: boolean | "true" | "false"
-  }
-  url: "/experimental/session"
-}
-
-export type ExperimentalSessionListErrors = {
-  /**
-   * Bad request
-   */
-  400: BadRequestError
-}
-
-export type ExperimentalSessionListError = ExperimentalSessionListErrors[keyof ExperimentalSessionListErrors]
-
-export type ExperimentalSessionListResponses = {
-  /**
-   * List of sessions
-   */
-  200: Array<GlobalSession>
-}
-
-export type ExperimentalSessionListResponse = ExperimentalSessionListResponses[keyof ExperimentalSessionListResponses]
-
-export type ExperimentalSessionBackgroundData = {
-  body?: never
-  path: {
-    sessionID: string
-  }
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/experimental/session/{sessionID}/background"
-}
-
-export type ExperimentalSessionBackgroundErrors = {
-  /**
-   * BadRequest | InvalidRequestError
-   */
-  400: EffectHttpApiErrorBadRequest | InvalidRequestError
-}
-
-export type ExperimentalSessionBackgroundError =
-  ExperimentalSessionBackgroundErrors[keyof ExperimentalSessionBackgroundErrors]
-
-export type ExperimentalSessionBackgroundResponses = {
-  /**
-   * Backgrounded foreground tasks
-   */
-  200: boolean
-}
-
-export type ExperimentalSessionBackgroundResponse =
-  ExperimentalSessionBackgroundResponses[keyof ExperimentalSessionBackgroundResponses]
-
-export type ExperimentalTaskListData = {
-  body?: never
-  path: {
-    sessionID: string
-  }
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/experimental/session/{sessionID}/task"
-}
-
-export type ExperimentalTaskListErrors = {
-  /**
-   * Bad request
-   */
-  400: BadRequestError
-}
-
-export type ExperimentalTaskListError = ExperimentalTaskListErrors[keyof ExperimentalTaskListErrors]
-
-export type ExperimentalTaskListResponses = {
-  /**
-   * Session tasks
-   */
-  200: Array<BackgroundTaskSummary>
-}
-
-export type ExperimentalTaskListResponse = ExperimentalTaskListResponses[keyof ExperimentalTaskListResponses]
-
-export type ExperimentalTaskGetData = {
-  body?: never
-  path: {
-    sessionID: string
-    taskID: string
-  }
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/experimental/session/{sessionID}/task/{taskID}"
-}
-
-export type ExperimentalTaskGetErrors = {
-  /**
-   * Bad request
-   */
-  400: BadRequestError
-  /**
-   * NotFoundError
-   */
-  404: NotFoundError
-}
-
-export type ExperimentalTaskGetError = ExperimentalTaskGetErrors[keyof ExperimentalTaskGetErrors]
-
-export type ExperimentalTaskGetResponses = {
-  /**
-   * Task status and output
-   */
-  200: BackgroundTaskDetail
-}
-
-export type ExperimentalTaskGetResponse = ExperimentalTaskGetResponses[keyof ExperimentalTaskGetResponses]
-
-export type ExperimentalTaskCancelData = {
-  body?: never
-  path: {
-    sessionID: string
-    taskID: string
-  }
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/experimental/session/{sessionID}/task/{taskID}/cancel"
-}
-
-export type ExperimentalTaskCancelErrors = {
-  /**
-   * Bad request
-   */
-  400: BadRequestError
-  /**
-   * NotFoundError
-   */
-  404: NotFoundError
-}
-
-export type ExperimentalTaskCancelError = ExperimentalTaskCancelErrors[keyof ExperimentalTaskCancelErrors]
-
-export type ExperimentalTaskCancelResponses = {
-  /**
-   * Cancelled or already finished task
-   */
-  200: BackgroundTaskSummary
-}
-
-export type ExperimentalTaskCancelResponse = ExperimentalTaskCancelResponses[keyof ExperimentalTaskCancelResponses]
-
-export type ExperimentalMemoryHealthData = {
-  body?: never
-  path: {
-    sessionID: string
-  }
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/experimental/session/{sessionID}/memory/health"
-}
-
-export type ExperimentalMemoryHealthErrors = {
-  /**
-   * InvalidRequestError
-   */
-  400: InvalidRequestError
-  /**
-   * ForbiddenError
-   */
-  403: ForbiddenError
-  /**
-   * NotFoundError
-   */
-  404: NotFoundError
-  /**
-   * ConflictError
-   */
-  409: ConflictError
-  /**
-   * ServiceUnavailableError
-   */
-  503: ServiceUnavailableError
-}
-
-export type ExperimentalMemoryHealthError = ExperimentalMemoryHealthErrors[keyof ExperimentalMemoryHealthErrors]
-
-export type ExperimentalMemoryHealthResponses = {
-  /**
-   * MemoryHealth.Info
-   */
-  200: MemoryHealthInfo
-}
-
-export type ExperimentalMemoryHealthResponse =
-  ExperimentalMemoryHealthResponses[keyof ExperimentalMemoryHealthResponses]
-
-export type ExperimentalMemoryStatusData = {
-  body?: never
-  path: {
-    sessionID: string
-  }
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/experimental/session/{sessionID}/memory/status"
-}
-
-export type ExperimentalMemoryStatusErrors = {
-  /**
-   * InvalidRequestError
-   */
-  400: InvalidRequestError
-  /**
-   * ForbiddenError
-   */
-  403: ForbiddenError
-  /**
-   * NotFoundError
-   */
-  404: NotFoundError
-  /**
-   * ConflictError
-   */
-  409: ConflictError
-  /**
-   * ServiceUnavailableError
-   */
-  503: ServiceUnavailableError
-}
-
-export type ExperimentalMemoryStatusError = ExperimentalMemoryStatusErrors[keyof ExperimentalMemoryStatusErrors]
-
-export type ExperimentalMemoryStatusResponses = {
-  /**
-   * MemoryMode.Info
-   */
-  200: MemoryModeInfo
-}
-
-export type ExperimentalMemoryStatusResponse =
-  ExperimentalMemoryStatusResponses[keyof ExperimentalMemoryStatusResponses]
-
-export type ExperimentalMemoryToggleData = {
-  body?: MemoryModeUpdate
-  path: {
-    sessionID: string
-  }
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/experimental/session/{sessionID}/memory/toggle"
-}
-
-export type ExperimentalMemoryToggleErrors = {
-  /**
-   * InvalidRequestError
-   */
-  400: InvalidRequestError
-  /**
-   * ForbiddenError
-   */
-  403: ForbiddenError
-  /**
-   * NotFoundError
-   */
-  404: NotFoundError
-  /**
-   * ConflictError
-   */
-  409: ConflictError
-  /**
-   * ServiceUnavailableError
-   */
-  503: ServiceUnavailableError
-}
-
-export type ExperimentalMemoryToggleError = ExperimentalMemoryToggleErrors[keyof ExperimentalMemoryToggleErrors]
-
-export type ExperimentalMemoryToggleResponses = {
-  /**
-   * MemoryMode.Info
-   */
-  200: MemoryModeInfo
-}
-
-export type ExperimentalMemoryToggleResponse =
-  ExperimentalMemoryToggleResponses[keyof ExperimentalMemoryToggleResponses]
-
-export type ExperimentalMemoryListData = {
-  body?: never
-  path: {
-    sessionID: string
-  }
-  query?: {
-    directory?: string
-    workspace?: string
-    search?: string
-  }
-  url: "/experimental/session/{sessionID}/memory"
-}
-
-export type ExperimentalMemoryListErrors = {
-  /**
-   * InvalidRequestError
-   */
-  400: InvalidRequestError
-  /**
-   * ForbiddenError
-   */
-  403: ForbiddenError
-  /**
-   * NotFoundError
-   */
-  404: NotFoundError
-  /**
-   * ConflictError
-   */
-  409: ConflictError
-  /**
-   * ServiceUnavailableError
-   */
-  503: ServiceUnavailableError
-}
-
-export type ExperimentalMemoryListError = ExperimentalMemoryListErrors[keyof ExperimentalMemoryListErrors]
-
-export type ExperimentalMemoryListResponses = {
-  /**
-   * Memory notes
-   */
-  200: Array<MemoryNoteSummary>
-}
-
-export type ExperimentalMemoryListResponse = ExperimentalMemoryListResponses[keyof ExperimentalMemoryListResponses]
-
-export type ExperimentalMemoryGetData = {
-  body?: never
-  path: {
-    sessionID: string
-  }
-  query: {
-    directory?: string
-    workspace?: string
-    path: string
-  }
-  url: "/experimental/session/{sessionID}/memory/note"
-}
-
-export type ExperimentalMemoryGetErrors = {
-  /**
-   * InvalidRequestError
-   */
-  400: InvalidRequestError
-  /**
-   * ForbiddenError
-   */
-  403: ForbiddenError
-  /**
-   * NotFoundError
-   */
-  404: NotFoundError
-  /**
-   * ConflictError
-   */
-  409: ConflictError
-  /**
-   * ServiceUnavailableError
-   */
-  503: ServiceUnavailableError
-}
-
-export type ExperimentalMemoryGetError = ExperimentalMemoryGetErrors[keyof ExperimentalMemoryGetErrors]
-
-export type ExperimentalMemoryGetResponses = {
-  /**
-   * Memory preview and content hash
-   */
-  200: MemoryNoteDetail
-}
-
-export type ExperimentalMemoryGetResponse = ExperimentalMemoryGetResponses[keyof ExperimentalMemoryGetResponses]
-
-export type ExperimentalMemoryForgetData = {
-  body?: MemoryNoteForget
-  path: {
-    sessionID: string
-  }
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/experimental/session/{sessionID}/memory/forget"
-}
-
-export type ExperimentalMemoryForgetErrors = {
-  /**
-   * InvalidRequestError
-   */
-  400: InvalidRequestError
-  /**
-   * ForbiddenError
-   */
-  403: ForbiddenError
-  /**
-   * NotFoundError
-   */
-  404: NotFoundError
-  /**
-   * ConflictError
-   */
-  409: ConflictError
-  /**
-   * ServiceUnavailableError
-   */
-  503: ServiceUnavailableError
-}
-
-export type ExperimentalMemoryForgetError = ExperimentalMemoryForgetErrors[keyof ExperimentalMemoryForgetErrors]
-
-export type ExperimentalMemoryForgetResponses = {
-  /**
-   * Memory note deleted
-   */
-  200: boolean
-}
-
-export type ExperimentalMemoryForgetResponse =
-  ExperimentalMemoryForgetResponses[keyof ExperimentalMemoryForgetResponses]
-
-export type ExperimentalMemoryRememberData = {
-  body?: MemoryReviewSave
-  path: {
-    sessionID: string
-  }
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/experimental/session/{sessionID}/memory/remember"
-}
-
-export type ExperimentalMemoryRememberErrors = {
-  /**
-   * InvalidRequestError
-   */
-  400: InvalidRequestError
-  /**
-   * ForbiddenError
-   */
-  403: ForbiddenError
-  /**
-   * NotFoundError
-   */
-  404: NotFoundError
-  /**
-   * ConflictError
-   */
-  409: ConflictError
-  /**
-   * ServiceUnavailableError
-   */
-  503: ServiceUnavailableError
-}
-
-export type ExperimentalMemoryRememberError = ExperimentalMemoryRememberErrors[keyof ExperimentalMemoryRememberErrors]
-
-export type ExperimentalMemoryRememberResponses = {
-  /**
-   * Confirmed memory note saved
-   */
-  200: MemoryReviewSaved
-}
-
-export type ExperimentalMemoryRememberResponse =
-  ExperimentalMemoryRememberResponses[keyof ExperimentalMemoryRememberResponses]
-
-export type ExperimentalMemoryOperationData = {
-  body?: never
-  path: {
-    sessionID: string
-  }
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/experimental/session/{sessionID}/memory/operation"
-}
-
-export type ExperimentalMemoryOperationErrors = {
-  /**
-   * InvalidRequestError
-   */
-  400: InvalidRequestError
-  /**
-   * ForbiddenError
-   */
-  403: ForbiddenError
-  /**
-   * NotFoundError
-   */
-  404: NotFoundError
-  /**
-   * ConflictError
-   */
-  409: ConflictError
-  /**
-   * ServiceUnavailableError
-   */
-  503: ServiceUnavailableError
-}
-
-export type ExperimentalMemoryOperationError =
-  ExperimentalMemoryOperationErrors[keyof ExperimentalMemoryOperationErrors]
-
-export type ExperimentalMemoryOperationResponses = {
-  /**
-   * Success
-   */
-  200: MemoryWorkInfo
-}
-
-export type ExperimentalMemoryOperationResponse =
-  ExperimentalMemoryOperationResponses[keyof ExperimentalMemoryOperationResponses]
-
-export type ExperimentalMemoryStartData = {
-  body?: MemoryWorkStart
-  path: {
-    sessionID: string
-  }
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/experimental/session/{sessionID}/memory/operation"
-}
-
-export type ExperimentalMemoryStartErrors = {
-  /**
-   * InvalidRequestError
-   */
-  400: InvalidRequestError
-  /**
-   * ForbiddenError
-   */
-  403: ForbiddenError
-  /**
-   * NotFoundError
-   */
-  404: NotFoundError
-  /**
-   * ConflictError
-   */
-  409: ConflictError
-  /**
-   * ServiceUnavailableError
-   */
-  503: ServiceUnavailableError
-}
-
-export type ExperimentalMemoryStartError = ExperimentalMemoryStartErrors[keyof ExperimentalMemoryStartErrors]
-
-export type ExperimentalMemoryStartResponses = {
-  /**
-   * MemoryWork.Info
-   */
-  200: MemoryWorkInfo
-}
-
-export type ExperimentalMemoryStartResponse = ExperimentalMemoryStartResponses[keyof ExperimentalMemoryStartResponses]
-
-export type ExperimentalMemoryCancelData = {
-  body?: MemoryWorkCancel
-  path: {
-    sessionID: string
-  }
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/experimental/session/{sessionID}/memory/operation/cancel"
-}
-
-export type ExperimentalMemoryCancelErrors = {
-  /**
-   * InvalidRequestError
-   */
-  400: InvalidRequestError
-  /**
-   * ForbiddenError
-   */
-  403: ForbiddenError
-  /**
-   * NotFoundError
-   */
-  404: NotFoundError
-  /**
-   * ConflictError
-   */
-  409: ConflictError
-  /**
-   * ServiceUnavailableError
-   */
-  503: ServiceUnavailableError
-}
-
-export type ExperimentalMemoryCancelError = ExperimentalMemoryCancelErrors[keyof ExperimentalMemoryCancelErrors]
-
-export type ExperimentalMemoryCancelResponses = {
-  /**
-   * MemoryWork.Info
-   */
-  200: MemoryWorkInfo
-}
-
-export type ExperimentalMemoryCancelResponse =
-  ExperimentalMemoryCancelResponses[keyof ExperimentalMemoryCancelResponses]
-
-export type ExperimentalMemoryRewriteData = {
-  body?: MemoryReviewRewrite
-  path: {
-    sessionID: string
-  }
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/experimental/session/{sessionID}/memory/rewrite"
-}
-
-export type ExperimentalMemoryRewriteErrors = {
-  /**
-   * InvalidRequestError
-   */
-  400: InvalidRequestError
-  /**
-   * ForbiddenError
-   */
-  403: ForbiddenError
-  /**
-   * NotFoundError
-   */
-  404: NotFoundError
-  /**
-   * ConflictError
-   */
-  409: ConflictError
-  /**
-   * ServiceUnavailableError
-   */
-  503: ServiceUnavailableError
-}
-
-export type ExperimentalMemoryRewriteError = ExperimentalMemoryRewriteErrors[keyof ExperimentalMemoryRewriteErrors]
-
-export type ExperimentalMemoryRewriteResponses = {
-  /**
-   * Unsaved rewritten draft
-   */
-  200: MemoryReviewRewritten
-}
-
-export type ExperimentalMemoryRewriteResponse =
-  ExperimentalMemoryRewriteResponses[keyof ExperimentalMemoryRewriteResponses]
-
-export type ExperimentalResourceListData = {
-  body?: never
-  path?: never
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/experimental/resource"
-}
-
-export type ExperimentalResourceListErrors = {
-  /**
-   * Bad request
-   */
-  400: BadRequestError
-}
-
-export type ExperimentalResourceListError = ExperimentalResourceListErrors[keyof ExperimentalResourceListErrors]
-
-export type ExperimentalResourceListResponses = {
-  /**
-   * MCP resources
-   */
-  200: {
-    [key: string]: McpResource
-  }
-}
-
-export type ExperimentalResourceListResponse =
-  ExperimentalResourceListResponses[keyof ExperimentalResourceListResponses]
-
-export type PluginsReloadData = {
-  body?: never
-  path?: never
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/plugins/reload"
-}
-
-export type PluginsReloadErrors = {
-  /**
-   * Bad request
-   */
-  400: BadRequestError
-  /**
-   * ConflictError
-   */
-  409: ConflictError
-}
-
-export type PluginsReloadError = PluginsReloadErrors[keyof PluginsReloadErrors]
-
-export type PluginsReloadResponses = {
-  /**
-   * Success
-   */
-  200: boolean
-}
-
-export type PluginsReloadResponse = PluginsReloadResponses[keyof PluginsReloadResponses]
-
-export type PluginsListData = {
-  body?: never
-  path?: never
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/plugins"
-}
-
-export type PluginsListErrors = {
-  /**
-   * InvalidRequestError
-   */
-  400: InvalidRequestError
-}
-
-export type PluginsListError = PluginsListErrors[keyof PluginsListErrors]
-
-export type PluginsListResponses = {
-  /**
-   * PluginStoreCatalog
-   */
-  200: PluginStoreCatalog
-}
-
-export type PluginsListResponse = PluginsListResponses[keyof PluginsListResponses]
-
-export type PluginsDetailData = {
-  body?: never
-  path?: never
-  query: {
-    directory?: string
-    workspace?: string
-    id: string
-  }
-  url: "/plugins/detail"
-}
-
-export type PluginsDetailErrors = {
-  /**
-   * InvalidRequestError
-   */
-  400: InvalidRequestError
-}
-
-export type PluginsDetailError = PluginsDetailErrors[keyof PluginsDetailErrors]
-
-export type PluginsDetailResponses = {
-  /**
-   * PluginStoreDetail
-   */
-  200: PluginStoreDetail
-}
-
-export type PluginsDetailResponse = PluginsDetailResponses[keyof PluginsDetailResponses]
-
-export type PluginsManageData = {
-  body?: PluginStoreAction
-  path?: never
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/plugins/manage"
-}
-
-export type PluginsManageErrors = {
-  /**
-   * InvalidRequestError
-   */
-  400: InvalidRequestError
-}
-
-export type PluginsManageError = PluginsManageErrors[keyof PluginsManageErrors]
-
-export type PluginsManageResponses = {
-  /**
-   * PluginStoreCatalog
-   */
-  200: PluginStoreCatalog
-}
-
-export type PluginsManageResponse = PluginsManageResponses[keyof PluginsManageResponses]
-
-export type GoalGetData = {
-  body?: never
-  path: {
-    sessionID: string
-  }
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/session/{sessionID}/goal"
-}
-
-export type GoalGetErrors = {
-  /**
-   * InvalidRequestError
-   */
-  400: InvalidRequestError
-  /**
-   * NotFoundError
-   */
-  404: NotFoundError
-  /**
-   * ConflictError | SessionBusyError
-   */
-  409: ConflictError | SessionBusyError
-  /**
-   * ServiceUnavailableError
-   */
-  503: ServiceUnavailableError
-}
-
-export type GoalGetError = GoalGetErrors[keyof GoalGetErrors]
-
-export type GoalGetResponses = {
-  /**
-   * Success
-   */
-  200: GoalInfo
-}
-
-export type GoalGetResponse = GoalGetResponses[keyof GoalGetResponses]
-
-export type GoalCreateData = {
-  body?: GoalCreate
-  path: {
-    sessionID: string
-  }
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/session/{sessionID}/goal"
-}
-
-export type GoalCreateErrors = {
-  /**
-   * InvalidRequestError
-   */
-  400: InvalidRequestError
-  /**
-   * NotFoundError
-   */
-  404: NotFoundError
-  /**
-   * ConflictError | SessionBusyError
-   */
-  409: ConflictError | SessionBusyError
-  /**
-   * ServiceUnavailableError
-   */
-  503: ServiceUnavailableError
-}
-
-export type GoalCreateError = GoalCreateErrors[keyof GoalCreateErrors]
-
-export type GoalCreateResponses = {
-  /**
-   * Goal.Info
-   */
-  200: GoalInfo
-}
-
-export type GoalCreateResponse = GoalCreateResponses[keyof GoalCreateResponses]
-
-export type GoalStartData = {
-  body?: GoalStart
-  path: {
-    sessionID: string
-    goalID: GoalId
-  }
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/session/{sessionID}/goal/{goalID}/start"
-}
-
-export type GoalStartErrors = {
-  /**
-   * InvalidRequestError
-   */
-  400: InvalidRequestError
-  /**
-   * NotFoundError
-   */
-  404: NotFoundError
-  /**
-   * ConflictError | SessionBusyError
-   */
-  409: ConflictError | SessionBusyError
-  /**
-   * ServiceUnavailableError
-   */
-  503: ServiceUnavailableError
-}
-
-export type GoalStartError = GoalStartErrors[keyof GoalStartErrors]
-
-export type GoalStartResponses = {
-  /**
-   * Goal.Info
-   */
-  200: GoalInfo
-}
-
-export type GoalStartResponse = GoalStartResponses[keyof GoalStartResponses]
-
-export type GoalRunData = {
-  body?: never
-  path: {
-    sessionID: string
-    goalID: GoalId
-  }
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/session/{sessionID}/goal/{goalID}/run"
-}
-
-export type GoalRunErrors = {
-  /**
-   * InvalidRequestError
-   */
-  400: InvalidRequestError
-  /**
-   * NotFoundError
-   */
-  404: NotFoundError
-  /**
-   * ConflictError | SessionBusyError
-   */
-  409: ConflictError | SessionBusyError
-  /**
-   * ServiceUnavailableError
-   */
-  503: ServiceUnavailableError
-}
-
-export type GoalRunError = GoalRunErrors[keyof GoalRunErrors]
-
-export type GoalRunResponses = {
-  /**
-   * Goal.Info
-   */
-  200: GoalInfo
-}
-
-export type GoalRunResponse = GoalRunResponses[keyof GoalRunResponses]
-
-export type GoalPauseData = {
-  body?: never
-  path: {
-    sessionID: string
-    goalID: GoalId
-  }
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/session/{sessionID}/goal/{goalID}/pause"
-}
-
-export type GoalPauseErrors = {
-  /**
-   * InvalidRequestError
-   */
-  400: InvalidRequestError
-  /**
-   * NotFoundError
-   */
-  404: NotFoundError
-  /**
-   * ConflictError | SessionBusyError
-   */
-  409: ConflictError | SessionBusyError
-  /**
-   * ServiceUnavailableError
-   */
-  503: ServiceUnavailableError
-}
-
-export type GoalPauseError = GoalPauseErrors[keyof GoalPauseErrors]
-
-export type GoalPauseResponses = {
-  /**
-   * Goal.Info
-   */
-  200: GoalInfo
-}
-
-export type GoalPauseResponse = GoalPauseResponses[keyof GoalPauseResponses]
-
-export type GoalResumeData = {
-  body?: never
-  path: {
-    sessionID: string
-    goalID: GoalId
-  }
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/session/{sessionID}/goal/{goalID}/resume"
-}
-
-export type GoalResumeErrors = {
-  /**
-   * InvalidRequestError
-   */
-  400: InvalidRequestError
-  /**
-   * NotFoundError
-   */
-  404: NotFoundError
-  /**
-   * ConflictError | SessionBusyError
-   */
-  409: ConflictError | SessionBusyError
-  /**
-   * ServiceUnavailableError
-   */
-  503: ServiceUnavailableError
-}
-
-export type GoalResumeError = GoalResumeErrors[keyof GoalResumeErrors]
-
-export type GoalResumeResponses = {
-  /**
-   * Goal.Info
-   */
-  200: GoalInfo
-}
-
-export type GoalResumeResponse = GoalResumeResponses[keyof GoalResumeResponses]
-
-export type GoalClearData = {
-  body?: never
-  path: {
-    sessionID: string
-    goalID: GoalId
-  }
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/session/{sessionID}/goal/{goalID}"
-}
-
-export type GoalClearErrors = {
-  /**
-   * InvalidRequestError
-   */
-  400: InvalidRequestError
-  /**
-   * NotFoundError
-   */
-  404: NotFoundError
-  /**
-   * ConflictError | SessionBusyError
-   */
-  409: ConflictError | SessionBusyError
-  /**
-   * ServiceUnavailableError
-   */
-  503: ServiceUnavailableError
-}
-
-export type GoalClearError = GoalClearErrors[keyof GoalClearErrors]
-
-export type GoalClearResponses = {
-  /**
-   * Success
-   */
-  200: boolean
-}
-
-export type GoalClearResponse = GoalClearResponses[keyof GoalClearResponses]
-
-export type GoalCleanupReportsData = {
-  body?: never
-  path: {
-    sessionID: string
-    goalID: GoalId
-  }
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/session/{sessionID}/goal/{goalID}/reports"
-}
-
-export type GoalCleanupReportsErrors = {
-  /**
-   * InvalidRequestError
-   */
-  400: InvalidRequestError
-  /**
-   * NotFoundError
-   */
-  404: NotFoundError
-  /**
-   * ConflictError | SessionBusyError
-   */
-  409: ConflictError | SessionBusyError
-  /**
-   * ServiceUnavailableError
-   */
-  503: ServiceUnavailableError
-}
-
-export type GoalCleanupReportsError = GoalCleanupReportsErrors[keyof GoalCleanupReportsErrors]
-
-export type GoalCleanupReportsResponses = {
-  /**
-   * Goal.ReportCleanup
-   */
-  200: GoalReportCleanup
-}
-
-export type GoalCleanupReportsResponse = GoalCleanupReportsResponses[keyof GoalCleanupReportsResponses]
-
-export type GoalReportsData = {
-  body?: never
-  path: {
-    sessionID: string
-    goalID: GoalId
-  }
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/session/{sessionID}/goal/{goalID}/reports"
-}
-
-export type GoalReportsErrors = {
-  /**
-   * InvalidRequestError
-   */
-  400: InvalidRequestError
-  /**
-   * NotFoundError
-   */
-  404: NotFoundError
-  /**
-   * ConflictError | SessionBusyError
-   */
-  409: ConflictError | SessionBusyError
-  /**
-   * ServiceUnavailableError
-   */
-  503: ServiceUnavailableError
-}
-
-export type GoalReportsError = GoalReportsErrors[keyof GoalReportsErrors]
-
-export type GoalReportsResponses = {
-  /**
-   * Success
-   */
-  200: Array<GoalReport>
-}
-
-export type GoalReportsResponse = GoalReportsResponses[keyof GoalReportsResponses]
-
-export type GoalReportData = {
-  body?: never
-  path: {
-    sessionID: string
-    goalID: GoalId
-    reportID: GoalReportId
-    file: GoalReportFileKey
-  }
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/session/{sessionID}/goal/{goalID}/reports/{reportID}/{file}"
-}
-
-export type GoalReportErrors = {
-  /**
-   * InvalidRequestError
-   */
-  400: InvalidRequestError
-  /**
-   * NotFoundError
-   */
-  404: NotFoundError
-  /**
-   * ConflictError | SessionBusyError
-   */
-  409: ConflictError | SessionBusyError
-  /**
-   * ServiceUnavailableError
-   */
-  503: ServiceUnavailableError
-}
-
-export type GoalReportError = GoalReportErrors[keyof GoalReportErrors]
-
-export type GoalReportResponses = {
-  /**
-   * Goal.ReportContent
-   */
-  200: GoalReportContent
-}
-
-export type GoalReportResponse = GoalReportResponses[keyof GoalReportResponses]
-
-export type FeedbackListData = {
-  body?: never
-  path: {
-    sessionID: string
-  }
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/session/{sessionID}/feedback"
-}
-
-export type FeedbackListErrors = {
-  /**
-   * InvalidRequestError
-   */
-  400: InvalidRequestError
-  /**
-   * NotFoundError
-   */
-  404: NotFoundError
-  /**
-   * ConflictError
-   */
-  409: ConflictError
-  /**
-   * ServiceUnavailableError
-   */
-  503: ServiceUnavailableError
-}
-
-export type FeedbackListError = FeedbackListErrors[keyof FeedbackListErrors]
-
-export type FeedbackListResponses = {
-  /**
-   * Success
-   */
-  200: Array<FeedbackDraft>
-}
-
-export type FeedbackListResponse = FeedbackListResponses[keyof FeedbackListResponses]
-
-export type FeedbackSaveData = {
-  body?: FeedbackSave
-  path: {
-    sessionID: string
-  }
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/session/{sessionID}/feedback"
-}
-
-export type FeedbackSaveErrors = {
-  /**
-   * InvalidRequestError
-   */
-  400: InvalidRequestError
-  /**
-   * NotFoundError
-   */
-  404: NotFoundError
-  /**
-   * ConflictError
-   */
-  409: ConflictError
-  /**
-   * ServiceUnavailableError
-   */
-  503: ServiceUnavailableError
-}
-
-export type FeedbackSaveError = FeedbackSaveErrors[keyof FeedbackSaveErrors]
-
-export type FeedbackSaveResponses = {
-  /**
-   * Feedback.Draft
-   */
-  200: FeedbackDraft
-}
-
-export type FeedbackSaveResponse = FeedbackSaveResponses[keyof FeedbackSaveResponses]
-
-export type FeedbackReviewData = {
-  body?: FeedbackReview
-  path: {
-    sessionID: string
-    draftID: FeedbackId
-  }
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/session/{sessionID}/feedback/{draftID}/review"
-}
-
-export type FeedbackReviewErrors = {
-  /**
-   * InvalidRequestError
-   */
-  400: InvalidRequestError
-  /**
-   * NotFoundError
-   */
-  404: NotFoundError
-  /**
-   * ConflictError
-   */
-  409: ConflictError
-  /**
-   * ServiceUnavailableError
-   */
-  503: ServiceUnavailableError
-}
-
-export type FeedbackReviewError = FeedbackReviewErrors[keyof FeedbackReviewErrors]
-
-export type FeedbackReviewResponses = {
-  /**
-   * Feedback.Issue
-   */
-  200: FeedbackIssue
-}
-
-export type FeedbackReviewResponse = FeedbackReviewResponses[keyof FeedbackReviewResponses]
-
-export type FeedbackImageData = {
-  body?: FeedbackReview
-  path: {
-    sessionID: string
-    draftID: FeedbackId
-    imageID: FeedbackImageId
-  }
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/session/{sessionID}/feedback/{draftID}/image/{imageID}"
-}
-
-export type FeedbackImageErrors = {
-  /**
-   * InvalidRequestError
-   */
-  400: InvalidRequestError
-  /**
-   * NotFoundError
-   */
-  404: NotFoundError
-  /**
-   * ConflictError
-   */
-  409: ConflictError
-  /**
-   * ServiceUnavailableError
-   */
-  503: ServiceUnavailableError
-}
-
-export type FeedbackImageError = FeedbackImageErrors[keyof FeedbackImageErrors]
-
-export type FeedbackImageResponses = {
-  /**
-   * Feedback.ImageContent
-   */
-  200: FeedbackImageContent
-}
-
-export type FeedbackImageResponse = FeedbackImageResponses[keyof FeedbackImageResponses]
-
-export type FeedbackRemoveData = {
-  body?: FeedbackReview
-  path: {
-    sessionID: string
-    draftID: FeedbackId
-  }
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/session/{sessionID}/feedback/{draftID}"
-}
-
-export type FeedbackRemoveErrors = {
-  /**
-   * InvalidRequestError
-   */
-  400: InvalidRequestError
-  /**
-   * NotFoundError
-   */
-  404: NotFoundError
-  /**
-   * ConflictError
-   */
-  409: ConflictError
-  /**
-   * ServiceUnavailableError
-   */
-  503: ServiceUnavailableError
-}
-
-export type FeedbackRemoveError = FeedbackRemoveErrors[keyof FeedbackRemoveErrors]
-
-export type FeedbackRemoveResponses = {
-  /**
-   * Success
-   */
-  200: boolean
-}
-
-export type FeedbackRemoveResponse = FeedbackRemoveResponses[keyof FeedbackRemoveResponses]
-
-export type HooksGetData = {
-  body?: never
-  path: {
-    sessionID: string
-  }
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/session/{sessionID}/hooks"
-}
-
-export type HooksGetErrors = {
-  /**
-   * Bad request
-   */
-  400: BadRequestError
-  /**
-   * NotFoundError
-   */
-  404: NotFoundError
-  /**
-   * ServiceUnavailableError
-   */
-  503: ServiceUnavailableError
-}
-
-export type HooksGetError = HooksGetErrors[keyof HooksGetErrors]
-
-export type HooksGetResponses = {
-  /**
-   * HostHooks.Snapshot
-   */
-  200: HostHooksSnapshot
-}
-
-export type HooksGetResponse = HooksGetResponses[keyof HooksGetResponses]
-
-export type HooksReloadData = {
-  body?: never
-  path: {
-    sessionID: string
-  }
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/session/{sessionID}/hooks/reload"
-}
-
-export type HooksReloadErrors = {
-  /**
-   * InvalidRequestError
-   */
-  400: InvalidRequestError
-  /**
-   * NotFoundError
-   */
-  404: NotFoundError
-  /**
-   * ConflictError
-   */
-  409: ConflictError
-  /**
-   * ServiceUnavailableError
-   */
-  503: ServiceUnavailableError
-}
-
-export type HooksReloadError = HooksReloadErrors[keyof HooksReloadErrors]
-
-export type HooksReloadResponses = {
-  /**
-   * HostHooks.Snapshot
-   */
-  200: HostHooksSnapshot
-}
-
-export type HooksReloadResponse = HooksReloadResponses[keyof HooksReloadResponses]
-
-export type HooksTrustData = {
-  body?: HostHooksRepositoryTrust
-  path: {
-    sessionID: string
-  }
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/session/{sessionID}/hooks/trust"
-}
-
-export type HooksTrustErrors = {
-  /**
-   * InvalidRequestError
-   */
-  400: InvalidRequestError
-  /**
-   * NotFoundError
-   */
-  404: NotFoundError
-  /**
-   * ConflictError
-   */
-  409: ConflictError
-  /**
-   * ServiceUnavailableError
-   */
-  503: ServiceUnavailableError
-}
-
-export type HooksTrustError = HooksTrustErrors[keyof HooksTrustErrors]
-
-export type HooksTrustResponses = {
-  /**
-   * HostHooks.Snapshot
-   */
-  200: HostHooksSnapshot
-}
-
-export type HooksTrustResponse = HooksTrustResponses[keyof HooksTrustResponses]
-
-export type HooksPreferenceData = {
-  body?: HostHooksPreference
-  path: {
-    sessionID: string
-  }
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/session/{sessionID}/hooks/preference"
-}
-
-export type HooksPreferenceErrors = {
-  /**
-   * InvalidRequestError
-   */
-  400: InvalidRequestError
-  /**
-   * NotFoundError
-   */
-  404: NotFoundError
-  /**
-   * ConflictError
-   */
-  409: ConflictError
-  /**
-   * ServiceUnavailableError
-   */
-  503: ServiceUnavailableError
-}
-
-export type HooksPreferenceError = HooksPreferenceErrors[keyof HooksPreferenceErrors]
-
-export type HooksPreferenceResponses = {
-  /**
-   * HostHooks.Snapshot
-   */
-  200: HostHooksSnapshot
-}
-
-export type HooksPreferenceResponse = HooksPreferenceResponses[keyof HooksPreferenceResponses]
-
-export type SideQuestionListData = {
-  body?: never
-  path: {
-    sessionID: string
-  }
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/session/{sessionID}/side-question"
-}
-
-export type SideQuestionListErrors = {
-  /**
-   * InvalidRequestError
-   */
-  400: InvalidRequestError
-  /**
-   * NotFoundError
-   */
-  404: NotFoundError
-  /**
-   * ConflictError
-   */
-  409: ConflictError
-  /**
-   * ServiceUnavailableError
-   */
-  503: ServiceUnavailableError
-}
-
-export type SideQuestionListError = SideQuestionListErrors[keyof SideQuestionListErrors]
-
-export type SideQuestionListResponses = {
-  /**
-   * Success
-   */
-  200: Array<SideQuestionEntry>
-}
-
-export type SideQuestionListResponse = SideQuestionListResponses[keyof SideQuestionListResponses]
-
-export type SideQuestionAskData = {
-  body?: SideQuestionInput
-  path: {
-    sessionID: string
-  }
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/session/{sessionID}/side-question"
-}
-
-export type SideQuestionAskErrors = {
-  /**
-   * InvalidRequestError
-   */
-  400: InvalidRequestError
-  /**
-   * NotFoundError
-   */
-  404: NotFoundError
-  /**
-   * ConflictError
-   */
-  409: ConflictError
-  /**
-   * ServiceUnavailableError
-   */
-  503: ServiceUnavailableError
-}
-
-export type SideQuestionAskError = SideQuestionAskErrors[keyof SideQuestionAskErrors]
-
-export type SideQuestionAskResponses = {
-  /**
-   * SideQuestion.Entry
-   */
-  200: SideQuestionEntry
-}
-
-export type SideQuestionAskResponse = SideQuestionAskResponses[keyof SideQuestionAskResponses]
-
-export type SideQuestionCancelData = {
-  body?: never
-  path: {
-    sessionID: string
-    questionID: string
-  }
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/session/{sessionID}/side-question/{questionID}/cancel"
-}
-
-export type SideQuestionCancelErrors = {
-  /**
-   * InvalidRequestError
-   */
-  400: InvalidRequestError
-  /**
-   * NotFoundError
-   */
-  404: NotFoundError
-  /**
-   * ConflictError
-   */
-  409: ConflictError
-  /**
-   * ServiceUnavailableError
-   */
-  503: ServiceUnavailableError
-}
-
-export type SideQuestionCancelError = SideQuestionCancelErrors[keyof SideQuestionCancelErrors]
-
-export type SideQuestionCancelResponses = {
-  /**
-   * SideQuestion.Entry
-   */
-  200: SideQuestionEntry
-}
-
-export type SideQuestionCancelResponse = SideQuestionCancelResponses[keyof SideQuestionCancelResponses]
-
-export type FindTextData = {
-  body?: never
-  path?: never
-  query: {
-    directory?: string
-    workspace?: string
-    pattern: string
-  }
-  url: "/find"
-}
-
-export type FindTextErrors = {
-  /**
-   * Bad request
-   */
-  400: BadRequestError
-}
-
-export type FindTextError = FindTextErrors[keyof FindTextErrors]
-
-export type FindTextResponses = {
-  /**
-   * Matches
-   */
-  200: Array<{
-    path: {
-      text: string
-    }
-    lines: {
-      text: string
-    }
-    line_number: number
-    absolute_offset: number
-    submatches: Array<{
-      match: {
-        text: string
-      }
-      start: number
-      end: number
-    }>
-  }>
-}
-
-export type FindTextResponse = FindTextResponses[keyof FindTextResponses]
-
-export type FindFilesData = {
-  body?: never
-  path?: never
-  query: {
-    directory?: string
-    workspace?: string
-    query: string
-    dirs?: "true" | "false"
-    type?: "file" | "directory"
-    limit?: number
-  }
-  url: "/find/file"
-}
-
-export type FindFilesErrors = {
-  /**
-   * Bad request
-   */
-  400: BadRequestError
-}
-
-export type FindFilesError = FindFilesErrors[keyof FindFilesErrors]
-
-export type FindFilesResponses = {
-  /**
-   * File paths
-   */
-  200: Array<string>
-}
-
-export type FindFilesResponse = FindFilesResponses[keyof FindFilesResponses]
-
-export type FindSymbolsData = {
-  body?: never
-  path?: never
-  query: {
-    directory?: string
-    workspace?: string
-    query: string
-  }
-  url: "/find/symbol"
-}
-
-export type FindSymbolsErrors = {
-  /**
-   * Bad request
-   */
-  400: BadRequestError
-}
-
-export type FindSymbolsError = FindSymbolsErrors[keyof FindSymbolsErrors]
-
-export type FindSymbolsResponses = {
-  /**
-   * Symbols
-   */
-  200: Array<Symbol>
-}
-
-export type FindSymbolsResponse = FindSymbolsResponses[keyof FindSymbolsResponses]
-
-export type FileListData = {
-  body?: never
-  path?: never
-  query: {
-    directory?: string
-    workspace?: string
-    path: string
-  }
-  url: "/file"
-}
-
-export type FileListErrors = {
-  /**
-   * Bad request
-   */
-  400: BadRequestError
-}
-
-export type FileListError = FileListErrors[keyof FileListErrors]
-
-export type FileListResponses = {
-  /**
-   * Files and directories
-   */
-  200: Array<FileNode>
-}
-
-export type FileListResponse = FileListResponses[keyof FileListResponses]
-
-export type FileReadData = {
-  body?: never
-  path?: never
-  query: {
-    directory?: string
-    workspace?: string
-    path: string
-  }
-  url: "/file/content"
-}
-
-export type FileReadErrors = {
-  /**
-   * Bad request
-   */
-  400: BadRequestError
-}
-
-export type FileReadError = FileReadErrors[keyof FileReadErrors]
-
-export type FileReadResponses = {
-  /**
-   * File content
-   */
-  200: FileContent
-}
-
-export type FileReadResponse = FileReadResponses[keyof FileReadResponses]
-
-export type FileStatusData = {
-  body?: never
-  path?: never
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/file/status"
-}
-
-export type FileStatusErrors = {
-  /**
-   * Bad request
-   */
-  400: BadRequestError
-}
-
-export type FileStatusError = FileStatusErrors[keyof FileStatusErrors]
-
-export type FileStatusResponses = {
-  /**
-   * File status
-   */
-  200: Array<File>
-}
-
-export type FileStatusResponse = FileStatusResponses[keyof FileStatusResponses]
-
-export type InstanceDisposeData = {
-  body?: never
-  path?: never
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/instance/dispose"
-}
-
-export type InstanceDisposeErrors = {
-  /**
-   * Bad request
-   */
-  400: BadRequestError
-}
-
-export type InstanceDisposeError = InstanceDisposeErrors[keyof InstanceDisposeErrors]
-
-export type InstanceDisposeResponses = {
-  /**
-   * Instance disposed
-   */
-  200: boolean
-}
-
-export type InstanceDisposeResponse = InstanceDisposeResponses[keyof InstanceDisposeResponses]
-
-export type PathGetData = {
-  body?: never
-  path?: never
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/path"
-}
-
-export type PathGetErrors = {
-  /**
-   * Bad request
-   */
-  400: BadRequestError
-}
-
-export type PathGetError = PathGetErrors[keyof PathGetErrors]
-
-export type PathGetResponses = {
-  /**
-   * Path
-   */
-  200: Path
-}
-
-export type PathGetResponse = PathGetResponses[keyof PathGetResponses]
-
-export type VcsGetData = {
-  body?: never
-  path?: never
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/vcs"
-}
-
-export type VcsGetErrors = {
-  /**
-   * Bad request
-   */
-  400: BadRequestError
-}
-
-export type VcsGetError = VcsGetErrors[keyof VcsGetErrors]
-
-export type VcsGetResponses = {
-  /**
-   * VCS info
-   */
-  200: VcsInfo
-}
-
-export type VcsGetResponse = VcsGetResponses[keyof VcsGetResponses]
-
-export type VcsStatusData = {
-  body?: never
-  path?: never
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/vcs/status"
-}
-
-export type VcsStatusErrors = {
-  /**
-   * Bad request
-   */
-  400: BadRequestError
-}
-
-export type VcsStatusError = VcsStatusErrors[keyof VcsStatusErrors]
-
-export type VcsStatusResponses = {
-  /**
-   * VCS status
-   */
-  200: Array<VcsFileStatus>
-}
-
-export type VcsStatusResponse = VcsStatusResponses[keyof VcsStatusResponses]
-
-export type VcsDiffData = {
-  body?: never
-  path?: never
-  query: {
-    directory?: string
-    workspace?: string
-    mode: "git" | "branch"
-    context?: number
-  }
-  url: "/vcs/diff"
-}
-
-export type VcsDiffErrors = {
-  /**
-   * Bad request
-   */
-  400: BadRequestError
-}
-
-export type VcsDiffError = VcsDiffErrors[keyof VcsDiffErrors]
-
-export type VcsDiffResponses = {
-  /**
-   * VCS diff
-   */
-  200: Array<VcsFileDiff>
-}
-
-export type VcsDiffResponse = VcsDiffResponses[keyof VcsDiffResponses]
-
-export type VcsDiffRawData = {
-  body?: never
-  path?: never
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/vcs/diff/raw"
-}
-
-export type VcsDiffRawErrors = {
-  /**
-   * Bad request
-   */
-  400: BadRequestError
-}
-
-export type VcsDiffRawError = VcsDiffRawErrors[keyof VcsDiffRawErrors]
-
-export type VcsDiffRawResponses = {
-  /**
-   * Raw VCS diff
-   */
-  200: string
-}
-
-export type VcsDiffRawResponse = VcsDiffRawResponses[keyof VcsDiffRawResponses]
-
-export type VcsApplyData = {
-  body?: {
-    patch: string
-  }
-  path?: never
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/vcs/apply"
-}
-
-export type VcsApplyErrors = {
-  /**
-   * VcsApplyError | InvalidRequestError
-   */
-  400: VcsApplyError | InvalidRequestError
-}
-
-export type VcsApplyError2 = VcsApplyErrors[keyof VcsApplyErrors]
-
-export type VcsApplyResponses = {
-  /**
-   * VCS patch applied
-   */
-  200: {
-    applied: boolean
-  }
-}
-
-export type VcsApplyResponse = VcsApplyResponses[keyof VcsApplyResponses]
-
-export type CommandListData = {
-  body?: never
-  path?: never
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/command"
-}
-
-export type CommandListErrors = {
-  /**
-   * Bad request
-   */
-  400: BadRequestError
-}
-
-export type CommandListError = CommandListErrors[keyof CommandListErrors]
-
-export type CommandListResponses = {
-  /**
-   * List of commands
-   */
-  200: Array<Command>
-}
-
-export type CommandListResponse = CommandListResponses[keyof CommandListResponses]
-
-export type AppAgentsData = {
-  body?: never
-  path?: never
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/agent"
-}
-
-export type AppAgentsErrors = {
-  /**
-   * Bad request
-   */
-  400: BadRequestError
-}
-
-export type AppAgentsError = AppAgentsErrors[keyof AppAgentsErrors]
-
-export type AppAgentsResponses = {
-  /**
-   * List of agents
-   */
-  200: Array<Agent>
-}
-
-export type AppAgentsResponse = AppAgentsResponses[keyof AppAgentsResponses]
-
-export type AppSkillsData = {
-  body?: never
-  path?: never
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/skill"
-}
-
-export type AppSkillsErrors = {
-  /**
-   * Bad request
-   */
-  400: BadRequestError
-}
-
-export type AppSkillsError = AppSkillsErrors[keyof AppSkillsErrors]
-
-export type AppSkillsResponses = {
-  /**
-   * List of skills
-   */
-  200: Array<{
-    name: string
-    description?: string
-    location: string
-    content: string
-  }>
-}
-
-export type AppSkillsResponse = AppSkillsResponses[keyof AppSkillsResponses]
-
-export type SkillReloadData = {
-  body?: never
-  path?: never
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/skill/reload"
-}
-
-export type SkillReloadErrors = {
-  /**
-   * Bad request
-   */
-  400: BadRequestError
-}
-
-export type SkillReloadError = SkillReloadErrors[keyof SkillReloadErrors]
-
-export type SkillReloadResponses = {
-  /**
-   * Skills reloaded
-   */
-  200: boolean
-}
-
-export type SkillReloadResponse = SkillReloadResponses[keyof SkillReloadResponses]
-
-export type LspStatusData = {
-  body?: never
-  path?: never
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/lsp"
-}
-
-export type LspStatusErrors = {
-  /**
-   * Bad request
-   */
-  400: BadRequestError
-}
-
-export type LspStatusError = LspStatusErrors[keyof LspStatusErrors]
-
-export type LspStatusResponses = {
-  /**
-   * LSP server status
-   */
-  200: Array<LspStatus>
-}
-
-export type LspStatusResponse = LspStatusResponses[keyof LspStatusResponses]
-
-export type FormatterStatusData = {
-  body?: never
-  path?: never
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/formatter"
-}
-
-export type FormatterStatusErrors = {
-  /**
-   * Bad request
-   */
-  400: BadRequestError
-}
-
-export type FormatterStatusError = FormatterStatusErrors[keyof FormatterStatusErrors]
-
-export type FormatterStatusResponses = {
-  /**
-   * Formatter status
-   */
-  200: Array<FormatterStatus>
-}
-
-export type FormatterStatusResponse = FormatterStatusResponses[keyof FormatterStatusResponses]
-
-export type McpStatusData = {
-  body?: never
-  path?: never
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/mcp"
-}
-
-export type McpStatusErrors = {
-  /**
-   * Bad request
-   */
-  400: BadRequestError
-}
-
-export type McpStatusError = McpStatusErrors[keyof McpStatusErrors]
-
-export type McpStatusResponses = {
-  /**
-   * MCP server status
-   */
-  200: {
-    [key: string]: McpStatus
-  }
-}
-
-export type McpStatusResponse = McpStatusResponses[keyof McpStatusResponses]
-
-export type McpAddData = {
-  body?: {
-    name: string
-    config: McpLocalConfig | McpRemoteConfig
-  }
-  path?: never
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/mcp"
-}
-
-export type McpAddErrors = {
-  /**
-   * BadRequest | InvalidRequestError
-   */
-  400: EffectHttpApiErrorBadRequest | InvalidRequestError
-}
-
-export type McpAddError = McpAddErrors[keyof McpAddErrors]
-
-export type McpAddResponses = {
-  /**
-   * MCP server added successfully
-   */
-  200: {
-    [key: string]: McpStatus
-  }
-}
-
-export type McpAddResponse = McpAddResponses[keyof McpAddResponses]
-
-export type McpAuthRemoveData = {
-  body?: never
-  path: {
-    name: string
-  }
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/mcp/{name}/auth"
-}
-
-export type McpAuthRemoveErrors = {
-  /**
-   * Bad request
-   */
-  400: BadRequestError
-  /**
-   * McpServerNotFoundError
-   */
-  404: McpServerNotFoundError
-}
-
-export type McpAuthRemoveError = McpAuthRemoveErrors[keyof McpAuthRemoveErrors]
-
-export type McpAuthRemoveResponses = {
-  /**
-   * OAuth credentials removed
-   */
-  200: {
-    success: true
-  }
-}
-
-export type McpAuthRemoveResponse = McpAuthRemoveResponses[keyof McpAuthRemoveResponses]
-
-export type McpAuthStartData = {
-  body?: never
-  path: {
-    name: string
-  }
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/mcp/{name}/auth"
-}
-
-export type McpAuthStartErrors = {
-  /**
-   * McpUnsupportedOAuthError | InvalidRequestError
-   */
-  400: McpUnsupportedOAuthError | InvalidRequestError
-  /**
-   * McpServerNotFoundError
-   */
-  404: McpServerNotFoundError
-}
-
-export type McpAuthStartError = McpAuthStartErrors[keyof McpAuthStartErrors]
-
-export type McpAuthStartResponses = {
-  /**
-   * OAuth flow started
-   */
-  200: {
-    authorizationUrl: string
-    oauthState: string
-  }
-}
-
-export type McpAuthStartResponse = McpAuthStartResponses[keyof McpAuthStartResponses]
-
-export type McpAuthCallbackData = {
-  body?: {
-    code: string
-  }
-  path: {
-    name: string
-  }
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/mcp/{name}/auth/callback"
-}
-
-export type McpAuthCallbackErrors = {
-  /**
-   * BadRequest | InvalidRequestError
-   */
-  400: EffectHttpApiErrorBadRequest | InvalidRequestError
-  /**
-   * McpServerNotFoundError
-   */
-  404: McpServerNotFoundError
-}
-
-export type McpAuthCallbackError = McpAuthCallbackErrors[keyof McpAuthCallbackErrors]
-
-export type McpAuthCallbackResponses = {
-  /**
-   * OAuth authentication completed
-   */
-  200: McpStatus
-}
-
-export type McpAuthCallbackResponse = McpAuthCallbackResponses[keyof McpAuthCallbackResponses]
-
-export type McpAuthAuthenticateData = {
-  body?: never
-  path: {
-    name: string
-  }
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/mcp/{name}/auth/authenticate"
-}
-
-export type McpAuthAuthenticateErrors = {
-  /**
-   * McpUnsupportedOAuthError | InvalidRequestError
-   */
-  400: McpUnsupportedOAuthError | InvalidRequestError
-  /**
-   * McpServerNotFoundError
-   */
-  404: McpServerNotFoundError
-}
-
-export type McpAuthAuthenticateError = McpAuthAuthenticateErrors[keyof McpAuthAuthenticateErrors]
-
-export type McpAuthAuthenticateResponses = {
-  /**
-   * OAuth authentication completed
-   */
-  200: McpStatus
-}
-
-export type McpAuthAuthenticateResponse = McpAuthAuthenticateResponses[keyof McpAuthAuthenticateResponses]
-
-export type McpConnectData = {
-  body?: never
-  path: {
-    name: string
-  }
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/mcp/{name}/connect"
-}
-
-export type McpConnectErrors = {
-  /**
-   * Bad request
-   */
-  400: BadRequestError
-  /**
-   * McpServerNotFoundError
-   */
-  404: McpServerNotFoundError
-  /**
-   * ServiceUnavailableError
-   */
-  503: ServiceUnavailableError
-}
-
-export type McpConnectError = McpConnectErrors[keyof McpConnectErrors]
-
-export type McpConnectResponses = {
-  /**
-   * MCP server connected successfully
-   */
-  200: boolean
-}
-
-export type McpConnectResponse = McpConnectResponses[keyof McpConnectResponses]
-
-export type McpDisconnectData = {
-  body?: never
-  path: {
-    name: string
-  }
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/mcp/{name}/disconnect"
-}
-
-export type McpDisconnectErrors = {
-  /**
-   * Bad request
-   */
-  400: BadRequestError
-  /**
-   * McpServerNotFoundError
-   */
-  404: McpServerNotFoundError
-  /**
-   * ServiceUnavailableError
-   */
-  503: ServiceUnavailableError
-}
-
-export type McpDisconnectError = McpDisconnectErrors[keyof McpDisconnectErrors]
-
-export type McpDisconnectResponses = {
-  /**
-   * MCP server disconnected successfully
-   */
-  200: boolean
-}
-
-export type McpDisconnectResponse = McpDisconnectResponses[keyof McpDisconnectResponses]
-
-export type ProjectListData = {
-  body?: never
-  path?: never
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/project"
-}
-
-export type ProjectListErrors = {
-  /**
-   * Bad request
-   */
-  400: BadRequestError
-}
-
-export type ProjectListError = ProjectListErrors[keyof ProjectListErrors]
-
-export type ProjectListResponses = {
-  /**
-   * List of projects
-   */
-  200: Array<Project>
-}
-
-export type ProjectListResponse = ProjectListResponses[keyof ProjectListResponses]
-
-export type ProjectCurrentData = {
-  body?: never
-  path?: never
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/project/current"
-}
-
-export type ProjectCurrentErrors = {
-  /**
-   * Bad request
-   */
-  400: BadRequestError
-}
-
-export type ProjectCurrentError = ProjectCurrentErrors[keyof ProjectCurrentErrors]
-
-export type ProjectCurrentResponses = {
-  /**
-   * Current project information
-   */
-  200: Project
-}
-
-export type ProjectCurrentResponse = ProjectCurrentResponses[keyof ProjectCurrentResponses]
-
-export type ProjectInitGitData = {
-  body?: never
-  path?: never
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/project/git/init"
-}
-
-export type ProjectInitGitErrors = {
-  /**
-   * Bad request
-   */
-  400: BadRequestError
-}
-
-export type ProjectInitGitError = ProjectInitGitErrors[keyof ProjectInitGitErrors]
-
-export type ProjectInitGitResponses = {
-  /**
-   * Project information after git initialization
-   */
-  200: Project
-}
-
-export type ProjectInitGitResponse = ProjectInitGitResponses[keyof ProjectInitGitResponses]
-
-export type ProjectUpdateData = {
-  body?: {
-    name?: string
-    icon?: ProjectIcon
-    commands?: ProjectCommands
-  }
-  path: {
-    projectID: string
-  }
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/project/{projectID}"
-}
-
-export type ProjectUpdateErrors = {
-  /**
-   * BadRequest | InvalidRequestError
-   */
-  400: EffectHttpApiErrorBadRequest | InvalidRequestError
-  /**
-   * ProjectNotFoundError
-   */
-  404: ProjectNotFoundError
-}
-
-export type ProjectUpdateError = ProjectUpdateErrors[keyof ProjectUpdateErrors]
-
-export type ProjectUpdateResponses = {
-  /**
-   * Updated project information
-   */
-  200: Project
-}
-
-export type ProjectUpdateResponse = ProjectUpdateResponses[keyof ProjectUpdateResponses]
-
-export type ProjectDirectoriesData = {
-  body?: never
-  path: {
-    projectID: string
-  }
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/project/{projectID}/directories"
-}
-
-export type ProjectDirectoriesErrors = {
-  /**
-   * Bad request
-   */
-  400: BadRequestError
-}
-
-export type ProjectDirectoriesError = ProjectDirectoriesErrors[keyof ProjectDirectoriesErrors]
-
-export type ProjectDirectoriesResponses = {
-  /**
-   * Project directories
-   */
-  200: ProjectDirectories
-}
-
-export type ProjectDirectoriesResponse = ProjectDirectoriesResponses[keyof ProjectDirectoriesResponses]
-
-export type ExperimentalProjectCopyGenerateNameData = {
-  body?: {
-    context?: string
-  }
-  path: {
-    projectID: string
-  }
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/experimental/project/{projectID}/copy/generate-name"
-}
-
-export type ExperimentalProjectCopyGenerateNameErrors = {
-  /**
-   * Bad request
-   */
-  400: BadRequestError
-}
-
-export type ExperimentalProjectCopyGenerateNameError =
-  ExperimentalProjectCopyGenerateNameErrors[keyof ExperimentalProjectCopyGenerateNameErrors]
-
-export type ExperimentalProjectCopyGenerateNameResponses = {
-  /**
-   * Success
-   */
-  200: {
-    name: string
-    directory?: string
-  }
-}
-
-export type ExperimentalProjectCopyGenerateNameResponse =
-  ExperimentalProjectCopyGenerateNameResponses[keyof ExperimentalProjectCopyGenerateNameResponses]
-
-export type PtyShellsData = {
-  body?: never
-  path?: never
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/pty/shells"
-}
-
-export type PtyShellsErrors = {
-  /**
-   * Bad request
-   */
-  400: BadRequestError
-}
-
-export type PtyShellsError = PtyShellsErrors[keyof PtyShellsErrors]
-
-export type PtyShellsResponses = {
-  /**
-   * List of shells
-   */
-  200: Array<{
-    path: string
-    name: string
-    acceptable: boolean
-  }>
-}
-
-export type PtyShellsResponse = PtyShellsResponses[keyof PtyShellsResponses]
-
-export type PtyListData = {
-  body?: never
-  path?: never
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/pty"
-}
-
-export type PtyListErrors = {
-  /**
-   * Bad request
-   */
-  400: BadRequestError
-}
-
-export type PtyListError = PtyListErrors[keyof PtyListErrors]
-
-export type PtyListResponses = {
-  /**
-   * List of sessions
-   */
-  200: Array<Pty>
-}
-
-export type PtyListResponse = PtyListResponses[keyof PtyListResponses]
-
-export type PtyCreateData = {
-  body?: {
-    command?: string
-    args?: Array<string>
-    cwd?: string
-    title?: string
-    env?: {
-      [key: string]: string
-    }
-  }
-  path?: never
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/pty"
-}
-
-export type PtyCreateErrors = {
-  /**
-   * BadRequest | InvalidRequestError
-   */
-  400: EffectHttpApiErrorBadRequest | InvalidRequestError
-}
-
-export type PtyCreateError = PtyCreateErrors[keyof PtyCreateErrors]
-
-export type PtyCreateResponses = {
-  /**
-   * Created session
-   */
-  200: Pty
-}
-
-export type PtyCreateResponse = PtyCreateResponses[keyof PtyCreateResponses]
-
-export type PtyRemoveData = {
-  body?: never
-  path: {
-    ptyID: string
-  }
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/pty/{ptyID}"
-}
-
-export type PtyRemoveErrors = {
-  /**
-   * Bad request
-   */
-  400: BadRequestError
-  /**
-   * PtyNotFoundError
-   */
-  404: PtyNotFoundError
-}
-
-export type PtyRemoveError = PtyRemoveErrors[keyof PtyRemoveErrors]
-
-export type PtyRemoveResponses = {
-  /**
-   * Session removed
-   */
-  200: boolean
-}
-
-export type PtyRemoveResponse = PtyRemoveResponses[keyof PtyRemoveResponses]
-
-export type PtyGetData = {
-  body?: never
-  path: {
-    ptyID: string
-  }
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/pty/{ptyID}"
-}
-
-export type PtyGetErrors = {
-  /**
-   * Bad request
-   */
-  400: BadRequestError
-  /**
-   * PtyNotFoundError
-   */
-  404: PtyNotFoundError
-}
-
-export type PtyGetError = PtyGetErrors[keyof PtyGetErrors]
-
-export type PtyGetResponses = {
-  /**
-   * Session info
-   */
-  200: Pty
-}
-
-export type PtyGetResponse = PtyGetResponses[keyof PtyGetResponses]
-
-export type PtyUpdateData = {
-  body?: {
-    title?: string
-    size?: {
-      rows: number
-      cols: number
-    }
-  }
-  path: {
-    ptyID: string
-  }
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/pty/{ptyID}"
-}
-
-export type PtyUpdateErrors = {
-  /**
-   * BadRequest | InvalidRequestError
-   */
-  400: EffectHttpApiErrorBadRequest | InvalidRequestError
-  /**
-   * PtyNotFoundError
-   */
-  404: PtyNotFoundError
-}
-
-export type PtyUpdateError = PtyUpdateErrors[keyof PtyUpdateErrors]
-
-export type PtyUpdateResponses = {
-  /**
-   * Updated session
-   */
-  200: Pty
-}
-
-export type PtyUpdateResponse = PtyUpdateResponses[keyof PtyUpdateResponses]
-
-export type PtyConnectTokenData = {
-  body?: never
-  path: {
-    ptyID: string
-  }
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/pty/{ptyID}/connect-token"
-}
-
-export type PtyConnectTokenErrors = {
-  /**
-   * Bad request
-   */
-  400: BadRequestError
-  /**
-   * PtyForbiddenError
-   */
-  403: PtyForbiddenError
-  /**
-   * PtyNotFoundError
-   */
-  404: PtyNotFoundError
-}
-
-export type PtyConnectTokenError = PtyConnectTokenErrors[keyof PtyConnectTokenErrors]
-
-export type PtyConnectTokenResponses = {
-  /**
-   * WebSocket connect token
-   */
-  200: PtyTicketConnectToken
-}
-
-export type PtyConnectTokenResponse = PtyConnectTokenResponses[keyof PtyConnectTokenResponses]
-
-export type QuestionListData = {
-  body?: never
-  path?: never
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/question"
-}
-
-export type QuestionListErrors = {
-  /**
-   * Bad request
-   */
-  400: BadRequestError
-}
-
-export type QuestionListError = QuestionListErrors[keyof QuestionListErrors]
-
-export type QuestionListResponses = {
-  /**
-   * List of pending questions
-   */
-  200: Array<QuestionRequest>
-}
-
-export type QuestionListResponse = QuestionListResponses[keyof QuestionListResponses]
-
-export type QuestionReplyData = {
-  body?: {
-    /**
-     * User answers in order of questions (each answer is an array of selected labels)
-     */
-    answers: Array<QuestionAnswer>
-  }
-  path: {
-    requestID: string
-  }
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/question/{requestID}/reply"
-}
-
-export type QuestionReplyErrors = {
-  /**
-   * BadRequest | InvalidRequestError
-   */
-  400: EffectHttpApiErrorBadRequest | InvalidRequestError
-  /**
-   * QuestionNotFoundError
-   */
-  404: QuestionNotFoundError
-}
-
-export type QuestionReplyError = QuestionReplyErrors[keyof QuestionReplyErrors]
-
-export type QuestionReplyResponses = {
-  /**
-   * Question answered successfully
-   */
-  200: boolean
-}
-
-export type QuestionReplyResponse = QuestionReplyResponses[keyof QuestionReplyResponses]
-
-export type QuestionRejectData = {
-  body?: never
-  path: {
-    requestID: string
-  }
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/question/{requestID}/reject"
-}
-
-export type QuestionRejectErrors = {
-  /**
-   * BadRequest | InvalidRequestError
-   */
-  400: EffectHttpApiErrorBadRequest | InvalidRequestError
-  /**
-   * QuestionNotFoundError
-   */
-  404: QuestionNotFoundError
-}
-
-export type QuestionRejectError = QuestionRejectErrors[keyof QuestionRejectErrors]
-
-export type QuestionRejectResponses = {
-  /**
-   * Question rejected successfully
-   */
-  200: boolean
-}
-
-export type QuestionRejectResponse = QuestionRejectResponses[keyof QuestionRejectResponses]
-
-export type PermissionListData = {
-  body?: never
-  path?: never
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/permission"
-}
-
-export type PermissionListErrors = {
-  /**
-   * Bad request
-   */
-  400: BadRequestError
-}
-
-export type PermissionListError = PermissionListErrors[keyof PermissionListErrors]
-
-export type PermissionListResponses = {
-  /**
-   * List of pending permissions
-   */
-  200: Array<PermissionRequest>
-}
-
-export type PermissionListResponse = PermissionListResponses[keyof PermissionListResponses]
-
-export type PermissionReplyData = {
-  body?: {
-    reply: "once" | "always" | "reject"
-    message?: string
-    always?: Array<string>
-  }
-  path: {
-    requestID: string
-  }
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/permission/{requestID}/reply"
-}
-
-export type PermissionReplyErrors = {
-  /**
-   * BadRequest | InvalidRequestError
-   */
-  400: EffectHttpApiErrorBadRequest | InvalidRequestError
-  /**
-   * PermissionNotFoundError
-   */
-  404: PermissionNotFoundError
-}
-
-export type PermissionReplyError = PermissionReplyErrors[keyof PermissionReplyErrors]
-
-export type PermissionReplyResponses = {
-  /**
-   * Permission processed successfully
-   */
-  200: boolean
-}
-
-export type PermissionReplyResponse = PermissionReplyResponses[keyof PermissionReplyResponses]
-
-export type PermissionReviewData = {
-  body?: never
-  path: {
-    requestID: string
-  }
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/permission/{requestID}/review"
-}
-
-export type PermissionReviewErrors = {
-  /**
-   * Bad request
-   */
-  400: BadRequestError
-  /**
-   * PermissionNotFoundError
-   */
-  404: PermissionNotFoundError
-}
-
-export type PermissionReviewError = PermissionReviewErrors[keyof PermissionReviewErrors]
-
-export type PermissionReviewResponses = {
-  /**
-   * Auto-review verdict for the pending request
-   */
-  200: {
-    allow: boolean
-    reason: string
-    source: "rules" | "model" | "rules-fallback"
-  }
-}
-
-export type PermissionReviewResponse = PermissionReviewResponses[keyof PermissionReviewResponses]
-
-export type ProviderListData = {
-  body?: never
-  path?: never
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/provider"
-}
-
-export type ProviderListErrors = {
-  /**
-   * Bad request
-   */
-  400: BadRequestError
-}
-
-export type ProviderListError = ProviderListErrors[keyof ProviderListErrors]
-
-export type ProviderListResponses = {
-  /**
-   * List of providers
-   */
-  200: {
-    all: Array<Provider>
-    default: {
-      [key: string]: string
-    }
-    connected: Array<string>
-  }
-}
-
-export type ProviderListResponse = ProviderListResponses[keyof ProviderListResponses]
-
-export type ProviderAuthData = {
-  body?: never
-  path?: never
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/provider/auth"
-}
-
-export type ProviderAuthErrors = {
-  /**
-   * Bad request
-   */
-  400: BadRequestError
-}
-
-export type ProviderAuthError2 = ProviderAuthErrors[keyof ProviderAuthErrors]
-
-export type ProviderAuthResponses = {
-  /**
-   * Provider auth methods
-   */
-  200: {
-    [key: string]: Array<ProviderAuthMethod>
-  }
-}
-
-export type ProviderAuthResponse = ProviderAuthResponses[keyof ProviderAuthResponses]
-
-export type ProviderExternalData = {
-  body?: {
-    method: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
-  }
-  path: {
-    providerID: string
-  }
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/provider/{providerID}/external"
-}
-
-export type ProviderExternalErrors = {
-  /**
-   * ProviderAuthError | InvalidRequestError
-   */
-  400: ProviderAuthError1 | InvalidRequestError
-}
-
-export type ProviderExternalError = ProviderExternalErrors[keyof ProviderExternalErrors]
-
-export type ProviderExternalResponses = {
-  /**
-   * Success
-   */
-  200: boolean
-}
-
-export type ProviderExternalResponse = ProviderExternalResponses[keyof ProviderExternalResponses]
-
-export type ProviderOauthAuthorizeData = {
-  body?: {
-    /**
-     * Auth method index
-     */
-    method: number
-    inputs?: {
-      [key: string]: string
-    }
-  }
-  path: {
-    providerID: string
-  }
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/provider/{providerID}/oauth/authorize"
-}
-
-export type ProviderOauthAuthorizeErrors = {
-  /**
-   * ProviderAuthError | InvalidRequestError
-   */
-  400: ProviderAuthError1 | InvalidRequestError
-}
-
-export type ProviderOauthAuthorizeError = ProviderOauthAuthorizeErrors[keyof ProviderOauthAuthorizeErrors]
-
-export type ProviderOauthAuthorizeResponses = {
-  /**
-   * Authorization URL and method
-   */
-  200: ProviderAuthAuthorization
-}
-
-export type ProviderOauthAuthorizeResponse = ProviderOauthAuthorizeResponses[keyof ProviderOauthAuthorizeResponses]
-
-export type ProviderOauthCallbackData = {
-  body?: {
-    /**
-     * Auth method index
-     */
-    method: number
-    code?: string
-  }
-  path: {
-    providerID: string
-  }
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/provider/{providerID}/oauth/callback"
-}
-
-export type ProviderOauthCallbackErrors = {
-  /**
-   * ProviderAuthError | InvalidRequestError
-   */
-  400: ProviderAuthError1 | InvalidRequestError
-}
-
-export type ProviderOauthCallbackError = ProviderOauthCallbackErrors[keyof ProviderOauthCallbackErrors]
-
-export type ProviderOauthCallbackResponses = {
-  /**
-   * OAuth callback processed successfully
-   */
-  200: boolean
-}
-
-export type ProviderOauthCallbackResponse = ProviderOauthCallbackResponses[keyof ProviderOauthCallbackResponses]
-
-export type ProviderRemoveData = {
-  body?: never
-  path: {
-    providerID: string
-  }
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/provider/{providerID}"
-}
-
-export type ProviderRemoveErrors = {
-  /**
-   * Bad request
-   */
-  400: BadRequestError
-}
-
-export type ProviderRemoveError = ProviderRemoveErrors[keyof ProviderRemoveErrors]
-
-export type ProviderRemoveResponses = {
-  /**
-   * Provider configuration removed
-   */
-  200: boolean
-}
-
-export type ProviderRemoveResponse = ProviderRemoveResponses[keyof ProviderRemoveResponses]
-
-export type SessionListData = {
-  body?: never
-  path?: never
-  query?: {
-    directory?: string
-    workspace?: string
-    scope?: "project"
-    path?: string
-    roots?: boolean | "true" | "false"
-    start?: number
-    search?: string
-    limit?: number
-  }
-  url: "/session"
-}
-
-export type SessionListErrors = {
-  /**
-   * Bad request
-   */
-  400: BadRequestError
-}
-
-export type SessionListError = SessionListErrors[keyof SessionListErrors]
-
-export type SessionListResponses = {
-  /**
-   * List of sessions
-   */
-  200: Array<Session>
-}
-
-export type SessionListResponse = SessionListResponses[keyof SessionListResponses]
-
-export type SessionCreateData = {
-  body?: {
-    parentID?: string
-    title?: string
-    agent?: string
-    model?: {
-      id: string
-      providerID: string
-      variant?: string
-    }
-    metadata?: {
-      [key: string]: unknown
-    }
-    permission?: PermissionRuleset
-    workspaceID?: string
-  }
-  path?: never
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/session"
-}
-
-export type SessionCreateErrors = {
-  /**
-   * BadRequest | InvalidRequestError
-   */
-  400: EffectHttpApiErrorBadRequest | InvalidRequestError
-}
-
-export type SessionCreateError = SessionCreateErrors[keyof SessionCreateErrors]
-
-export type SessionCreateResponses = {
-  /**
-   * Successfully created session
-   */
-  200: Session
-}
-
-export type SessionCreateResponse = SessionCreateResponses[keyof SessionCreateResponses]
-
-export type SessionStatusData = {
-  body?: never
-  path?: never
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/session/status"
-}
-
-export type SessionStatusErrors = {
-  /**
-   * BadRequest | InvalidRequestError
-   */
-  400: EffectHttpApiErrorBadRequest | InvalidRequestError
-}
-
-export type SessionStatusError = SessionStatusErrors[keyof SessionStatusErrors]
-
-export type SessionStatusResponses = {
-  /**
-   * Get session status
-   */
-  200: {
-    [key: string]: SessionStatus
-  }
-}
-
-export type SessionStatusResponse = SessionStatusResponses[keyof SessionStatusResponses]
-
-export type SessionDeleteData = {
-  body?: never
-  path: {
-    sessionID: string
-  }
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/session/{sessionID}"
-}
-
-export type SessionDeleteErrors = {
-  /**
-   * BadRequest | InvalidRequestError
-   */
-  400: EffectHttpApiErrorBadRequest | InvalidRequestError
-  /**
-   * NotFoundError
-   */
-  404: NotFoundError
-}
-
-export type SessionDeleteError = SessionDeleteErrors[keyof SessionDeleteErrors]
-
-export type SessionDeleteResponses = {
-  /**
-   * Successfully deleted session
-   */
-  200: boolean
-}
-
-export type SessionDeleteResponse = SessionDeleteResponses[keyof SessionDeleteResponses]
-
-export type SessionGetData = {
-  body?: never
-  path: {
-    sessionID: string
-  }
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/session/{sessionID}"
-}
-
-export type SessionGetErrors = {
-  /**
-   * BadRequest | InvalidRequestError
-   */
-  400: EffectHttpApiErrorBadRequest | InvalidRequestError
-  /**
-   * NotFoundError
-   */
-  404: NotFoundError
-}
-
-export type SessionGetError = SessionGetErrors[keyof SessionGetErrors]
-
-export type SessionGetResponses = {
-  /**
-   * Get session
-   */
-  200: Session
-}
-
-export type SessionGetResponse = SessionGetResponses[keyof SessionGetResponses]
-
-export type SessionUpdateData = {
-  body?: {
-    title?: string
-    metadata?: {
-      [key: string]: unknown
-    }
-    permission?: PermissionRuleset
-    time?: {
-      archived?: number
-    }
-  }
-  path: {
-    sessionID: string
-  }
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/session/{sessionID}"
-}
-
-export type SessionUpdateErrors = {
-  /**
-   * BadRequest | InvalidRequestError
-   */
-  400: EffectHttpApiErrorBadRequest | InvalidRequestError
-  /**
-   * NotFoundError
-   */
-  404: NotFoundError
-}
-
-export type SessionUpdateError = SessionUpdateErrors[keyof SessionUpdateErrors]
-
-export type SessionUpdateResponses = {
-  /**
-   * Successfully updated session
-   */
-  200: Session
-}
-
-export type SessionUpdateResponse = SessionUpdateResponses[keyof SessionUpdateResponses]
-
-export type SessionChildrenData = {
-  body?: never
-  path: {
-    sessionID: string
-  }
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/session/{sessionID}/children"
-}
-
-export type SessionChildrenErrors = {
-  /**
-   * BadRequest | InvalidRequestError
-   */
-  400: EffectHttpApiErrorBadRequest | InvalidRequestError
-  /**
-   * NotFoundError
-   */
-  404: NotFoundError
-}
-
-export type SessionChildrenError = SessionChildrenErrors[keyof SessionChildrenErrors]
-
-export type SessionChildrenResponses = {
-  /**
-   * List of children
-   */
-  200: Array<Session>
-}
-
-export type SessionChildrenResponse = SessionChildrenResponses[keyof SessionChildrenResponses]
-
-export type SessionTodoData = {
-  body?: never
-  path: {
-    sessionID: string
-  }
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/session/{sessionID}/todo"
-}
-
-export type SessionTodoErrors = {
-  /**
-   * BadRequest | InvalidRequestError
-   */
-  400: EffectHttpApiErrorBadRequest | InvalidRequestError
-  /**
-   * NotFoundError
-   */
-  404: NotFoundError
-}
-
-export type SessionTodoError = SessionTodoErrors[keyof SessionTodoErrors]
-
-export type SessionTodoResponses = {
-  /**
-   * Todo list
-   */
-  200: Array<Todo>
-}
-
-export type SessionTodoResponse = SessionTodoResponses[keyof SessionTodoResponses]
-
-export type SessionDiffData = {
-  body?: never
-  path: {
-    sessionID: string
-  }
-  query?: {
-    directory?: string
-    workspace?: string
-    messageID?: string
-  }
-  url: "/session/{sessionID}/diff"
-}
-
-export type SessionDiffErrors = {
-  /**
-   * Bad request
-   */
-  400: BadRequestError
-}
-
-export type SessionDiffError = SessionDiffErrors[keyof SessionDiffErrors]
-
-export type SessionDiffResponses = {
-  /**
-   * Successfully retrieved diff
-   */
-  200: Array<SnapshotFileDiff>
-}
-
-export type SessionDiffResponse = SessionDiffResponses[keyof SessionDiffResponses]
-
-export type SessionMessagesData = {
-  body?: never
-  path: {
-    sessionID: string
-  }
-  query?: {
-    directory?: string
-    workspace?: string
-    limit?: number
-    before?: string
-  }
-  url: "/session/{sessionID}/message"
-}
-
-export type SessionMessagesErrors = {
-  /**
-   * BadRequest | InvalidRequestError
-   */
-  400: EffectHttpApiErrorBadRequest | InvalidRequestError
-  /**
-   * NotFoundError
-   */
-  404: NotFoundError
-}
-
-export type SessionMessagesError = SessionMessagesErrors[keyof SessionMessagesErrors]
-
-export type SessionMessagesResponses = {
-  /**
-   * List of messages
-   */
-  200: Array<{
-    info: Message
-    parts: Array<Part>
-  }>
-}
-
-export type SessionMessagesResponse2 = SessionMessagesResponses[keyof SessionMessagesResponses]
-
-export type SessionPromptData = {
-  body?: {
-    messageID?: string
-    model?: {
-      providerID: string
-      modelID: string
-    }
-    agent?: string
-    noReply?: boolean
-    tools?: {
-      [key: string]: boolean
-    }
-    format?: OutputFormat
-    system?: string
-    variant?: string
-    contextWindow?: number
-    parts: Array<TextPartInput | FilePartInput | AgentPartInput | SubtaskPartInput>
-  }
-  path: {
-    sessionID: string
-  }
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/session/{sessionID}/message"
-}
-
-export type SessionPromptErrors = {
-  /**
-   * BadRequest | InvalidRequestError
-   */
-  400: EffectHttpApiErrorBadRequest | InvalidRequestError
-  /**
-   * NotFoundError
-   */
-  404: NotFoundError
-}
-
-export type SessionPromptError = SessionPromptErrors[keyof SessionPromptErrors]
-
-export type SessionPromptResponses = {
-  /**
-   * Created message
-   */
-  200: {
-    info: AssistantMessage
-    parts: Array<Part>
-  }
-}
-
-export type SessionPromptResponse = SessionPromptResponses[keyof SessionPromptResponses]
-
-export type SessionDeleteMessageData = {
-  body?: never
-  path: {
-    sessionID: string
-    messageID: string
-  }
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/session/{sessionID}/message/{messageID}"
-}
-
-export type SessionDeleteMessageErrors = {
-  /**
-   * BadRequest | InvalidRequestError
-   */
-  400: EffectHttpApiErrorBadRequest | InvalidRequestError
-  /**
-   * NotFoundError
-   */
-  404: NotFoundError
-  /**
-   * SessionBusyError
-   */
-  409: SessionBusyError
-}
-
-export type SessionDeleteMessageError = SessionDeleteMessageErrors[keyof SessionDeleteMessageErrors]
-
-export type SessionDeleteMessageResponses = {
-  /**
-   * Successfully deleted message
-   */
-  200: boolean
-}
-
-export type SessionDeleteMessageResponse = SessionDeleteMessageResponses[keyof SessionDeleteMessageResponses]
-
-export type SessionMessageData = {
-  body?: never
-  path: {
-    sessionID: string
-    messageID: string
-  }
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/session/{sessionID}/message/{messageID}"
-}
-
-export type SessionMessageErrors = {
-  /**
-   * BadRequest | InvalidRequestError
-   */
-  400: EffectHttpApiErrorBadRequest | InvalidRequestError
-  /**
-   * NotFoundError
-   */
-  404: NotFoundError
-}
-
-export type SessionMessageError = SessionMessageErrors[keyof SessionMessageErrors]
-
-export type SessionMessageResponses = {
-  /**
-   * Message
-   */
-  200: {
-    info: Message
-    parts: Array<Part>
-  }
-}
-
-export type SessionMessageResponse = SessionMessageResponses[keyof SessionMessageResponses]
-
-export type SessionForkData = {
-  body?: {
-    messageID?: string
-  }
-  path: {
-    sessionID: string
-  }
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/session/{sessionID}/fork"
-}
-
-export type SessionForkErrors = {
-  /**
-   * BadRequest | InvalidRequestError
-   */
-  400: EffectHttpApiErrorBadRequest | InvalidRequestError
-  /**
-   * NotFoundError
-   */
-  404: NotFoundError
-}
-
-export type SessionForkError = SessionForkErrors[keyof SessionForkErrors]
-
-export type SessionForkResponses = {
-  /**
-   * 200
-   */
-  200: Session
-}
-
-export type SessionForkResponse = SessionForkResponses[keyof SessionForkResponses]
-
-export type SessionAbortData = {
-  body?: never
-  path: {
-    sessionID: string
-  }
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/session/{sessionID}/abort"
-}
-
-export type SessionAbortErrors = {
-  /**
-   * BadRequest | InvalidRequestError
-   */
-  400: EffectHttpApiErrorBadRequest | InvalidRequestError
-}
-
-export type SessionAbortError = SessionAbortErrors[keyof SessionAbortErrors]
-
-export type SessionAbortResponses = {
-  /**
-   * Aborted session
-   */
-  200: boolean
-}
-
-export type SessionAbortResponse = SessionAbortResponses[keyof SessionAbortResponses]
-
-export type SessionInitData = {
-  body?: {
-    modelID: string
-    providerID: string
-    messageID: string
-  }
-  path: {
-    sessionID: string
-  }
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/session/{sessionID}/init"
-}
-
-export type SessionInitErrors = {
-  /**
-   * BadRequest | InvalidRequestError
-   */
-  400: EffectHttpApiErrorBadRequest | InvalidRequestError
-  /**
-   * NotFoundError
-   */
-  404: NotFoundError
-}
-
-export type SessionInitError = SessionInitErrors[keyof SessionInitErrors]
-
-export type SessionInitResponses = {
-  /**
-   * 200
-   */
-  200: boolean
-}
-
-export type SessionInitResponse = SessionInitResponses[keyof SessionInitResponses]
-
-export type SessionSummarizeData = {
-  body?: {
-    providerID: string
-    modelID: string
-    auto?: boolean
-  }
-  path: {
-    sessionID: string
-  }
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/session/{sessionID}/summarize"
-}
-
-export type SessionSummarizeErrors = {
-  /**
-   * BadRequest | InvalidRequestError
-   */
-  400: EffectHttpApiErrorBadRequest | InvalidRequestError
-  /**
-   * NotFoundError
-   */
-  404: NotFoundError
-}
-
-export type SessionSummarizeError = SessionSummarizeErrors[keyof SessionSummarizeErrors]
-
-export type SessionSummarizeResponses = {
-  /**
-   * Summarized session
-   */
-  200: boolean
-}
-
-export type SessionSummarizeResponse = SessionSummarizeResponses[keyof SessionSummarizeResponses]
-
-export type SessionPromptAsyncData = {
-  body?: {
-    messageID?: string
-    model?: {
-      providerID: string
-      modelID: string
-    }
-    agent?: string
-    noReply?: boolean
-    tools?: {
-      [key: string]: boolean
-    }
-    format?: OutputFormat
-    system?: string
-    variant?: string
-    contextWindow?: number
-    parts: Array<TextPartInput | FilePartInput | AgentPartInput | SubtaskPartInput>
-  }
-  path: {
-    sessionID: string
-  }
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/session/{sessionID}/prompt_async"
-}
-
-export type SessionPromptAsyncErrors = {
-  /**
-   * BadRequest | InvalidRequestError
-   */
-  400: EffectHttpApiErrorBadRequest | InvalidRequestError
-  /**
-   * NotFoundError
-   */
-  404: NotFoundError
-}
-
-export type SessionPromptAsyncError = SessionPromptAsyncErrors[keyof SessionPromptAsyncErrors]
-
-export type SessionPromptAsyncResponses = {
-  /**
-   * Prompt accepted
-   */
-  204: void
-}
-
-export type SessionPromptAsyncResponse = SessionPromptAsyncResponses[keyof SessionPromptAsyncResponses]
-
-export type SessionCommandData = {
-  body?: {
-    messageID?: string
-    agent?: string
-    model?: string
-    arguments: string
-    command: string
-    variant?: string
-    parts?: Array<{
-      id?: string
-      type: "file"
-      mime: string
-      filename?: string
-      url: string
-      source?: FilePartSource
-    }>
-  }
-  path: {
-    sessionID: string
-  }
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/session/{sessionID}/command"
-}
-
-export type SessionCommandErrors = {
-  /**
-   * BadRequest | InvalidRequestError
-   */
-  400: EffectHttpApiErrorBadRequest | InvalidRequestError
-  /**
-   * NotFoundError
-   */
-  404: NotFoundError
-}
-
-export type SessionCommandError = SessionCommandErrors[keyof SessionCommandErrors]
-
-export type SessionCommandResponses = {
-  /**
-   * Created message
-   */
-  200: {
-    info: AssistantMessage
-    parts: Array<Part>
-  }
-}
-
-export type SessionCommandResponse = SessionCommandResponses[keyof SessionCommandResponses]
-
-export type SessionShellData = {
-  body?: {
-    messageID?: string
-    agent: string
-    model?: {
-      providerID: string
-      modelID: string
-    }
-    command: string
-  }
-  path: {
-    sessionID: string
-  }
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/session/{sessionID}/shell"
-}
-
-export type SessionShellErrors = {
-  /**
-   * BadRequest | InvalidRequestError
-   */
-  400: EffectHttpApiErrorBadRequest | InvalidRequestError
-  /**
-   * NotFoundError
-   */
-  404: NotFoundError
-  /**
-   * SessionBusyError
-   */
-  409: SessionBusyError
-}
-
-export type SessionShellError = SessionShellErrors[keyof SessionShellErrors]
-
-export type SessionShellResponses = {
-  /**
-   * Created message
-   */
-  200: {
-    info: Message
-    parts: Array<Part>
-  }
-}
-
-export type SessionShellResponse = SessionShellResponses[keyof SessionShellResponses]
-
-export type SessionRevertData = {
-  body?: {
-    messageID: string
-    partID?: string
-  }
-  path: {
-    sessionID: string
-  }
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/session/{sessionID}/revert"
-}
-
-export type SessionRevertErrors = {
-  /**
-   * BadRequest | InvalidRequestError
-   */
-  400: EffectHttpApiErrorBadRequest | InvalidRequestError
-  /**
-   * NotFoundError
-   */
-  404: NotFoundError
-  /**
-   * SessionBusyError
-   */
-  409: SessionBusyError
-}
-
-export type SessionRevertError = SessionRevertErrors[keyof SessionRevertErrors]
-
-export type SessionRevertResponses = {
-  /**
-   * Updated session
-   */
-  200: Session
-}
-
-export type SessionRevertResponse = SessionRevertResponses[keyof SessionRevertResponses]
-
-export type SessionUnrevertData = {
-  body?: never
-  path: {
-    sessionID: string
-  }
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/session/{sessionID}/unrevert"
-}
-
-export type SessionUnrevertErrors = {
-  /**
-   * BadRequest | InvalidRequestError
-   */
-  400: EffectHttpApiErrorBadRequest | InvalidRequestError
-  /**
-   * NotFoundError
-   */
-  404: NotFoundError
-  /**
-   * SessionBusyError
-   */
-  409: SessionBusyError
-}
-
-export type SessionUnrevertError = SessionUnrevertErrors[keyof SessionUnrevertErrors]
-
-export type SessionUnrevertResponses = {
-  /**
-   * Updated session
-   */
-  200: Session
-}
-
-export type SessionUnrevertResponse = SessionUnrevertResponses[keyof SessionUnrevertResponses]
-
-export type PermissionRespondData = {
-  body?: {
-    response: "once" | "always" | "reject"
-    always?: Array<string>
-  }
-  path: {
-    sessionID: string
-    permissionID: string
-  }
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/session/{sessionID}/permissions/{permissionID}"
-}
-
-export type PermissionRespondErrors = {
-  /**
-   * BadRequest | InvalidRequestError
-   */
-  400: EffectHttpApiErrorBadRequest | InvalidRequestError
-  /**
-   * NotFoundError | PermissionNotFoundError
-   */
-  404: NotFoundError | PermissionNotFoundError
-}
-
-export type PermissionRespondError = PermissionRespondErrors[keyof PermissionRespondErrors]
-
-export type PermissionRespondResponses = {
-  /**
-   * Permission processed successfully
-   */
-  200: boolean
-}
-
-export type PermissionRespondResponse = PermissionRespondResponses[keyof PermissionRespondResponses]
-
-export type PartDeleteData = {
-  body?: never
-  path: {
-    sessionID: string
-    messageID: string
-    partID: string
-  }
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/session/{sessionID}/message/{messageID}/part/{partID}"
-}
-
-export type PartDeleteErrors = {
-  /**
-   * BadRequest | InvalidRequestError
-   */
-  400: EffectHttpApiErrorBadRequest | InvalidRequestError
-  /**
-   * NotFoundError
-   */
-  404: NotFoundError
-}
-
-export type PartDeleteError = PartDeleteErrors[keyof PartDeleteErrors]
-
-export type PartDeleteResponses = {
-  /**
-   * Successfully deleted part
-   */
-  200: boolean
-}
-
-export type PartDeleteResponse = PartDeleteResponses[keyof PartDeleteResponses]
-
-export type PartUpdateData = {
-  body?: Part
-  path: {
-    sessionID: string
-    messageID: string
-    partID: string
-  }
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/session/{sessionID}/message/{messageID}/part/{partID}"
-}
-
-export type PartUpdateErrors = {
-  /**
-   * BadRequest | InvalidRequestError
-   */
-  400: EffectHttpApiErrorBadRequest | InvalidRequestError
-  /**
-   * NotFoundError
-   */
-  404: NotFoundError
-}
-
-export type PartUpdateError = PartUpdateErrors[keyof PartUpdateErrors]
-
-export type PartUpdateResponses = {
-  /**
-   * Successfully updated part
-   */
-  200: Part
-}
-
-export type PartUpdateResponse = PartUpdateResponses[keyof PartUpdateResponses]
-
-export type SyncStartData = {
-  body?: never
-  path?: never
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/sync/start"
-}
-
-export type SyncStartErrors = {
-  /**
-   * Bad request
-   */
-  400: BadRequestError
-}
-
-export type SyncStartError = SyncStartErrors[keyof SyncStartErrors]
-
-export type SyncStartResponses = {
-  /**
-   * Workspace sync started
-   */
-  200: boolean
-}
-
-export type SyncStartResponse = SyncStartResponses[keyof SyncStartResponses]
-
-export type SyncReplayData = {
-  body?: {
-    directory: string
-    events: Array<{
-      id: string
-      aggregateID: string
-      seq: number
-      type: string
-      data: {
-        [key: string]: unknown
-      }
-    }>
-  }
-  path?: never
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/sync/replay"
-}
-
-export type SyncReplayErrors = {
-  /**
-   * BadRequest | InvalidRequestError
-   */
-  400: EffectHttpApiErrorBadRequest | InvalidRequestError
-}
-
-export type SyncReplayError = SyncReplayErrors[keyof SyncReplayErrors]
-
-export type SyncReplayResponses = {
-  /**
-   * Replayed sync events
-   */
-  200: {
-    sessionID: string
-  }
-}
-
-export type SyncReplayResponse = SyncReplayResponses[keyof SyncReplayResponses]
-
-export type SyncStealData = {
-  body?: {
-    sessionID: string
-  }
-  path?: never
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/sync/steal"
-}
-
-export type SyncStealErrors = {
-  /**
-   * BadRequest | InvalidRequestError
-   */
-  400: EffectHttpApiErrorBadRequest | InvalidRequestError
-}
-
-export type SyncStealError = SyncStealErrors[keyof SyncStealErrors]
-
-export type SyncStealResponses = {
-  /**
-   * Session stolen into workspace
-   */
-  200: {
-    sessionID: string
-  }
-}
-
-export type SyncStealResponse = SyncStealResponses[keyof SyncStealResponses]
-
-export type SyncHistoryListData = {
-  body?: {
-    [key: string]: number
-  }
-  path?: never
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/sync/history"
-}
-
-export type SyncHistoryListErrors = {
-  /**
-   * BadRequest | InvalidRequestError
-   */
-  400: EffectHttpApiErrorBadRequest | InvalidRequestError
-}
-
-export type SyncHistoryListError = SyncHistoryListErrors[keyof SyncHistoryListErrors]
-
-export type SyncHistoryListResponses = {
-  /**
-   * Sync events
-   */
-  200: Array<{
-    id: string
-    aggregate_id: string
-    seq: number
-    type: string
-    data: {
-      [key: string]: unknown
-    }
-  }>
-}
-
-export type SyncHistoryListResponse = SyncHistoryListResponses[keyof SyncHistoryListResponses]
-
-export type TuiAppendPromptData = {
-  body?: {
-    text: string
-  }
-  path?: never
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/tui/append-prompt"
-}
-
-export type TuiAppendPromptErrors = {
-  /**
-   * BadRequest | InvalidRequestError
-   */
-  400: EffectHttpApiErrorBadRequest | InvalidRequestError
-}
-
-export type TuiAppendPromptError = TuiAppendPromptErrors[keyof TuiAppendPromptErrors]
-
-export type TuiAppendPromptResponses = {
-  /**
-   * Prompt processed successfully
-   */
-  200: boolean
-}
-
-export type TuiAppendPromptResponse = TuiAppendPromptResponses[keyof TuiAppendPromptResponses]
-
-export type TuiOpenHelpData = {
-  body?: never
-  path?: never
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/tui/open-help"
-}
-
-export type TuiOpenHelpErrors = {
-  /**
-   * Bad request
-   */
-  400: BadRequestError
-}
-
-export type TuiOpenHelpError = TuiOpenHelpErrors[keyof TuiOpenHelpErrors]
-
-export type TuiOpenHelpResponses = {
-  /**
-   * Help dialog opened successfully
-   */
-  200: boolean
-}
-
-export type TuiOpenHelpResponse = TuiOpenHelpResponses[keyof TuiOpenHelpResponses]
-
-export type TuiOpenSessionsData = {
-  body?: never
-  path?: never
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/tui/open-sessions"
-}
-
-export type TuiOpenSessionsErrors = {
-  /**
-   * Bad request
-   */
-  400: BadRequestError
-}
-
-export type TuiOpenSessionsError = TuiOpenSessionsErrors[keyof TuiOpenSessionsErrors]
-
-export type TuiOpenSessionsResponses = {
-  /**
-   * Session dialog opened successfully
-   */
-  200: boolean
-}
-
-export type TuiOpenSessionsResponse = TuiOpenSessionsResponses[keyof TuiOpenSessionsResponses]
-
-export type TuiOpenThemesData = {
-  body?: never
-  path?: never
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/tui/open-themes"
-}
-
-export type TuiOpenThemesErrors = {
-  /**
-   * Bad request
-   */
-  400: BadRequestError
-}
-
-export type TuiOpenThemesError = TuiOpenThemesErrors[keyof TuiOpenThemesErrors]
-
-export type TuiOpenThemesResponses = {
-  /**
-   * Theme dialog opened successfully
-   */
-  200: boolean
-}
-
-export type TuiOpenThemesResponse = TuiOpenThemesResponses[keyof TuiOpenThemesResponses]
-
-export type TuiOpenModelsData = {
-  body?: never
-  path?: never
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/tui/open-models"
-}
-
-export type TuiOpenModelsErrors = {
-  /**
-   * Bad request
-   */
-  400: BadRequestError
-}
-
-export type TuiOpenModelsError = TuiOpenModelsErrors[keyof TuiOpenModelsErrors]
-
-export type TuiOpenModelsResponses = {
-  /**
-   * Model dialog opened successfully
-   */
-  200: boolean
-}
-
-export type TuiOpenModelsResponse = TuiOpenModelsResponses[keyof TuiOpenModelsResponses]
-
-export type TuiSubmitPromptData = {
-  body?: never
-  path?: never
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/tui/submit-prompt"
-}
-
-export type TuiSubmitPromptErrors = {
-  /**
-   * Bad request
-   */
-  400: BadRequestError
-}
-
-export type TuiSubmitPromptError = TuiSubmitPromptErrors[keyof TuiSubmitPromptErrors]
-
-export type TuiSubmitPromptResponses = {
-  /**
-   * Prompt submitted successfully
-   */
-  200: boolean
-}
-
-export type TuiSubmitPromptResponse = TuiSubmitPromptResponses[keyof TuiSubmitPromptResponses]
-
-export type TuiClearPromptData = {
-  body?: never
-  path?: never
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/tui/clear-prompt"
-}
-
-export type TuiClearPromptErrors = {
-  /**
-   * Bad request
-   */
-  400: BadRequestError
-}
-
-export type TuiClearPromptError = TuiClearPromptErrors[keyof TuiClearPromptErrors]
-
-export type TuiClearPromptResponses = {
-  /**
-   * Prompt cleared successfully
-   */
-  200: boolean
-}
-
-export type TuiClearPromptResponse = TuiClearPromptResponses[keyof TuiClearPromptResponses]
-
-export type TuiExecuteCommandData = {
-  body?: {
-    command: string
-  }
-  path?: never
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/tui/execute-command"
-}
-
-export type TuiExecuteCommandErrors = {
-  /**
-   * BadRequest | InvalidRequestError
-   */
-  400: EffectHttpApiErrorBadRequest | InvalidRequestError
-}
-
-export type TuiExecuteCommandError = TuiExecuteCommandErrors[keyof TuiExecuteCommandErrors]
-
-export type TuiExecuteCommandResponses = {
-  /**
-   * Command executed successfully
-   */
-  200: boolean
-}
-
-export type TuiExecuteCommandResponse = TuiExecuteCommandResponses[keyof TuiExecuteCommandResponses]
-
-export type TuiShowToastData = {
-  body?: {
-    title?: string
-    message: string
-    variant: "info" | "success" | "warning" | "error"
-    duration?: number
-  }
-  path?: never
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/tui/show-toast"
-}
-
-export type TuiShowToastErrors = {
-  /**
-   * Bad request
-   */
-  400: BadRequestError
-}
-
-export type TuiShowToastError = TuiShowToastErrors[keyof TuiShowToastErrors]
-
-export type TuiShowToastResponses = {
-  /**
-   * Toast notification shown successfully
-   */
-  200: boolean
-}
-
-export type TuiShowToastResponse = TuiShowToastResponses[keyof TuiShowToastResponses]
-
-export type TuiPublishData = {
-  body?: EventTuiPromptAppend | EventTuiCommandExecute | EventTuiToastShow | EventTuiSessionSelect
-  path?: never
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/tui/publish"
-}
-
-export type TuiPublishErrors = {
-  /**
-   * BadRequest | InvalidRequestError
-   */
-  400: EffectHttpApiErrorBadRequest | InvalidRequestError
-}
-
-export type TuiPublishError = TuiPublishErrors[keyof TuiPublishErrors]
-
-export type TuiPublishResponses = {
-  /**
-   * Event published successfully
-   */
-  200: boolean
-}
-
-export type TuiPublishResponse = TuiPublishResponses[keyof TuiPublishResponses]
-
-export type TuiSelectSessionData = {
-  body?: {
-    /**
-     * Session ID to navigate to
-     */
-    sessionID: string
-  }
-  path?: never
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/tui/select-session"
-}
-
-export type TuiSelectSessionErrors = {
-  /**
-   * BadRequest | InvalidRequestError
-   */
-  400: EffectHttpApiErrorBadRequest | InvalidRequestError
-  /**
-   * NotFoundError
-   */
-  404: NotFoundError
-}
-
-export type TuiSelectSessionError = TuiSelectSessionErrors[keyof TuiSelectSessionErrors]
-
-export type TuiSelectSessionResponses = {
-  /**
-   * Session selected successfully
-   */
-  200: boolean
-}
-
-export type TuiSelectSessionResponse = TuiSelectSessionResponses[keyof TuiSelectSessionResponses]
-
-export type TuiControlNextData = {
-  body?: never
-  path?: never
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/tui/control/next"
-}
-
-export type TuiControlNextErrors = {
-  /**
-   * Bad request
-   */
-  400: BadRequestError
-}
-
-export type TuiControlNextError = TuiControlNextErrors[keyof TuiControlNextErrors]
-
-export type TuiControlNextResponses = {
-  /**
-   * Next TUI request
-   */
-  200: {
-    path: string
-    body: unknown
-  }
-}
-
-export type TuiControlNextResponse = TuiControlNextResponses[keyof TuiControlNextResponses]
-
-export type TuiControlResponseData = {
-  body?: unknown
-  path?: never
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/tui/control/response"
-}
-
-export type TuiControlResponseErrors = {
-  /**
-   * Bad request
-   */
-  400: BadRequestError
-}
-
-export type TuiControlResponseError = TuiControlResponseErrors[keyof TuiControlResponseErrors]
-
-export type TuiControlResponseResponses = {
-  /**
-   * Response submitted successfully
-   */
-  200: boolean
-}
-
-export type TuiControlResponseResponse = TuiControlResponseResponses[keyof TuiControlResponseResponses]
-
-export type ExperimentalWorkspaceAdapterListData = {
-  body?: never
-  path?: never
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/experimental/workspace/adapter"
-}
-
-export type ExperimentalWorkspaceAdapterListErrors = {
-  /**
-   * Bad request
-   */
-  400: BadRequestError
-}
-
-export type ExperimentalWorkspaceAdapterListError =
-  ExperimentalWorkspaceAdapterListErrors[keyof ExperimentalWorkspaceAdapterListErrors]
-
-export type ExperimentalWorkspaceAdapterListResponses = {
-  /**
-   * Workspace adapters
-   */
-  200: Array<{
-    type: string
-    name: string
-    description: string
-  }>
-}
-
-export type ExperimentalWorkspaceAdapterListResponse =
-  ExperimentalWorkspaceAdapterListResponses[keyof ExperimentalWorkspaceAdapterListResponses]
-
-export type ExperimentalWorkspaceListData = {
-  body?: never
-  path?: never
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/experimental/workspace"
-}
-
-export type ExperimentalWorkspaceListErrors = {
-  /**
-   * Bad request
-   */
-  400: BadRequestError
-}
-
-export type ExperimentalWorkspaceListError = ExperimentalWorkspaceListErrors[keyof ExperimentalWorkspaceListErrors]
-
-export type ExperimentalWorkspaceListResponses = {
-  /**
-   * Workspaces
-   */
-  200: Array<Workspace>
-}
-
-export type ExperimentalWorkspaceListResponse =
-  ExperimentalWorkspaceListResponses[keyof ExperimentalWorkspaceListResponses]
-
-export type ExperimentalWorkspaceCreateData = {
-  body?: {
-    id?: string
-    type: string
-    branch?: string | null
-    extra?: unknown | null
-  }
-  path?: never
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/experimental/workspace"
-}
-
-export type ExperimentalWorkspaceCreateErrors = {
-  /**
-   * WorkspaceCreateError | BadRequest | InvalidRequestError
-   */
-  400: WorkspaceCreateError | EffectHttpApiErrorBadRequest | InvalidRequestError
-}
-
-export type ExperimentalWorkspaceCreateError =
-  ExperimentalWorkspaceCreateErrors[keyof ExperimentalWorkspaceCreateErrors]
-
-export type ExperimentalWorkspaceCreateResponses = {
-  /**
-   * Workspace created
-   */
-  200: Workspace
-}
-
-export type ExperimentalWorkspaceCreateResponse =
-  ExperimentalWorkspaceCreateResponses[keyof ExperimentalWorkspaceCreateResponses]
-
-export type ExperimentalWorkspaceSyncListData = {
-  body?: never
-  path?: never
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/experimental/workspace/sync-list"
-}
-
-export type ExperimentalWorkspaceSyncListErrors = {
-  /**
-   * Bad request
-   */
-  400: BadRequestError
-}
-
-export type ExperimentalWorkspaceSyncListError =
-  ExperimentalWorkspaceSyncListErrors[keyof ExperimentalWorkspaceSyncListErrors]
-
-export type ExperimentalWorkspaceSyncListResponses = {
-  /**
-   * Workspace list synced
-   */
-  204: void
-}
-
-export type ExperimentalWorkspaceSyncListResponse =
-  ExperimentalWorkspaceSyncListResponses[keyof ExperimentalWorkspaceSyncListResponses]
-
-export type ExperimentalWorkspaceStatusData = {
-  body?: never
-  path?: never
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/experimental/workspace/status"
-}
-
-export type ExperimentalWorkspaceStatusErrors = {
-  /**
-   * Bad request
-   */
-  400: BadRequestError
-}
-
-export type ExperimentalWorkspaceStatusError =
-  ExperimentalWorkspaceStatusErrors[keyof ExperimentalWorkspaceStatusErrors]
-
-export type ExperimentalWorkspaceStatusResponses = {
-  /**
-   * Workspace status
-   */
-  200: Array<WorkspaceEventConnectionStatus>
-}
-
-export type ExperimentalWorkspaceStatusResponse =
-  ExperimentalWorkspaceStatusResponses[keyof ExperimentalWorkspaceStatusResponses]
-
-export type ExperimentalWorkspaceRemoveData = {
-  body?: never
-  path: {
-    id: string
-  }
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/experimental/workspace/{id}"
-}
-
-export type ExperimentalWorkspaceRemoveErrors = {
-  /**
-   * BadRequest | InvalidRequestError
-   */
-  400: EffectHttpApiErrorBadRequest | InvalidRequestError
-}
-
-export type ExperimentalWorkspaceRemoveError =
-  ExperimentalWorkspaceRemoveErrors[keyof ExperimentalWorkspaceRemoveErrors]
-
-export type ExperimentalWorkspaceRemoveResponses = {
-  /**
-   * Workspace removed
-   */
-  200: Workspace
-}
-
-export type ExperimentalWorkspaceRemoveResponse =
-  ExperimentalWorkspaceRemoveResponses[keyof ExperimentalWorkspaceRemoveResponses]
-
-export type ExperimentalWorkspaceWarpData = {
-  body?: {
-    id: string | null
-    sessionID: string
-    copyChanges?: boolean
-  }
-  path?: never
-  query?: {
-    directory?: string
-    workspace?: string
-  }
-  url: "/experimental/workspace/warp"
-}
-
-export type ExperimentalWorkspaceWarpErrors = {
-  /**
-   * WorkspaceWarpError | VcsApplyError | InvalidRequestError
-   */
-  400: WorkspaceWarpError | VcsApplyError | InvalidRequestError
-  /**
-   * NotFoundError
-   */
-  404: NotFoundError
-}
-
-export type ExperimentalWorkspaceWarpError = ExperimentalWorkspaceWarpErrors[keyof ExperimentalWorkspaceWarpErrors]
-
-export type ExperimentalWorkspaceWarpResponses = {
-  /**
-   * Session warped
-   */
-  204: void
-}
-
-export type ExperimentalWorkspaceWarpResponse =
-  ExperimentalWorkspaceWarpResponses[keyof ExperimentalWorkspaceWarpResponses]
 
 export type V2HealthGetData = {
   body?: never
@@ -16591,7 +5715,7 @@ export type V2SessionMoveErrors = {
   /**
    * UnknownError
    */
-  500: UnknownError1
+  500: UnknownError
 }
 
 export type V2SessionMoveError = V2SessionMoveErrors[keyof V2SessionMoveErrors]
@@ -17059,7 +6183,7 @@ export type V2SessionRevertStageErrors = {
   /**
    * UnknownError
    */
-  500: UnknownError1
+  500: UnknownError
 }
 
 export type V2SessionRevertStageError = V2SessionRevertStageErrors[keyof V2SessionRevertStageErrors]
@@ -17100,7 +6224,7 @@ export type V2SessionRevertClearErrors = {
   /**
    * UnknownError
    */
-  500: UnknownError1
+  500: UnknownError
 }
 
 export type V2SessionRevertClearError = V2SessionRevertClearErrors[keyof V2SessionRevertClearErrors]
@@ -17174,7 +6298,7 @@ export type V2SessionContextErrors = {
   /**
    * UnknownError
    */
-  500: UnknownError1
+  500: UnknownError
 }
 
 export type V2SessionContextError = V2SessionContextErrors[keyof V2SessionContextErrors]
@@ -19918,7 +9042,7 @@ export type V2McpConnectErrors = {
   /**
    * McpServerNotFoundError
    */
-  404: McpServerNotFoundError1
+  404: McpServerNotFoundError
   /**
    * ConflictError
    */
@@ -19966,7 +9090,7 @@ export type V2McpDisconnectErrors = {
   /**
    * McpServerNotFoundError
    */
-  404: McpServerNotFoundError1
+  404: McpServerNotFoundError
   /**
    * ConflictError
    */
@@ -20014,7 +9138,7 @@ export type V2McpRetryErrors = {
   /**
    * McpServerNotFoundError
    */
-  404: McpServerNotFoundError1
+  404: McpServerNotFoundError
   /**
    * ConflictError
    */
@@ -20062,7 +9186,7 @@ export type V2McpResetPreferenceErrors = {
   /**
    * McpServerNotFoundError
    */
-  404: McpServerNotFoundError1
+  404: McpServerNotFoundError
   /**
    * ConflictError
    */
@@ -20110,7 +9234,7 @@ export type V2McpAuthStartErrors = {
   /**
    * McpServerNotFoundError
    */
-  404: McpServerNotFoundError1
+  404: McpServerNotFoundError
   /**
    * ConflictError
    */
@@ -20159,7 +9283,7 @@ export type V2McpAuthCancelErrors = {
   /**
    * McpServerNotFoundError
    */
-  404: McpServerNotFoundError1
+  404: McpServerNotFoundError
   /**
    * ConflictError
    */
@@ -21403,7 +10527,7 @@ export type V2SessionMessagesErrors = {
   /**
    * UnknownError
    */
-  500: UnknownError1
+  500: UnknownError
 }
 
 export type V2SessionMessagesError = V2SessionMessagesErrors[keyof V2SessionMessagesErrors]
@@ -23345,7 +12469,7 @@ export type V2ReferenceListResponses = {
 export type V2ReferenceListResponse = V2ReferenceListResponses[keyof V2ReferenceListResponses]
 
 export type V2ProjectCopyRemoveData = {
-  body?: {
+  body: {
     directory: string
     force: boolean
   }
@@ -23366,6 +12490,10 @@ export type V2ProjectCopyRemoveErrors = {
    * ProjectCopyError | InvalidRequestError
    */
   400: ProjectCopyError | InvalidRequestError
+  /**
+   * UnauthorizedError
+   */
+  401: UnauthorizedError
 }
 
 export type V2ProjectCopyRemoveError = V2ProjectCopyRemoveErrors[keyof V2ProjectCopyRemoveErrors]
@@ -23380,7 +12508,7 @@ export type V2ProjectCopyRemoveResponses = {
 export type V2ProjectCopyRemoveResponse = V2ProjectCopyRemoveResponses[keyof V2ProjectCopyRemoveResponses]
 
 export type V2ProjectCopyCreateData = {
-  body?: {
+  body: {
     strategy: string
     directory: string
     name?: string
@@ -23402,6 +12530,10 @@ export type V2ProjectCopyCreateErrors = {
    * ProjectCopyError | InvalidRequestError
    */
   400: ProjectCopyError | InvalidRequestError
+  /**
+   * UnauthorizedError
+   */
+  401: UnauthorizedError
 }
 
 export type V2ProjectCopyCreateError = V2ProjectCopyCreateErrors[keyof V2ProjectCopyCreateErrors]
@@ -23434,6 +12566,10 @@ export type V2ProjectCopyRefreshErrors = {
    * ProjectCopyError | InvalidRequestError
    */
   400: ProjectCopyError | InvalidRequestError
+  /**
+   * UnauthorizedError
+   */
+  401: UnauthorizedError
 }
 
 export type V2ProjectCopyRefreshError = V2ProjectCopyRefreshErrors[keyof V2ProjectCopyRefreshErrors]
@@ -24236,39 +13372,3 @@ export type V2StatusLineRenderResponses = {
 }
 
 export type V2StatusLineRenderResponse = V2StatusLineRenderResponses[keyof V2StatusLineRenderResponses]
-
-export type PtyConnectData = {
-  body?: never
-  path: {
-    ptyID: string
-  }
-  query?: {
-    directory?: string
-    workspace?: string
-    cursor?: string
-    ticket?: string
-  }
-  url: "/pty/{ptyID}/connect"
-}
-
-export type PtyConnectErrors = {
-  /**
-   * Forbidden
-   */
-  403: EffectHttpApiErrorForbidden
-  /**
-   * Not found
-   */
-  404: NotFoundError
-}
-
-export type PtyConnectError = PtyConnectErrors[keyof PtyConnectErrors]
-
-export type PtyConnectResponses = {
-  /**
-   * Connected session
-   */
-  200: boolean
-}
-
-export type PtyConnectResponse = PtyConnectResponses[keyof PtyConnectResponses]

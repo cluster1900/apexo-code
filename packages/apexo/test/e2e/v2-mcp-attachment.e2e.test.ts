@@ -1,27 +1,22 @@
 import { expect } from "bun:test"
 import path from "node:path"
 import { request } from "node:http"
-import { Config, ConfigProvider, Effect, Layer, Schema } from "effect"
+import { ConfigProvider, Effect, Layer, Schema } from "effect"
 import { NodeHttpServer, NodeServices } from "@effect/platform-node"
 import { HttpClient, HttpClientRequest, HttpRouter, HttpServer } from "effect/unstable/http"
 import { layerWebSocketConstructorGlobal } from "effect/unstable/socket/Socket"
 import { McpAttachmentOperation } from "@apexo/schema/mcp-attachment-operation"
-import { HttpApiApp } from "@/server/routes/instance/httpapi/server"
 import { createRoutes } from "@apexo/server/routes"
 import { TestInstance } from "../fixture/fixture"
 import { TestLLMServer } from "../lib/llm-server"
 import { testEffect } from "../lib/effect"
 
 const native = HttpRouter.serve(createRoutes(), { disableListenLog: true, disableLogger: true })
-const mixed: Layer.Layer<never, Config.ConfigError, HttpServer.HttpServer> = HttpRouter.serve(HttpApiApp.routes, {
-  disableListenLog: true,
-  disableLogger: true,
-})
 const sessionResponse = Schema.Struct({ data: Schema.Struct({ id: Schema.String }) })
 const post = (url: string, body: unknown) =>
   HttpClientRequest.post(url).pipe(HttpClientRequest.bodyJson(body), Effect.flatMap(HttpClient.execute))
-for (const compatibility of [false, true]) {
-  const host = (compatibility ? mixed : native).pipe(
+{
+  const host = native.pipe(
     Layer.provide(HttpServer.layerServices),
     Layer.provide(layerWebSocketConstructorGlobal),
     Layer.provideMerge(NodeHttpServer.layerTest),
@@ -29,7 +24,7 @@ for (const compatibility of [false, true]) {
     Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ APEXO_RUNTIME_PROFILE: "grok-build" }))),
   )
   testEffect(Layer.mergeAll(host, TestLLMServer.layer)).instance(
-    `MCP attachments ${compatibility ? "mixed" : "pure"} HTTP snapshots bytes and explicitly cancels the owned operation without provider work`,
+    "MCP attachments pure HTTP snapshots bytes and explicitly cancels the owned operation without provider work",
     () =>
       Effect.gen(function* () {
         const instance = yield* TestInstance

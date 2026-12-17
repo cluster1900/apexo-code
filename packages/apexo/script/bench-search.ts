@@ -1,11 +1,13 @@
 import { Effect } from "effect"
+import { AppNodeBuilder } from "@apexo/core/effect/app-node-builder"
 import { Fff } from "@apexo/core/filesystem/fff.bun"
-import { AppRuntime } from "@/effect/app-runtime"
 import { FileSystem } from "@apexo/core/filesystem"
+import { Location } from "@apexo/core/location"
+import { LocationServiceMap } from "@apexo/core/location-service-map"
 import { AbsolutePath } from "@apexo/core/schema"
-import { InstanceStore } from "@/project/instance-store"
 
 const dir = AbsolutePath.make(process.cwd())
+const layer = AppNodeBuilder.build(LocationServiceMap.node)
 
 const FILE_QUERIES = ["fff", "package.json", "tools/ experiment"]
 const GREP_QUERIES = ["FileFinder", "import", "grep", "autocomplete"]
@@ -16,9 +18,14 @@ const GREP_LIMIT = 50
 const GLOB_LIMIT = 50
 
 const run = <A, R>(effect: Effect.Effect<A, unknown, R>) =>
-  AppRuntime.runPromise(
-    InstanceStore.Service.use((store) => store.provide({ directory: dir }, effect as never)),
-  ) as Promise<A>
+  Effect.runPromise(
+    Effect.gen(function* () {
+      const locations = yield* LocationServiceMap.Service
+      return yield* (effect as Effect.Effect<A, unknown, never>).pipe(
+        Effect.provide(locations.get(Location.Ref.make({ directory: dir }))),
+      )
+    }).pipe(Effect.scoped, Effect.provide(layer)),
+  )
 
 // --- raw Fff picker ---
 const t0 = performance.now()

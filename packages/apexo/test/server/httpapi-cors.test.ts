@@ -1,12 +1,11 @@
 import { NodeHttpServer, NodeServices } from "@effect/platform-node"
 import { Flag } from "@apexo/core/flag/flag"
+import { createRoutes } from "@apexo/server/routes"
 import { describe, expect } from "bun:test"
-import { Config, ConfigProvider, Effect, Layer } from "effect"
+import { ConfigProvider, Effect, Layer } from "effect"
 import { HttpClient, HttpClientRequest, HttpRouter, HttpServer } from "effect/unstable/http"
 import * as Socket from "effect/unstable/socket/Socket"
 import { Server } from "../../src/server/server"
-import { InstancePaths } from "../../src/server/routes/instance/httpapi/groups/instance"
-import { HttpApiApp } from "../../src/server/routes/instance/httpapi/server"
 import { resetDatabase } from "../fixture/db"
 import { testEffect } from "../lib/effect"
 
@@ -26,15 +25,13 @@ const testStateLayer = Layer.effectDiscard(
   }),
 )
 
-const servedRoutes: Layer.Layer<never, Config.ConfigError, HttpServer.HttpServer> = HttpRouter.serve(
-  HttpApiApp.routes,
-  { disableListenLog: true, disableLogger: true },
-)
+const servedRoutes = HttpRouter.serve(createRoutes(), { disableListenLog: true, disableLogger: true })
 
 const it = testEffect(
   Layer.mergeAll(
     testStateLayer,
     servedRoutes.pipe(
+      Layer.provide(HttpServer.layerServices),
       Layer.provide(Socket.layerWebSocketConstructorGlobal),
       Layer.provideMerge(NodeHttpServer.layerTest),
       Layer.provideMerge(NodeServices.layer),
@@ -45,7 +42,7 @@ const it = testEffect(
 describe("HttpApi CORS", () => {
   it.live("allows browser preflight requests without credentials", () =>
     Effect.gen(function* () {
-      const response = yield* HttpClientRequest.options(InstancePaths.path).pipe(
+      const response = yield* HttpClientRequest.options("/api/location/path").pipe(
         HttpClientRequest.setHeaders({
           origin: "http://localhost:3000",
           "access-control-request-method": "GET",
@@ -62,23 +59,27 @@ describe("HttpApi CORS", () => {
 
   it.live("adds CORS headers to unauthorized responses", () =>
     Effect.gen(function* () {
-      const handler = HttpRouter.toWebHandler(
-        HttpApiApp.createRoutes().pipe(
+      const web = HttpRouter.toWebHandler(
+        createRoutes().pipe(
+          Layer.provide(HttpServer.layerServices),
           Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ APEXO_SERVER_PASSWORD: "secret" }))),
         ),
         { disableLogger: true },
-      ).handler
-      const response = yield* Effect.promise(() =>
-        handler(
-          new Request(new URL("/global/config", "http://localhost"), {
-            headers: { origin: "http://localhost:3000" },
-          }),
-          HttpApiApp.context,
-        ),
       )
+      try {
+        const response = yield* Effect.promise(() =>
+          web.handler(
+            new Request(new URL("/api/config/global", "http://localhost"), {
+              headers: { origin: "http://localhost:3000" },
+            }),
+          ),
+        )
 
-      expect(response.status).toBe(401)
-      expect(response.headers.get("access-control-allow-origin")).toBe("http://localhost:3000")
+        expect(response.status).toBe(401)
+        expect(response.headers.get("access-control-allow-origin")).toBe("http://localhost:3000")
+      } finally {
+        yield* Effect.promise(() => web.dispose())
+      }
     }),
   )
 
@@ -90,7 +91,7 @@ describe("HttpApi CORS", () => {
       )
 
       const response = yield* Effect.promise(() =>
-        fetch(new URL(InstancePaths.path, listener.url), {
+        fetch(new URL("/api/location/path", listener.url), {
           method: "OPTIONS",
           headers: {
             origin: "https://custom.example",
@@ -105,7 +106,7 @@ describe("HttpApi CORS", () => {
       expect(response.headers.get("access-control-allow-headers")).toBe("authorization")
 
       const rejected = yield* Effect.promise(() =>
-        fetch(new URL(InstancePaths.path, listener.url), {
+        fetch(new URL("/api/location/path", listener.url), {
           method: "OPTIONS",
           headers: {
             origin: "https://evil.example",
@@ -115,8 +116,7 @@ describe("HttpApi CORS", () => {
         }),
       )
 
-      expect(rejected.status).toBe(403)
-      expect(rejected.headers.get("access-control-allow-origin")).not.toBe("https://evil.example")
+      expect(rejected.headers.get("access-control-allow-origin")).toBeNull()
     }),
   )
 })

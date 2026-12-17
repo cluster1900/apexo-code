@@ -13,9 +13,6 @@ process.env["APEXO_APP_DIR_NAME"] = "apexo"
 const dir = path.join(os.tmpdir(), "apexo-test-data-" + process.pid)
 await fs.mkdir(dir, { recursive: true })
 afterAll(async () => {
-  const { AppRuntime } = await import("../src/effect/app-runtime")
-  await AppRuntime.dispose()
-
   const busy = (error: unknown) =>
     typeof error === "object" && error !== null && "code" in error && error.code === "EBUSY"
   const rm = async (left: number): Promise<void> => {
@@ -101,8 +98,3 @@ delete process.env["OTEL_RESOURCE_ATTRIBUTES"]
 
 // Use in-memory sqlite
 process.env["APEXO_DB"] = ":memory:"
-
-// Now safe to import from src/
-const { initProjectors } = await import("../src/server/projectors")
-
-initProjectors()

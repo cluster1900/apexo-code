@@ -22,6 +22,7 @@ const layer = (ref: Ref) =>
     Effect.gen(function* () {
       const project = yield* Project.Service
       const resolved = yield* project.resolve(ref.directory)
+      yield* project.ensure(resolved)
       return Service.of({
         directory: ref.directory,
         workspaceID: ref.workspaceID,
