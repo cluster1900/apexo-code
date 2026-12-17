@@ -8,7 +8,7 @@ export function DialogFeedback(props: { sessionID: string }) {
   const sdk = useSDK()
   const theme = useTheme()
   const dialog = useDialog()
-  const api = async () => ((await sdk.transport()).kind === "native" ? sdk.client.v2.feedback : sdk.client.feedback)
+  const api = async () => sdk.client.v2.feedback
   createEffect(() => dialog.setSize("large"))
   return (
     <FeedbackBrowser

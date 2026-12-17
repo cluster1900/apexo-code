@@ -26,34 +26,27 @@ export type PromptDraft = {
   historyPrompt: PromptInfo
 }
 
-export function deliverPrompt(
-  session: ApexoClient["session"],
-  commands: readonly { name: string }[],
+export async function deliverPrompt(
+  session: ApexoClient["v2"]["session"],
+  _commands: readonly { name: string }[],
   draft: PromptDraft,
 ) {
   if (draft.mode === "shell") {
-    return session.shell(
-      { sessionID: draft.sessionID, agent: draft.agentName, model: draft.model, command: draft.inputText },
-      { throwOnError: true },
-    )
+    return session.shell({ sessionID: draft.sessionID, command: draft.inputText }, { throwOnError: true })
+  }
+  const current = (await session.get({ sessionID: draft.sessionID }, { throwOnError: true })).data.data
+  if (draft.agentName !== current.agent) {
+    await session.switchAgent({ sessionID: draft.sessionID, agent: draft.agentName }, { throwOnError: true })
   }
   if (
-    draft.inputText.startsWith("/") &&
-    commands.some((item) => item.name === draft.inputText.split("\n")[0]!.split(" ")[0]?.slice(1))
+    draft.model.modelID !== current.model?.id ||
+    draft.model.providerID !== current.model?.providerID ||
+    draft.variant !== (current.model?.variant ?? undefined)
   ) {
-    const firstLineEnd = draft.inputText.indexOf("\n")
-    const firstLine = firstLineEnd === -1 ? draft.inputText : draft.inputText.slice(0, firstLineEnd)
-    const [command, ...firstLineArgs] = firstLine.split(" ")
-    const rest = firstLineEnd === -1 ? "" : draft.inputText.slice(firstLineEnd + 1)
-    return session.command(
+    await session.switchModel(
       {
         sessionID: draft.sessionID,
-        command: command.slice(1),
-        arguments: firstLineArgs.join(" ") + (rest ? "\n" + rest : ""),
-        agent: draft.agentName,
-        model: `${draft.model.providerID}/${draft.model.modelID}`,
-        variant: draft.variant,
-        parts: draft.nonTextParts.filter((part) => part.type === "file"),
+        model: { id: draft.model.modelID, providerID: draft.model.providerID, variant: draft.variant },
       },
       { throwOnError: true },
     )
@@ -61,11 +54,18 @@ export function deliverPrompt(
   return session.prompt(
     {
       sessionID: draft.sessionID,
-      agent: draft.agentName,
-      model: draft.model,
-      variant: draft.variant,
-      ...(draft.contextWindow ? { contextWindow: draft.contextWindow } : {}),
-      parts: [...draft.editorParts, { type: "text", text: draft.inputText }, ...draft.nonTextParts],
+      prompt: {
+        text: draft.inputText,
+        files: draft.nonTextParts
+          .filter((part) => part.type === "file")
+          .map((file) => ({ uri: file.url, mime: file.mime, name: file.filename })),
+        agents: draft.nonTextParts
+          .filter((part) => part.type === "agent")
+          .map((agent) => ({
+            name: agent.name,
+            source: agent.source ? { text: agent.source.value, start: agent.source.start, end: agent.source.end } : undefined,
+          })),
+      },
     },
     { throwOnError: true },
   )

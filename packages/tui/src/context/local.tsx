@@ -518,13 +518,12 @@ export const { use: useLocal, provider: LocalProvider, context: LocalContext } =
       },
       async toggle(name: string) {
         const status = sync.data.mcp[name]
+        const location = sdk.directory ? { directory: sdk.directory } : undefined
         if (status?.status === "connected") {
-          // Disable: disconnect the MCP
-          await sdk.client.mcp.disconnect({ name })
-        } else {
-          // Enable/Retry: connect the MCP (handles disabled, failed, and other states)
-          await sdk.client.mcp.connect({ name })
+          await sdk.client.v2.mcp.disconnect({ server: name, location })
+          return
         }
+        await sdk.client.v2.mcp.connect({ server: name, location })
       },
     }
 

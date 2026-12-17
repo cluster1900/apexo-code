@@ -2,7 +2,6 @@ import { createApexoClient } from "@apexo/sdk/v2/client"
 import type { GlobalEvent } from "@apexo/sdk/v2"
 import { sessionTransport } from "../transport/session"
 import { restorationNotice } from "../transport/native-session"
-import { Flag } from "@apexo/core/flag/flag"
 import { createSimpleContext } from "./helper"
 import { batch, onCleanup, onMount } from "solid-js"
 
@@ -15,7 +14,7 @@ export const { use: useSDK, provider: SDKProvider } = createSimpleContext({
   init: (props: {
     url: string
     local?: boolean
-    sessionProtocol?: "auto" | "native" | "compatibility"
+    sessionProtocol?: "auto" | "native"
     sessionID?: string
     directory?: string
     fetch?: typeof fetch
@@ -25,17 +24,14 @@ export const { use: useSDK, provider: SDKProvider } = createSimpleContext({
     const abort = new AbortController()
     let sse: AbortController | undefined
 
-    function createSDK() {
-      return createApexoClient({
-        baseUrl: props.url,
-        signal: abort.signal,
-        directory: props.directory,
-        fetch: props.fetch,
-        headers: props.headers,
-      })
-    }
+    const sdk = createApexoClient({
+      baseUrl: props.url,
+      signal: abort.signal,
+      directory: props.directory,
+      fetch: props.fetch,
+      headers: props.headers,
+    })
 
-    let sdk = createSDK()
     const selectTransport = sessionTransport(sdk, props.directory, props.sessionProtocol, abort.signal, props.sessionID)
     const transport = () => selectTransport(abort.signal)
     const nativeHandlers = new Set<(event: unknown) => void>()
@@ -65,7 +61,6 @@ export const { use: useSDK, provider: SDKProvider } = createSimpleContext({
     let timer: Timer | undefined
     let last = 0
     const retryDelay = 1000
-    const maxRetryDelay = 30000
 
     const flush = () => {
       if (queue.length === 0) return
@@ -73,7 +68,6 @@ export const { use: useSDK, provider: SDKProvider } = createSimpleContext({
       queue = []
       timer = undefined
       last = Date.now()
-      // Batch all event emissions so all store updates result in a single render
       batch(() => {
         for (const event of events) {
           emitter.emit("event", event)
@@ -84,10 +78,7 @@ export const { use: useSDK, provider: SDKProvider } = createSimpleContext({
     const handleEvent = (event: GlobalEvent) => {
       queue.push(event)
       const elapsed = Date.now() - last
-
       if (timer) return
-      // If we just flushed recently (within 16ms), batch this with future events
-      // Otherwise, process immediately to avoid latency
       if (elapsed < 16) {
         timer = setTimeout(flush, 16)
         return
@@ -100,47 +91,18 @@ export const { use: useSDK, provider: SDKProvider } = createSimpleContext({
       const ctrl = new AbortController()
       sse = ctrl
       ;(async () => {
-        let attempt = 0
         while (true) {
           if (abort.signal.aborted || ctrl.signal.aborted) break
-
           const selected = await transport()
-          if (selected.kind === "native") {
-            const events = await selected.subscribe(ctrl.signal)
-            for await (const event of events.stream) {
-              if (ctrl.signal.aborted) break
-              batch(() => {
-                for (const handler of nativeHandlers) handler(event)
-              })
-            }
-            if (abort.signal.aborted || ctrl.signal.aborted) break
-            await new Promise((resolve) => setTimeout(resolve, retryDelay))
-            continue
-          }
-          const events = await sdk.global.event({
-            signal: ctrl.signal,
-            sseMaxRetryAttempts: 0,
-          })
-
-          if (Flag.APEXO_EXPERIMENTAL_WORKSPACES) {
-            // Start syncing workspaces, it's important to do this after
-            // we've started listening to events
-            await sdk.sync.start().catch(() => {})
-          }
-
+          const events = await selected.subscribe(ctrl.signal)
           for await (const event of events.stream) {
             if (ctrl.signal.aborted) break
-            handleEvent(event)
+            batch(() => {
+              for (const handler of nativeHandlers) handler(event)
+            })
           }
-
-          if (timer) clearTimeout(timer)
-          if (queue.length > 0) flush()
-          attempt += 1
           if (abort.signal.aborted || ctrl.signal.aborted) break
-
-          // Exponential backoff
-          const backoff = Math.min(retryDelay * 2 ** (attempt - 1), maxRetryDelay)
-          await new Promise((resolve) => setTimeout(resolve, backoff))
+          await new Promise((resolve) => setTimeout(resolve, retryDelay))
         }
       })().catch(() => {})
     }
@@ -149,15 +111,9 @@ export const { use: useSDK, provider: SDKProvider } = createSimpleContext({
       if (props.events) {
         const unsub = await props.events.subscribe(handleEvent)
         onCleanup(unsub)
-
-        if (Flag.APEXO_EXPERIMENTAL_WORKSPACES) {
-          // Start syncing workspaces, it's important to do this after
-          // we've started listening to events
-          await sdk.sync.start().catch(() => {})
-        }
-      } else {
-        startSSE()
+        return
       }
+      startSSE()
     })
 
     onCleanup(() => {
@@ -177,61 +133,46 @@ export const { use: useSDK, provider: SDKProvider } = createSimpleContext({
       nativeEvent,
       async sessionInfo(sessionID: string) {
         const selected = await transport()
-        if (selected.kind === "compatibility")
-          return (await sdk.session.get({ sessionID }, { throwOnError: true })).data
         const { terminalSession } = await import("../transport/native-catalog")
         return terminalSession(await selected.get(sessionID))
       },
       async restoreSession(sessionID: string) {
         const selected = await transport()
-        if (selected.kind !== "native") return
         return restorationNotice(await selected.restore(sessionID))
       },
       async forkSession(sessionID: string, messageID?: string) {
         const selected = await transport()
-        if (selected.kind === "native") {
-          const { terminalSession } = await import("../transport/native-catalog")
-          return { data: terminalSession(await selected.fork({ sessionID, messageID })) }
-        }
-        return sdk.session.fork({ sessionID, messageID }, { throwOnError: true })
+        const { terminalSession } = await import("../transport/native-catalog")
+        return { data: terminalSession(await selected.fork({ sessionID, messageID })) }
       },
       async interrupt(sessionID: string) {
         const selected = await transport()
-        return selected.kind === "native"
-          ? selected.interrupt(sessionID)
-          : sdk.session.abort({ sessionID }, { throwOnError: true })
+        return selected.interrupt(sessionID)
       },
       async replyQuestion(input: { sessionID: string; requestID: string; answers: string[][]; directory?: string }) {
         const selected = await transport()
-        return selected.kind === "native"
-          ? selected.replyQuestion({
-              sessionID: input.sessionID,
-              requestID: input.requestID,
-              questionV2Reply: { answers: input.answers },
-            })
-          : sdk.question.reply(input, { throwOnError: true })
+        return selected.replyQuestion({
+          sessionID: input.sessionID,
+          requestID: input.requestID,
+          questionV2Reply: { answers: input.answers },
+        })
       },
       async rejectQuestion(input: { sessionID: string; requestID: string; directory?: string }) {
         const selected = await transport()
-        return selected.kind === "native"
-          ? selected.rejectQuestion(input)
-          : sdk.question.reject(input, { throwOnError: true })
+        return selected.rejectQuestion(input)
       },
       async replyPermission(input: {
         sessionID: string
         requestID: string
         reply: "once" | "always" | "reject"
         message?: string
-        /** Scope picker selection for "always" (one of metadata.alwaysChoices). */
         always?: string[]
         directory?: string
         workspace?: string
       }) {
         const selected = await transport()
         const { always, ...rest } = input
-        return selected.kind === "native"
-          ? selected.replyPermission({ ...rest, ...(always ? { save: always } : {}) })
-          : sdk.permission.reply(input, { throwOnError: true })
+        return selected.replyPermission({ ...rest, ...(always ? { save: always } : {}) })
       },
       event: emitter,
       fetch: props.fetch ?? fetch,

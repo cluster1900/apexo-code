@@ -13,8 +13,7 @@ export function DialogSideQuestion(props: {
   const sdk = useSDK()
   const theme = useTheme()
   const dialog = useDialog()
-  const api = async () =>
-    (await sdk.transport()).kind === "native" ? sdk.client.v2.sideQuestion : sdk.client.sideQuestion
+  const api = async () => sdk.client.v2.sideQuestion
   createEffect(() => dialog.setSize("large"))
   return (
     <SideQuestionBrowser

@@ -12,13 +12,12 @@ import { useLocal } from "../context/local"
 import { DialogSessionRename } from "./dialog-session-rename"
 import { createDebouncedSignal } from "../util/signal"
 import { useToast } from "../ui/toast"
-import { openWorkspaceSelect, type WorkspaceSelection, warpWorkspaceSession } from "./dialog-workspace-create"
 import { Spinner } from "./spinner"
 import { errorMessage } from "../util/error"
-import { DialogSessionDeleteFailed } from "./dialog-session-delete-failed"
 import { useCommandShortcut } from "../keymap"
 import { useEvent } from "../context/event"
 import { sessionMatches } from "@apexo/sdk/v2/grok-commands"
+import { terminalSession } from "../transport/native-catalog"
 
 type SessionListFilter = { scope?: "project"; path?: string }
 
@@ -60,9 +59,21 @@ export function DialogSessionList(props: { filter?: string }) {
   const quickSwitch1 = useCommandShortcut("session.quick_switch.1")
   const quickSwitch9 = useCommandShortcut("session.quick_switch.9")
 
+  const listV2Sessions = (query: ReturnType<typeof createDialogSessionListQuery>) =>
+    sdk.client.v2.session
+      .list({
+        directory: query.scope === "project" ? undefined : sdk.directory,
+        project: query.scope === "project" ? project.project() : undefined,
+        subpath: query.path || undefined,
+        search: query.search,
+        limit: query.limit,
+        order: "desc",
+      })
+      .then((res) => ({ data: (res.data?.data ?? []).map(terminalSession).filter((s) => !s.parentID) }))
+
   const [browseResults, { refetch: refetchBrowse }] = createResource(
     () => sync.session.query(),
-    (filter) => loadDialogSessionList({ filter, list: (query) => sdk.client.session.list(query) }),
+    (filter) => loadDialogSessionList({ filter, list: listV2Sessions }),
   )
   const [searchResults, { refetch }] = createResource(
     () => ({ query: search(), filter: sync.session.query() }),
@@ -71,7 +82,7 @@ export function DialogSessionList(props: { filter?: string }) {
       return loadDialogSessionList({
         search: input.query,
         filter: input.filter,
-        list: (query) => sdk.client.session.list(query),
+        list: listV2Sessions,
       })
     },
   )
@@ -99,93 +110,6 @@ export function DialogSessionList(props: { filter?: string }) {
       setDeleted((current) => new Set(current).add(event.properties.info.id))
     }),
   )
-
-  function recover(session: NonNullable<ReturnType<typeof sessions>[number]>) {
-    const workspace = project.workspace.get(session.workspaceID!)
-    const list = () => dialog.replace(() => <DialogSessionList />)
-    const warp = async (selection: WorkspaceSelection) => {
-      const workspaceID = await (async () => {
-        if (selection.type === "none") return null
-        if (selection.type === "existing") return selection.workspaceID
-        let result
-        try {
-          result = await sdk.client.experimental.workspace.create({ type: selection.workspaceType, branch: null })
-        } catch (err) {
-          toast.show({
-            title: "Failed to create workspace",
-            message: errorMessage(err),
-            variant: "error",
-          })
-          return
-        }
-        const workspace = result?.data
-        if (!workspace) {
-          toast.show({
-            title: "Failed to create workspace",
-            message: errorMessage(result?.error ?? "no response"),
-            variant: "error",
-          })
-          return
-        }
-        await project.workspace.sync()
-        return workspace.id
-      })()
-      if (workspaceID === undefined) return
-      await warpWorkspaceSession({
-        dialog,
-        sdk,
-        sync,
-        project,
-        toast,
-        sourceWorkspaceID: session.workspaceID,
-        workspaceID,
-        sessionID: session.id,
-        copyChanges: false,
-        done: list,
-      })
-    }
-    dialog.replace(() => (
-      <DialogSessionDeleteFailed
-        session={session.title}
-        workspace={workspace?.name ?? session.workspaceID!}
-        onDone={list}
-        onDelete={async () => {
-          const current = currentSessionID()
-          const info = current ? sync.data.session.find((item) => item.id === current) : undefined
-          const result = await sdk.client.experimental.workspace.remove({ id: session.workspaceID! })
-          if (result.error) {
-            toast.show({
-              variant: "error",
-              title: "Failed to delete workspace",
-              message: errorMessage(result.error),
-            })
-            return false
-          }
-          await project.workspace.sync()
-          await sync.session.refresh()
-          await refetchBrowse()
-          if (search()) await refetch()
-          if (info?.workspaceID === session.workspaceID) {
-            route.navigate({ type: "home" })
-          }
-          return true
-        }}
-        onRestore={() => {
-          void openWorkspaceSelect({
-            dialog,
-            sdk,
-            sync,
-            project,
-            toast,
-            onSelect: (selection) => {
-              void warp(selection)
-            },
-          })
-          return false
-        }}
-      />
-    ))
-  }
 
   function orderByRecency(sessionsList: NonNullable<ReturnType<typeof sessions>>) {
     return sessionsList
@@ -313,42 +237,30 @@ export function DialogSessionList(props: { filter?: string }) {
           title: "delete",
           onTrigger: async (option) => {
             if (toDelete() === option.value) {
-              const session = sessions().find((item) => item.id === option.value)
-              const status = session?.workspaceID ? project.workspace.status(session.workspaceID) : undefined
-
               try {
-                const result = await sdk.client.session.delete({
+                const result = await sdk.client.v2.session.remove({
                   sessionID: option.value,
                 })
                 if (result.error) {
-                  if (session?.workspaceID) {
-                    recover(session)
-                  } else {
-                    toast.show({
-                      variant: "error",
-                      title: "Failed to delete session",
-                      message: errorMessage(result.error),
-                    })
-                  }
-                  setToDelete(undefined)
-                  return
-                }
-              } catch (err) {
-                if (session?.workspaceID) {
-                  recover(session)
-                } else {
                   toast.show({
                     variant: "error",
                     title: "Failed to delete session",
-                    message: errorMessage(err),
+                    message: errorMessage(result.error),
                   })
+                  setToDelete(undefined)
+                  return
                 }
+                setDeleted((current) => new Set(current).add(option.value))
+              } catch (err) {
+                toast.show({
+                  variant: "error",
+                  title: "Failed to delete session",
+                  message: errorMessage(err),
+                })
                 setToDelete(undefined)
                 return
               }
-              if (status && status !== "connected") {
-                await sync.session.refresh()
-              }
+              await sync.session.refresh()
               await refetchBrowse()
               if (search()) await refetch()
               setToDelete(undefined)

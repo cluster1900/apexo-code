@@ -33,8 +33,8 @@ export function usePromptMove(input: { projectID: () => string | undefined; sess
     setCreating(true)
     setProgress("Creating copy")
     try {
-      const generated = await sdk.client.experimental.projectCopy.generateName(
-        { projectID, context },
+      const generated = await sdk.client.v2.projectCopy.generateName(
+        { projectID, location: { directory: sdk.directory }, context },
         { throwOnError: true },
       )
       const result = await sdk.client.v2.projectCopy.create(
@@ -52,7 +52,7 @@ export function usePromptMove(input: { projectID: () => string | undefined; sess
 
       // Call a location-based route to make sure it's bootstrapped
       // before moving on
-      await sdk.client.path.get({ directory }, { throwOnError: true })
+      await sdk.client.v2.location.path({ location: { directory } }, { throwOnError: true })
 
       setProgress("Creating session")
       return directory
@@ -116,8 +116,10 @@ export function usePromptMove(input: { projectID: () => string | undefined; sess
 
   async function moveExistingSession(sessionID: string, selection: MoveSessionSelection) {
     const session = sync.session.get(sessionID)
-    const status = await sdk.client.vcs.status({ directory: session?.directory }).catch(() => undefined)
-    const choice = status?.data?.length ? await DialogWorkspaceFileChanges.show(dialog, status.data) : "no"
+    const status = await sdk.client.v2.vcs
+      .status({ location: session?.directory ? { directory: session.directory } : undefined })
+      .catch(() => undefined)
+    const choice = status?.data?.data?.length ? await DialogWorkspaceFileChanges.show(dialog, status.data.data) : "no"
     if (!choice) return
     dialog.clear()
     const directory = selection.type === "new" ? await create(sessionContext(sessionID)) : selection.directory
@@ -128,26 +130,19 @@ export function usePromptMove(input: { projectID: () => string | undefined; sess
     }
     setProgress("Moving session")
     try {
-      await sdk.client.experimental.controlPlane.moveSession(
+      await sdk.client.v2.session.move(
         {
           sessionID,
-          destination: { directory },
+          directory,
           moveChanges: choice === "yes",
         },
         { throwOnError: true },
       )
-      await sdk.client.session
-        .promptAsync({
+      await sdk.client.v2.session
+        .prompt({
           sessionID,
-          directory,
-          noReply: true,
-          parts: [
-            {
-              type: "text",
-              text: moveReminderText(directory),
-              synthetic: true,
-            },
-          ],
+          resume: false,
+          prompt: { text: moveReminderText(directory) },
         })
         .catch(() => undefined)
       dialog.clear()

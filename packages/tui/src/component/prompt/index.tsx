@@ -57,7 +57,6 @@ import { effectiveContextWindow, sideQuestionText } from "@apexo/sdk/v2/grok-com
 import { builtinSlashTarget } from "../../prompt/slash-guard"
 import { createFadeIn } from "../../util/signal"
 import { DialogSkill } from "../dialog-skill"
-import { DialogWorkspaceUnavailable } from "../dialog-workspace-unavailable"
 import { useArgs } from "../../context/args"
 import {
   APEXO_BASE_MODE,
@@ -68,7 +67,6 @@ import {
   useApexoKeymap,
 } from "../../keymap"
 import { useTuiConfig } from "../../config"
-import { usePromptWorkspace } from "./workspace"
 import { usePromptMove } from "./move"
 import { readLocalAttachment } from "./local-attachment"
 import { useLocation } from "../../context/location"
@@ -228,7 +226,6 @@ export function Prompt(props: PromptProps) {
   })
   const editorContextLabelState = createMemo(() => editor.labelState())
   const [auto, setAuto] = createSignal<AutocompleteRef>()
-  const workspace = usePromptWorkspace(props.sessionID)
   const move = usePromptMove({ projectID: project.project, sessionID: () => props.sessionID })
   const [cursorVersion, setCursorVersion] = createSignal(0)
   const currentProviderLabel = createMemo(() => local.model.parsed().provider)
@@ -570,17 +567,6 @@ export function Prompt(props: PromptProps) {
               }}
             />
           ))
-        },
-      },
-      {
-        title: "Warp",
-        desc: "Change the workspace for the session",
-        name: "workspace.set",
-        category: "Session",
-        enabled: Flag.APEXO_EXPERIMENTAL_WORKSPACES,
-        slashName: "warp",
-        run: () => {
-          workspace.open()
         },
       },
       {
@@ -1007,8 +993,9 @@ export function Prompt(props: PromptProps) {
     if (draft.mode === "shell") setStore("mode", "normal")
     void (async () => {
       const selected = await sdk.transport()
-      if (selected.kind !== "native") return deliverPrompt(sdk.client.session, sync.data.command, draft)
-      if (draft.mode === "shell") throw new Error("Native terminal user-shell execution is not available")
+      if (draft.mode === "shell") {
+        return sdk.client.v2.session.shell({ sessionID: draft.sessionID, command: draft.inputText }, { throwOnError: true })
+      }
       if (draft.editorParts.length) throw new Error("Native terminal editor-context attachments are not available")
       const current = await selected.get(draft.sessionID)
       if (draft.agentName !== current.agent)
@@ -1094,8 +1081,6 @@ export function Prompt(props: PromptProps) {
   })
 
   async function submitInner(delivery: "steer" | "queue" = "steer") {
-    workspace.clearNotice()
-
     // IME: double-defer may fire before onContentChange flushes the last
     // composed character (e.g. Korean hangul) to the store, so read
     // plainText directly and sync before any downstream reads.
@@ -1104,7 +1089,7 @@ export function Prompt(props: PromptProps) {
       syncExtmarksWithPromptParts()
     }
     if (props.disabled) return false
-    if (workspace.creating() || move.creating()) return false
+    if (move.creating()) return false
     if (auto()?.visible) return false
     if (!store.prompt.input) return false
     if (
@@ -1233,57 +1218,25 @@ export function Prompt(props: PromptProps) {
       return false
     }
 
-    const workspaceSession = props.sessionID ? sync.session.get(props.sessionID) : undefined
-    const workspaceID = workspaceSession?.workspaceID
-    const workspaceStatus = workspaceID ? (project.workspace.status(workspaceID) ?? "error") : undefined
-    if (props.sessionID && workspaceID && workspaceStatus !== "connected") {
-      dialog.replace(() => (
-        <DialogWorkspaceUnavailable
-          onRestore={() => {
-            workspace.open()
-            return false
-          }}
-        />
-      ))
-      return false
-    }
-
     const variant = local.model.variant.current()
     let sessionID = props.sessionID
     let finishMoveProgress = false
     if (sessionID == null) {
-      const selectedWorkspace = workspace.selection()
-      const workspaceID = selectedWorkspace?.type === "existing" ? selectedWorkspace.workspaceID : undefined
-
       const directory = await move.getDirectory(store.prompt.input)
       if (move.pending() && !directory) return false
       finishMoveProgress = Boolean(move.progress())
 
       const selected = await sdk.transport()
-      if (selected.kind === "native" && workspaceID)
-        throw new Error("Native terminal remote workspace creation is not available")
       const sandboxProfile = local.sandbox.current()
-      const res =
-        selected.kind === "native"
-          ? await selected
-              .create({
-                ...(sandboxProfile && sandboxProfile !== "off" ? { commandSandbox: sandboxProfile } : {}),
-                location: { directory: directory ?? sync.path.directory },
-                agent: agent.name,
-                model: { providerID: selectedModel.providerID, id: selectedModel.modelID, variant },
-              })
-              .then((data) => ({ data, error: undefined }))
-              .catch((error: unknown) => ({ data: undefined, error }))
-          : await sdk.client.session.create({
-              directory,
-              workspace: workspaceID,
-              agent: agent.name,
-              model: {
-                providerID: selectedModel.providerID,
-                id: selectedModel.modelID,
-                variant,
-              },
-            })
+      const res = await selected
+        .create({
+          ...(sandboxProfile && sandboxProfile !== "off" ? { commandSandbox: sandboxProfile } : {}),
+          location: { directory: directory ?? sync.path.directory },
+          agent: agent.name,
+          model: { providerID: selectedModel.providerID, id: selectedModel.modelID, variant },
+        })
+        .then((data) => ({ data, error: undefined }))
+        .catch((error: unknown) => ({ data: undefined, error }))
 
       if (res.error || !res.data) {
         if (finishMoveProgress) move.finishSubmit()
@@ -1329,35 +1282,6 @@ export function Prompt(props: PromptProps) {
           }}
         />
       ))
-      return true
-    }
-    if (
-      store.mode !== "shell" &&
-      (/^\/remember(?:\s|$)/u.test(inputText.trim()) || ["/memory", "/flush", "/dream"].includes(inputText.trim())) &&
-      (sync.data.native || sync.data.command.some((command) => command.name === "memory"))
-    ) {
-      history.append({ input: store.prompt.input, parts: store.prompt.parts, mode: store.mode })
-      input.extmarks.clear()
-      setStore("prompt", { input: "", parts: [] })
-      setStore("extmarkToPartIndex", new Map())
-      input.clear()
-      if (finishMoveProgress) move.finishSubmit()
-      if (!props.sessionID) route.navigate({ type: "session", sessionID })
-      if (inputText.trim() === "/memory") {
-        const { DialogMemory } = await import("../dialog-memory")
-        dialog.replace(() => <DialogMemory sessionID={sessionID} />)
-        return true
-      }
-      if (["/flush", "/dream"].includes(inputText.trim())) {
-        const { DialogMemoryWork } = await import("../dialog-memory-work")
-        dialog.replace(() => (
-          <DialogMemoryWork sessionID={sessionID} kind={inputText.trim() === "/flush" ? "flush" : "dream"} />
-        ))
-        return true
-      }
-      const { DialogMemoryReview } = await import("../dialog-memory-review")
-      const content = inputText.trim().replace(/^\/remember\s*/u, "")
-      dialog.replace(() => <DialogMemoryReview sessionID={sessionID} content={content} />)
       return true
     }
     if (store.mode !== "shell" && /^\/(?:workflow|deep-research)(?:\s|$)/u.test(inputText.trim())) {
@@ -1987,41 +1911,6 @@ export function Prompt(props: PromptProps) {
                   </span>
                 </text>
               </box>
-            </Match>
-            <Match when={workspace.notice()}>
-              {(notice) => (
-                <box paddingLeft={3}>
-                  <text fg={theme.accent}>{notice()}</text>
-                </box>
-              )}
-            </Match>
-            <Match when={workspace.label()}>
-              {(label) => (
-                <box paddingLeft={3} flexDirection="row" gap={1}>
-                  <Show when={workspace.creating()}>
-                    <Spinner color={theme.accent} />
-                  </Show>
-                  <text fg={workspace.creating() ? theme.accent : theme.text}>
-                    {(() => {
-                      const item = label()
-                      if (item.type === "new") {
-                        if (workspace.creating())
-                          return `Creating ${item.workspaceType}${".".repeat(workspace.creatingDots())}`
-                        return (
-                          <>
-                            Workspace <span style={{ fg: theme.textMuted }}>(new {item.workspaceType})</span>
-                          </>
-                        )
-                      }
-                      return (
-                        <>
-                          Workspace <span style={{ fg: theme.textMuted }}>{item.workspaceName}</span>
-                        </>
-                      )
-                    })()}
-                  </text>
-                </box>
-              )}
             </Match>
             <Match when={move.progress()}>
               {(progress) => (

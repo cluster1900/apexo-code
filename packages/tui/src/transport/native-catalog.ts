@@ -91,7 +91,7 @@ export function terminalCatalog(catalog: Catalog) {
       name: command.name,
       description: command.description ?? undefined,
       template: command.template,
-      hints: ["[interval] <prompt>"],
+      hints: command.name === "loop" ? ["[interval] <prompt>"] : [],
     })),
     providers,
     agents,
@@ -120,5 +120,12 @@ export function terminalSession(input: Awaited<ReturnType<NativeSessionTransport
     tokens: input.tokens,
     version: "",
     time: { ...input.time, archived: input.time.archived ?? undefined },
+    revert: input.revert
+      ? {
+          messageID: input.revert.messageID,
+          partID: input.revert.partID ?? undefined,
+          snapshot: input.revert.snapshot ?? undefined,
+        }
+      : undefined,
   }
 }

@@ -13,12 +13,9 @@ export function goalActions(
   client: ApexoClient,
   session: () => Promise<string>,
   selection: () => GoalStart | undefined | Promise<GoalStart | undefined>,
-  selected?: (signal: AbortSignal) => Promise<"native" | "compatibility">,
+  _selected?: (signal: AbortSignal) => Promise<"native">,
 ) {
-  const detect = serverProtocol(client)
-  const protocol =
-    selected ?? (async (signal: AbortSignal) => ((await detect(signal)) === "v2" ? "native" : "compatibility"))
-  const api = async (signal: AbortSignal) => ((await protocol(signal)) === "native" ? client.v2.goal : client.goal)
+  const api = async (_signal: AbortSignal) => client.v2.goal
   return {
     reports: async (goalID: string, signal: AbortSignal) =>
       (await (await api(signal)).reports({ sessionID: await session(), goalID }, { throwOnError: true, signal })).data,

@@ -682,10 +682,8 @@ export function Session() {
           })
           return
         }
-        void sdk.client.session.summarize({
+        void sdk.client.v2.session.compact({
           sessionID: route.sessionID,
-          modelID: selectedModel.modelID,
-          providerID: selectedModel.providerID,
         })
         dialog.clear()
       },
@@ -703,10 +701,11 @@ export function Session() {
         if (status?.type !== "idle") await sdk.interrupt(route.sessionID).catch(() => {})
         const message = messagesBeforeRevert().findLast((item) => item.role === "user")
         if (!message) return
-        void sdk.client.session
-          .revert({
+        void sdk.client.v2.session.revert
+          .stage({
             sessionID: route.sessionID,
             messageID: message.id,
+            files: true,
           })
           .then(() => {
             toBottom()
@@ -741,15 +740,16 @@ export function Session() {
         if (!messageID) return
         const message = messages().find((x) => x.role === "user" && x.id > messageID)
         if (!message) {
-          void sdk.client.session.unrevert({
+          void sdk.client.v2.session.revert.clear({
             sessionID: route.sessionID,
           })
           prompt?.set({ input: "", parts: [] })
           return
         }
-        void sdk.client.session.revert({
+        void sdk.client.v2.session.revert.stage({
           sessionID: route.sessionID,
           messageID: message.id,
+          files: true,
         })
       },
     },
@@ -1145,20 +1145,6 @@ export function Session() {
         } catch {
           toast.show({ message: "Failed to export session trace", variant: "error" })
         }
-        dialog.clear()
-      },
-    },
-    {
-      title: "Background subagents",
-      value: "session.background",
-      category: "Session",
-      hidden: true,
-      enabled: foregroundTasks().length > 0,
-      run: () => {
-        void sdk.client.experimental.session.background({
-          sessionID: route.sessionID,
-          workspace: project.workspace.current(),
-        })
         dialog.clear()
       },
     },

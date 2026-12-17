@@ -6,7 +6,7 @@ export interface Args {
   prompt?: string
   continue?: boolean
   sessionID?: string
-  sessionProtocol?: "auto" | "native" | "compatibility"
+  sessionProtocol?: "auto" | "native"
   sandbox?: string
   fork?: boolean
   auto?: boolean

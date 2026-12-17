@@ -20,7 +20,7 @@ export function nativeSessionTransport(client: ApexoClient, directory?: string, 
         client.v2.command.list(location, options),
       ])
       return {
-        commands: commands.data.data.filter((command) => command.name === "loop"),
+        commands: commands.data.data,
         agents: agents.data.data,
         models: models.data.data,
         providers: providers.data.data,
@@ -33,6 +33,12 @@ export function nativeSessionTransport(client: ApexoClient, directory?: string, 
     },
     async get(sessionID: string, signal?: AbortSignal) {
       return (await client.v2.session.get({ sessionID }, requestOptions(signal, owner))).data.data
+    },
+    async todo(sessionID: string, signal?: AbortSignal) {
+      return (await client.v2.session.todo({ sessionID }, requestOptions(signal, owner))).data.data
+    },
+    async diff(sessionID: string, signal?: AbortSignal) {
+      return (await client.v2.session.diff({ sessionID }, requestOptions(signal, owner))).data.data
     },
     async restore(sessionID: string, signal?: AbortSignal) {
       return (await client.v2.session.restore({ sessionID }, requestOptions(signal, owner))).data

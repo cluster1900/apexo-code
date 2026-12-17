@@ -18,7 +18,7 @@ export const { use: usePromptQueue, provider: PromptQueueProvider } = createSimp
         (sync.data.session_status[sessionID]?.type ?? "idle") !== "idle" ||
         !!sync.data.permission[sessionID]?.length ||
         !!sync.data.question[sessionID]?.length,
-      deliver: (draft) => deliverPrompt(sdk.client.session, sync.data.command, draft),
+      deliver: (draft) => deliverPrompt(sdk.client.v2.session, sync.data.command, draft),
       onError: (error) =>
         toast.show({ title: "Failed to send prompt", message: errorMessage(error), variant: "error" }),
     })

@@ -17,12 +17,12 @@ export function DialogTag(props: { onSelect?: (value: string) => void }) {
   const [files] = createResource(
     () => [store.filter],
     async () => {
-      const result = await sdk.client.find.files({
+      const result = await sdk.client.v2.fs.find({
         query: store.filter,
-        workspace: project.workspace.current(),
+        location: sdk.directory ? { directory: sdk.directory } : undefined,
       })
       if (result.error) return []
-      const sliced = (result.data ?? []).slice(0, 5)
+      const sliced = (result.data?.data ?? []).slice(0, 5).map((entry) => entry.path)
       return sliced
     },
   )

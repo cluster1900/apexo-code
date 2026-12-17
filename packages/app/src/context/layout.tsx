@@ -587,8 +587,8 @@ export const { use: useLayout, provider: LayoutProvider } = createSimpleContext(
         const projectID = project.id
         void (async () => {
           const sdk = serverSdk()
-          return sdk.client.project
-            .update({ projectID, directory: worktree, icon: { color } })
+          return sdk.client.v2.project
+            .update({ projectID, projectUpdateInput: { icon: { color } } })
             .then((response) => response.data)
             .then((result) => {
               if (!result) return
