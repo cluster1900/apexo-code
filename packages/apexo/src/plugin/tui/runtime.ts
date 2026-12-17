@@ -14,7 +14,6 @@ import {
 import path from "path"
 import { fileURLToPath } from "url"
 import { TuiConfig } from "@/config/tui"
-import { AppNodeBuilder } from "@apexo/core/effect/app-node-builder"
 import { errorData, errorMessage } from "@apexo/tui/util/error"
 import { isRecord } from "@apexo/tui/util/record"
 import { resolveHostAttentionSoundPaths } from "@/config/tui-host-attention"
@@ -34,15 +33,13 @@ import { Global } from "@apexo/core/global"
 import { Filesystem } from "@/util/filesystem"
 import { Process } from "@/util/process"
 import { Flock } from "@apexo/core/util/flock"
-import { Flag } from "@apexo/core/flag/flag"
+import { Flag, truthy } from "@apexo/core/flag/flag"
 import { internalTuiPlugins, type InternalTuiPlugin } from "./internal"
 import type { HostPluginApi, HostSlots } from "@apexo/tui/plugin/slots"
 import { ConfigPlugin } from "@/config/plugin"
 import { ConfigPaths } from "@/config/paths"
 import { ConfigPluginV1 } from "@apexo/core/v1/config/plugin"
 import { createCommandShim } from "@apexo/tui/plugin/command-shim"
-import { RuntimeFlags } from "@/effect/runtime-flags"
-import { Effect } from "effect"
 import { createPluginRuntime, type PluginRuntime, type TuiPluginHost } from "@apexo/tui/plugin/runtime"
 
 ensureRuntimePluginSupport({ additional: keymapRuntimeModules })
@@ -1081,11 +1078,12 @@ async function load(input: {
     status: listPluginStatus(next),
   })
   try {
-    const flags = await Effect.runPromise(
-      Effect.gen(function* () {
-        return yield* RuntimeFlags.Service
-      }).pipe(Effect.provide(AppNodeBuilder.build(RuntimeFlags.node))),
-    )
+    const flags = {
+      experimentalEventSystem:
+        process.env.APEXO_EXPERIMENTAL_EVENT_SYSTEM === undefined
+          ? truthy("APEXO_EXPERIMENTAL")
+          : truthy("APEXO_EXPERIMENTAL_EVENT_SYSTEM"),
+    }
     const pluginOrigins = config.plugin_origins ?? (await TuiConfig.pluginOrigins())
     const records = Flag.APEXO_PURE ? [] : pluginOrigins
     if (Flag.APEXO_PURE && pluginOrigins.length) {

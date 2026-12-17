@@ -10,7 +10,7 @@ import { Filesystem } from "@/util/filesystem"
 import { Process } from "@/util/process"
 import { UI } from "../ui"
 import { effectCmd } from "../effect-cmd"
-import { InstanceRef } from "@/effect/instance-ref"
+import { Location } from "@apexo/core/location"
 
 type Spin = {
   start: (msg: string) => void
@@ -214,13 +214,12 @@ export const PluginCommand = effectCmd({
       force: Boolean(args.force),
     })
 
-    const ctx = yield* InstanceRef
-    if (!ctx) return
+    const location = yield* Location.Service
     const ok = yield* Effect.promise(() =>
       run({
-        vcs: ctx.project.vcs,
-        worktree: ctx.worktree,
-        directory: ctx.directory,
+        vcs: location.vcs?.type,
+        worktree: location.project.directory,
+        directory: location.directory,
       }),
     )
 

@@ -1,6 +1,6 @@
 import { createApexoClient } from "@apexo/sdk/v2/client"
 import { resolveSessionReference, sessionMatches } from "@apexo/sdk/v2/grok-commands"
-import { SessionID } from "@/session/schema"
+import { SessionID } from "@apexo/schema/session-id"
 import { Option, Schema } from "effect"
 import { sessionTransport } from "@apexo/tui/transport/session"
 
@@ -14,7 +14,7 @@ const decodeSessionID = Schema.decodeUnknownOption(SessionID)
 export async function validateSession(input: {
   url: string
   sessionID?: string
-  sessionProtocol?: "auto" | "native" | "compatibility"
+  sessionProtocol?: "auto" | "native"
   directory?: string
   fetch?: typeof fetch
   headers?: RequestInit["headers"]
@@ -28,11 +28,7 @@ export async function validateSession(input: {
     })
     const signal = AbortSignal.timeout(10_000)
     try {
-      if (input.sessionProtocol === "compatibility") {
-        await client.global.health({ signal, throwOnError: true })
-      } else {
-        await sessionTransport(client, input.directory, input.sessionProtocol)(signal)
-      }
+      await sessionTransport(client, input.directory, input.sessionProtocol)(signal)
     } catch {
       throw new Error(`Failed to connect to ${input.url}`)
     }
@@ -60,17 +56,13 @@ export async function validateSession(input: {
     throw error
   })
   if (Option.isSome(sessionID)) {
-    if (transport.kind === "native") await transport.get(sessionID.value, signal)
-    else await client.session.get({ sessionID: sessionID.value }, { signal, throwOnError: true })
+    await transport.get(sessionID.value, signal)
     return sessionID.value
   }
 
-  const sessions =
-    transport.kind === "native"
-      ? (await transport.list(undefined, signal)).data
-          .filter((item) => !item.parentID)
-          .map((item) => ({ id: item.id, title: item.title }))
-      : ((await client.session.list({ roots: true, limit: 1000 }, { signal, throwOnError: true })).data ?? [])
+  const sessions = (await transport.list(undefined, signal)).data
+    .filter((item) => !item.parentID)
+    .map((item) => ({ id: item.id, title: item.title }))
   const found = resolveSessionReference(input.sessionID, sessions)
   if (found) return found.id
   const similar = sessions.filter((item) => sessionMatches(input.sessionID!, item)).slice(0, 5)

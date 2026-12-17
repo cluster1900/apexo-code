@@ -69,6 +69,7 @@
     "./component/register-spinner": "./src/component/register-spinner.ts",
     "./transport/session": "./src/transport/session.ts",
     "./transport/native-session": "./src/transport/native-session.ts",
+    "./transport/native-catalog": "./src/transport/native-catalog.ts",
     "./transport/native-session-view": "./src/transport/native-session-view.ts",
     "./transport/native-session-events": "./src/transport/native-session-events.ts",
     "./component/task-message": "./src/component/task-message.tsx"

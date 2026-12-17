@@ -1,3 +1,4 @@
+import { Config } from "@apexo/core/config"
 import { Global } from "@apexo/core/global"
 import { InstallationVersion } from "@apexo/core/installation/version"
 import { Flag } from "@apexo/core/flag/flag"
@@ -41,6 +42,7 @@ export const DebugCommand = cmd({
 const WaitCommand = effectCmd({
   command: "wait",
   describe: "wait indefinitely (for debugging)",
+  instance: false,
   handler: Effect.fn("Cli.debug.wait")(function* () {
     yield* Effect.sleep(Duration.days(1))
   }),
@@ -50,9 +52,9 @@ const InfoCommand = effectCmd({
   command: "info",
   describe: "show debug information",
   handler: Effect.fn("Cli.debug.info")(function* () {
-    const { Config } = yield* Effect.promise(() => import("@/config/config"))
-    const { ConfigPlugin } = yield* Effect.promise(() => import("@/config/plugin"))
-    const config = yield* Config.Service.use((cfg) => cfg.get())
+    const cfg = yield* Config.Service
+    const entries = yield* cfg.entries()
+    const plugins = entries.flatMap((entry) => (entry.type === "document" ? (entry.info.plugins ?? []) : []))
     const termProgram = process.env.TERM_PROGRAM
       ? `${process.env.TERM_PROGRAM}${process.env.TERM_PROGRAM_VERSION ? ` ${process.env.TERM_PROGRAM_VERSION}` : ""}`
       : undefined
@@ -66,12 +68,12 @@ const InfoCommand = effectCmd({
       console.log("external plugins disabled (--pure)")
       return
     }
-    if (!config.plugin_origins?.length) {
+    if (!plugins.length) {
       console.log("none")
       return
     }
-    for (const plugin of config.plugin_origins) {
-      console.log(`- ${ConfigPlugin.pluginSpecifier(plugin.spec)}`)
+    for (const plugin of plugins) {
+      console.log(`- ${typeof plugin === "string" ? plugin : plugin.package}`)
     }
   }),
 })

@@ -1,13 +1,11 @@
 import { describe, expect, test } from "bun:test"
 import {
-  buildCompatibilitySessionUsageReport,
   buildNativeSessionUsageReport,
   fetchNativeHistoryPages,
   loadSessionUsage,
   parseTurnSelector,
   readNativeUsageFromClient,
 } from "../../src/cli/cmd/usage"
-import type { SessionV1 } from "@apexo/core/v1/session"
 
 const SESSION_ID = "ses_01a13291000000000000000001"
 const T0 = 1_760_500_000_000
@@ -722,62 +720,7 @@ describe("apexo usage", () => {
     ).toThrow(`Turn 9 not found in session '${SESSION_ID}'.`)
   })
 
-  test("reports compatibility persisted token and cost values without recomputing pricing", () => {
-    const messages = [
-      {
-        info: {
-          id: "msg_compat_u1",
-          sessionID: SESSION_ID,
-          role: "user",
-          time: { created: T0 + 1000 },
-          agent: "build",
-          model: { providerID: "xai", modelID: "grok-4-fast" },
-        },
-        parts: [],
-      },
-      {
-        info: {
-          id: "msg_compat_a1",
-          sessionID: SESSION_ID,
-          role: "assistant",
-          parentID: "msg_compat_u1",
-          time: { created: T0 + 1100, completed: T0 + 1500 },
-          modelID: "grok-4-fast",
-          providerID: "xai",
-          mode: "build",
-          agent: "build",
-          path: { cwd: "/repo", root: "/repo" },
-          cost: 0.0042,
-          tokens: {
-            input: 250,
-            output: 50,
-            reasoning: 15,
-            cache: { read: 100, write: 25 },
-          },
-          finish: "stop",
-        },
-        parts: [],
-      },
-    ] as unknown as readonly SessionV1.WithParts[]
-
-    const report = buildCompatibilitySessionUsageReport({
-      session: { id: SESSION_ID, time: { created: T0, updated: T0 + 1500 } },
-      messages,
-    })
-
-    expect(report.backend).toBe("compatibility")
-    expect(report.accountingScope).toBe("projected-message-history")
-    expect(report.costStatus).toBe("recorded")
-    expect(report.session.costUsd).toBe(0.0042)
-    expect(report.session.costIsPartial).toBe(false)
-    expect(report.session.usageIsIncomplete).toBe(false)
-    expect(report.session.totalTokens).toBe(300)
-    expect(report.session.modelCalls).toBe(1)
-    expect(report.session.modelUsage["grok-4-fast"]?.costUsd).toBe(0.0042)
-    expect(report.turns[0]?.costUsd).toBe(0.0042)
-  })
-
-  test("loadSessionUsage respects selected transport on attached server without cross-backend fallback", async () => {
+  test("loadSessionUsage reads native usage over attached HTTP", async () => {
     const server = Bun.serve({
       hostname: "127.0.0.1",
       port: 0,
@@ -868,14 +811,6 @@ describe("apexo usage", () => {
       })
       expect(turn1.turns).toHaveLength(1)
       expect(turn1.turns[0]?.turnNumber).toBe(1)
-
-      await expect(
-        loadSessionUsage({
-          sessionID: SESSION_ID,
-          attach: server.url.origin,
-          sessionProtocol: "compatibility",
-        }),
-      ).rejects.toThrow(`Session '${SESSION_ID}' not found.`)
     } finally {
       await server.stop(true)
     }
@@ -1032,95 +967,5 @@ describe("apexo usage", () => {
     expect(report.turns[2]?.totalTokens).toBe(0)
     expect(report.turns[2]?.modelCalls).toBe(0)
     expect(report.turns[2]?.usageIsIncomplete).toBe(true)
-  })
-
-  test("reads compatibility usage over attached HTTP and preserves earliest user timestamp on out-of-order messages", async () => {
-    const server = Bun.serve({
-      hostname: "127.0.0.1",
-      port: 0,
-      fetch(req) {
-        const url = new URL(req.url)
-        if (url.pathname === "/global/health") {
-          return Response.json({ healthy: true, version: "1.0.0" })
-        }
-        if (url.pathname === `/session/${SESSION_ID}`) {
-          return Response.json({
-            id: SESSION_ID,
-            slug: "compat-slug",
-            projectID: "proj_compat",
-            directory: "/repo",
-            title: "Compat Session",
-            version: "1.0.0",
-            time: { created: T0, updated: T0 + 2000 },
-          })
-        }
-        if (url.pathname === `/session/${SESSION_ID}/message`) {
-          // Deliver assistant message BEFORE its parent user message to test timestamp ordering
-          return Response.json([
-            {
-              info: {
-                id: "msg_c_a1",
-                sessionID: SESSION_ID,
-                role: "assistant",
-                parentID: "msg_c_u1",
-                time: { created: T0 + 1500, completed: T0 + 2000 },
-                modelID: "grok-4.7",
-                providerID: "xai",
-                mode: "build",
-                agent: "build",
-                path: { cwd: "/repo", root: "/repo" },
-                cost: 0.0125,
-                tokens: {
-                  input: 400,
-                  output: 100,
-                  reasoning: 20,
-                  cache: { read: 50, write: 10 },
-                },
-                finish: "stop",
-              },
-              parts: [],
-            },
-            {
-              info: {
-                id: "msg_c_u1",
-                sessionID: SESSION_ID,
-                role: "user",
-                time: { created: T0 + 1000 },
-                agent: "build",
-                model: { providerID: "xai", modelID: "grok-4.7" },
-              },
-              parts: [],
-            },
-          ])
-        }
-        return new Response("Not found", { status: 404 })
-      },
-    })
-    try {
-      const report = await loadSessionUsage({
-        sessionID: SESSION_ID,
-        attach: server.url.origin,
-        sessionProtocol: "auto",
-      })
-      expect(report.backend).toBe("compatibility")
-      expect(report.accountingScope).toBe("projected-message-history")
-      expect(report.costStatus).toBe("recorded")
-      expect(report.session.totalTokens).toBe(500)
-      expect(report.session.costUsd).toBe(0.0125)
-      expect(report.turns).toHaveLength(1)
-      expect(report.turns[0]?.startedAt).toBe(new Date(T0 + 1000).toISOString())
-      expect(report.turns[0]?.endedAt).toBe(new Date(T0 + 2000).toISOString())
-
-      // Explicit native protocol against compatibility-only server must fail closed without fallback
-      await expect(
-        loadSessionUsage({
-          sessionID: SESSION_ID,
-          attach: server.url.origin,
-          sessionProtocol: "native",
-        }),
-      ).rejects.toThrow(`Session '${SESSION_ID}' not found.`)
-    } finally {
-      await server.stop(true)
-    }
   })
 })

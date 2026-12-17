@@ -15,10 +15,11 @@ const StatusCommand = effectCmd({
   handler: Effect.fn("Cli.memory.status")(function* (args) {
     const { Global } = yield* Effect.promise(() => import("@apexo/core/global"))
     const { MemoryHealth } = yield* Effect.promise(() => import("@apexo/core/memory-health"))
-    const { Project } = yield* Effect.promise(() => import("@/project/project"))
-    const projects = yield* Project.Service
+    const { ProjectV2 } = yield* Effect.promise(() => import("@apexo/core/project"))
+    const { AbsolutePath } = yield* Effect.promise(() => import("@apexo/core/schema"))
+    const projects = yield* ProjectV2.Service
     const directory = process.cwd()
-    const project = (yield* projects.fromDirectory(directory)).project
+    const project = yield* projects.resolve(AbsolutePath.make(directory))
     const now = yield* Clock.currentTimeMillis
     const scopes = yield* Effect.forEach(
       args.all ? (["workspace", "global"] as const) : args.global ? (["global"] as const) : (["workspace"] as const),
@@ -75,24 +76,27 @@ const ClearCommand = effectCmd({
     const { Global } = yield* Effect.promise(() => import("@apexo/core/global"))
     const { WorkspaceMemory } = yield* Effect.promise(() => import("@apexo/core/workspace-memory"))
     const { MemoryMaintenance } = yield* Effect.promise(() => import("@apexo/core/memory-maintenance"))
-    const { Project } = yield* Effect.promise(() => import("@/project/project"))
+    const { ProjectV2 } = yield* Effect.promise(() => import("@apexo/core/project"))
+    const { ConfigStore } = yield* Effect.promise(() => import("@apexo/core/config-store"))
+    const { AbsolutePath } = yield* Effect.promise(() => import("@apexo/core/schema"))
     const { Database } = yield* Effect.promise(() => import("@apexo/core/database/database"))
     const { SessionMemoryContextTable } = yield* Effect.promise(() => import("@apexo/core/session/sql"))
     const { and, eq } = yield* Effect.promise(() => import("drizzle-orm"))
     const { default: path } = yield* Effect.promise(() => import("node:path"))
-    const { Config } = yield* Effect.promise(() => import("@/config/config"))
-    const { InstanceRef } = yield* Effect.promise(() => import("@/effect/instance-ref"))
     const global = Global.Path
-    const projects = yield* Project.Service
+    const projects = yield* ProjectV2.Service
     const database = yield* Database.Service
+    const configStore = yield* ConfigStore.Service
     const directory = process.cwd()
-    const resolved = yield* projects.fromDirectory(directory)
-    const project = resolved.project
-    const config = yield* Config.Service
-    const configValue = (yield* config
-      .get()
-      .pipe(Effect.provideService(InstanceRef, { directory, worktree: resolved.sandbox, project }))).memory_v2
-    const backend = args.backend ?? (configValue?.enabled ? "v2" : "legacy")
+    const resolved = yield* projects.resolve(AbsolutePath.make(directory))
+    const rawConfig = yield* configStore
+      .get({ directory: AbsolutePath.make(directory) })
+      .pipe(Effect.catch(() => Effect.succeed<Record<string, unknown>>({})))
+    const memoryV2Config =
+      rawConfig.memory_v2 && typeof rawConfig.memory_v2 === "object"
+        ? (rawConfig.memory_v2 as { enabled?: boolean; compact_index_enabled?: boolean })
+        : undefined
+    const backend = args.backend ?? (memoryV2Config?.enabled ? "v2" : "legacy")
     const scopes = args.all
       ? (["workspace", "global"] as const)
       : args.global
@@ -109,7 +113,7 @@ const ClearCommand = effectCmd({
             store: Effect.Success<ReturnType<typeof MemoryCapture.make>>
           }[]
           for (const scope of scopes) {
-            const location = { home: global.home, directory, projectID: project.id, scope }
+            const location = { home: global.home, directory, projectID: resolved.id, scope }
             if (
               !(yield* Effect.tryPromise(() =>
                 access(MemoryV2.directory(location)).then(
@@ -127,7 +131,7 @@ const ClearCommand = effectCmd({
               scope,
               store: yield* MemoryCapture.make(location, {
                 recover: false,
-                compactIndex: configValue?.compact_index_enabled,
+                compactIndex: memoryV2Config?.compact_index_enabled,
               }),
             })
           }
@@ -164,7 +168,7 @@ const ClearCommand = effectCmd({
     }
     const locations = scopes.map((scope) => ({
       scope,
-      ...WorkspaceMemory.maintenance(directory, global.home, { scope, projectID: project?.id }),
+      ...WorkspaceMemory.maintenance(directory, global.home, { scope, projectID: resolved.id }),
     }))
     const legacy = WorkspaceMemory.maintenance(directory, global.home)
     const targets = yield* Effect.tryPromise({
@@ -202,8 +206,6 @@ const ClearCommand = effectCmd({
         },
         catch: (error) => new Error(error instanceof Error ? error.message : String(error)),
       }).pipe(Effect.catch((error) => fail(`Could not clear ${target.scope} memory: ${error.message}`)))
-      // Cached snippets are derived memory too. Delete rows for either path spelling;
-      // the filesystem generation also invalidates already-open CLI/Desktop instances.
       const roots = [...new Set([target.root, ...target.files, ...target.legacy])]
       const rows = yield* database.db
         .select()

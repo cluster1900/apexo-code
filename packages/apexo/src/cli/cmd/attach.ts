@@ -24,9 +24,9 @@ export const AttachCommand = cmd({
         type: "boolean",
       })
       .option("session-protocol", {
-        choices: ["auto", "native", "compatibility"] as const,
+        choices: ["auto", "native"] as const,
         default: "auto" as const,
-        describe: "Session API transport for attach (auto preserves server detection)",
+        describe: "Session API transport for attach",
       })
       .option("session", {
         alias: ["s"],
