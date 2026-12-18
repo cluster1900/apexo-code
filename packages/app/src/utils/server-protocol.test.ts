@@ -3,17 +3,13 @@ import { createServer } from "node:http"
 import { nativeFetch } from "./fixtures/native-fetch"
 import { detectServerProtocol } from "./server-protocol"
 
-for (const mode of ["legacy", "native", "historical-native"] as const) {
-  test(`detects ${mode} health without confusing shared healthy payloads`, async () => {
+for (const mode of ["native", "historical-native"] as const) {
+  test(`detects ${mode} v2 health`, async () => {
     const paths: string[] = []
     const server = createServer((request, response) => {
       paths.push(request.url!)
       if (request.headers.authorization !== `Basic ${btoa("apexo:test-password")}`) {
         response.writeHead(401).end()
-        return
-      }
-      if (request.url === "/global/health" && mode !== "legacy") {
-        response.writeHead(404).end()
         return
       }
       response.writeHead(200, { "content-type": "application/json" })
@@ -28,8 +24,8 @@ for (const mode of ["legacy", "native", "historical-native"] as const) {
           { url: `http://127.0.0.1:${address.port}`, username: "apexo", password: "test-password" },
           nativeFetch,
         ),
-      ).toBe(mode === "legacy" ? "v1" : "v2")
-      expect(paths).toEqual(mode === "legacy" ? ["/global/health"] : ["/global/health", "/api/health"])
+      ).toBe("v2")
+      expect(paths).toEqual(["/api/health"])
     } finally {
       server.closeAllConnections()
       await new Promise<void>((resolve) => server.close(() => resolve()))

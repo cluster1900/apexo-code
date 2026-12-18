@@ -1,34 +1,24 @@
 import type { Argv } from "yargs"
-import { Auth } from "../../auth"
 import { cmd } from "./cmd"
 import { CliError, effectCmd, fail } from "../effect-cmd"
 import { UI } from "../ui"
 import * as Prompt from "../effect/prompt"
 import { ModelsDev } from "@apexo/core/models-dev"
-
-import { map, pipe, sortBy, values } from "remeda"
-import path from "path"
-import os from "os"
-import { Config } from "@/config/config"
+import { Credential } from "@apexo/core/credential"
+import { Integration } from "@apexo/core/integration"
 import { Global } from "@apexo/core/global"
-import { Plugin } from "../../plugin"
 import type { Hooks } from "@apexo/plugin"
 import { Process } from "@/util/process"
 import { errorMessage } from "@/util/error"
 import { text } from "node:stream/consumers"
+import path from "path"
+import os from "os"
 import { Effect, Option } from "effect"
-
-type PluginAuth = NonNullable<Hooks["auth"]>
 
 const promptValue = <Value>(value: Option.Option<Value>) => {
   if (Option.isNone(value)) return Effect.die(new UI.CancelledError())
   return Effect.succeed(value.value)
 }
-
-const put = Effect.fn("Cli.providers.put")(function* (key: string, info: Auth.Info) {
-  const auth = yield* Auth.Service
-  yield* Effect.orDie(auth.set(key, info))
-})
 
 const cliTry = <Value>(message: string, fn: () => PromiseLike<Value>) =>
   Effect.tryPromise({
@@ -123,183 +113,6 @@ export async function verifyProviderApiKey(
   return undefined
 }
 
-const handlePluginAuth = Effect.fn("Cli.providers.pluginAuth")(function* (
-  plugin: { auth: PluginAuth },
-  provider: string,
-  methodName?: string,
-) {
-  const index = yield* Effect.gen(function* () {
-    if (!methodName) {
-      if (plugin.auth.methods.length <= 1) return 0
-      return yield* promptValue(
-        yield* Prompt.select({
-          message: "Login method",
-          options: plugin.auth.methods.map((x, index) => ({
-            label: x.label,
-            value: index,
-          })),
-        }),
-      )
-    }
-    const match = plugin.auth.methods.findIndex((x) => x.label.toLowerCase() === methodName.toLowerCase())
-    if (match === -1) {
-      return yield* fail(
-        `Unknown method "${methodName}" for ${provider}. Available: ${plugin.auth.methods.map((x) => x.label).join(", ")}`,
-      )
-    }
-    return match
-  })
-  const method = plugin.auth.methods[index]
-
-  yield* Effect.sleep("10 millis")
-  const inputs: Record<string, string> = {}
-  if (method.prompts) {
-    for (const prompt of method.prompts) {
-      if (prompt.when) {
-        const value = inputs[prompt.when.key]
-        if (value === undefined) continue
-        const matches = prompt.when.op === "eq" ? value === prompt.when.value : value !== prompt.when.value
-        if (!matches) continue
-      }
-      if (prompt.condition && !prompt.condition(inputs)) continue
-      if (prompt.type === "select") {
-        const value = yield* Prompt.select({
-          message: prompt.message,
-          options: prompt.options,
-        })
-        inputs[prompt.key] = yield* promptValue(value)
-        continue
-      }
-      const value = yield* Prompt.text({
-        message: prompt.message,
-        placeholder: prompt.placeholder,
-        validate: prompt.validate ? (v) => prompt.validate!(v ?? "") : undefined,
-      })
-      inputs[prompt.key] = yield* promptValue(value)
-    }
-  }
-
-  if (method.type === "oauth") {
-    const authorize = yield* cliTry("Failed to authorize: ", () => method.authorize(inputs))
-
-    if (authorize.url) {
-      yield* Prompt.log.info("Go to: " + authorize.url)
-    }
-
-    if (authorize.method === "auto") {
-      if (authorize.instructions) {
-        yield* Prompt.log.info(authorize.instructions)
-      }
-      const spinner = Prompt.spinner()
-      yield* spinner.start("Waiting for authorization...")
-      const result = yield* cliTry("Failed to authorize: ", () => authorize.callback())
-      if (result.type === "failed") {
-        yield* spinner.stop("Failed to authorize", 1)
-      }
-      if (result.type === "success") {
-        const saveProvider = result.provider ?? provider
-        if ("refresh" in result) {
-          const { type: _, provider: __, refresh, access, expires, ...extraFields } = result
-          yield* put(saveProvider, {
-            type: "oauth",
-            refresh,
-            access,
-            expires,
-            ...extraFields,
-          })
-        }
-        if ("key" in result) {
-          yield* put(saveProvider, {
-            type: "api",
-            key: result.key,
-            ...(result.metadata ? { metadata: result.metadata } : {}),
-          })
-        }
-        yield* spinner.stop("Login successful")
-      }
-    }
-
-    if (authorize.method === "code") {
-      const code = yield* Prompt.text({
-        message: "Paste the authorization code here: ",
-        validate: (x) => (x && x.length > 0 ? undefined : "Required"),
-      })
-      const authorizationCode = yield* promptValue(code)
-      const result = yield* cliTry("Failed to authorize: ", () => authorize.callback(authorizationCode))
-      if (result.type === "failed") {
-        yield* Prompt.log.error("Failed to authorize")
-      }
-      if (result.type === "success") {
-        const saveProvider = result.provider ?? provider
-        if ("refresh" in result) {
-          const { type: _, provider: __, refresh, access, expires, ...extraFields } = result
-          yield* put(saveProvider, {
-            type: "oauth",
-            refresh,
-            access,
-            expires,
-            ...extraFields,
-          })
-        }
-        if ("key" in result) {
-          yield* put(saveProvider, {
-            type: "api",
-            key: result.key,
-            ...(result.metadata ? { metadata: result.metadata } : {}),
-          })
-        }
-        yield* Prompt.log.success("Login successful")
-      }
-    }
-
-    yield* Prompt.outro("Done")
-    return true
-  }
-
-  if (method.type === "api") {
-    const key = yield* Prompt.password({
-      message: "Enter your API key",
-      validate: (x) => validateApiKeyFormat(provider, x),
-    })
-    const apiKey = yield* promptValue(key)
-    const verifyErr = yield* Effect.promise(() => verifyProviderApiKey(provider, apiKey))
-    if (verifyErr) {
-      return yield* fail(verifyErr)
-    }
-
-    const metadata = Object.keys(inputs).length ? { metadata: inputs } : {}
-    const authorizeApi = method.authorize
-    if (!authorizeApi) {
-      yield* put(provider, {
-        type: "api",
-        key: apiKey,
-        ...metadata,
-      })
-      yield* Prompt.outro("Done")
-      return true
-    }
-
-    const result = yield* cliTry("Failed to authorize: ", () => authorizeApi(inputs))
-    if (result.type === "failed") {
-      yield* Prompt.log.error("Failed to authorize")
-    }
-    if (result.type === "success") {
-      const saveProvider = result.provider ?? provider
-      const merged = { ...(metadata.metadata ?? {}), ...(result.metadata ?? {}) }
-      yield* put(saveProvider, {
-        type: "api",
-        key: result.key ?? apiKey,
-        ...(Object.keys(merged).length ? { metadata: merged } : {}),
-      })
-      yield* Prompt.log.success("Login successful")
-    }
-    yield* Prompt.outro("Done")
-    return true
-  }
-
-  return false
-})
-
 export function resolvePluginProviders(input: {
   hooks: Hooks[]
   existingProviders: Record<string, unknown>
@@ -340,10 +153,9 @@ export const ProvidersListCommand = effectCmd({
   command: "list",
   aliases: ["ls"],
   describe: "list providers and credentials",
-  // Lists global credentials + provider env vars; no project instance needed.
   instance: false,
-  handler: Effect.fn("Cli.providers.list")(function* (_args) {
-    const authSvc = yield* Auth.Service
+  handler: Effect.fn("Cli.providers.list")(function* () {
+    const credentials = yield* Credential.Service
     const modelsDev = yield* ModelsDev.Service
 
     UI.empty()
@@ -351,18 +163,17 @@ export const ProvidersListCommand = effectCmd({
     const homedir = os.homedir()
     const displayPath = authPath.startsWith(homedir) ? authPath.replace(homedir, "~") : authPath
     yield* Prompt.intro(`Credentials ${UI.Style.TEXT_DIM}${displayPath}`)
-    const results = Object.entries(yield* Effect.orDie(authSvc.all()))
+    const results = yield* credentials.all()
     const database = yield* modelsDev.get()
 
-    for (const [providerID, result] of results) {
-      const name = database[providerID]?.name || providerID
-      yield* Prompt.log.info(`${name} ${UI.Style.TEXT_DIM}${result.type}`)
+    for (const item of results) {
+      const name = database[item.integrationID]?.name || item.integrationID
+      yield* Prompt.log.info(`${name} ${UI.Style.TEXT_DIM}${item.value.type}`)
     }
 
     yield* Prompt.outro(`${results.length} credentials`)
 
     const activeEnvVars: Array<{ provider: string; envVar: string }> = []
-
     for (const [providerID, provider] of Object.entries(database)) {
       for (const envVar of provider.env) {
         if (process.env[envVar]) {
@@ -377,11 +188,9 @@ export const ProvidersListCommand = effectCmd({
     if (activeEnvVars.length > 0) {
       UI.empty()
       yield* Prompt.intro("Environment")
-
       for (const { provider, envVar } of activeEnvVars) {
         yield* Prompt.log.info(`${provider} ${UI.Style.TEXT_DIM}${envVar}`)
       }
-
       yield* Prompt.outro(`${activeEnvVars.length} environment variable` + (activeEnvVars.length === 1 ? "" : "s"))
     }
   }),
@@ -390,7 +199,6 @@ export const ProvidersListCommand = effectCmd({
 export const ProvidersLoginCommand = effectCmd({
   command: "login [url]",
   describe: "log in to a provider",
-  // URL login skips instance bootstrap, which would load remote config with the stale token and crash before re-auth.
   instance: (args) => !args.url,
   builder: (yargs: Argv) =>
     yargs
@@ -409,7 +217,7 @@ export const ProvidersLoginCommand = effectCmd({
         type: "string",
       }),
   handler: Effect.fn("Cli.providers.login")(function* (args) {
-    const authSvc = yield* Auth.Service
+    const credentials = yield* Credential.Service
 
     UI.empty()
     yield* Prompt.intro("Add credential")
@@ -436,74 +244,45 @@ export const ProvidersLoginCommand = effectCmd({
         yield* Prompt.outro("Done")
         return
       }
-      yield* Effect.orDie(authSvc.set(url, { type: "wellknown", key: wellknown.auth.env, token: token.trim() }))
+      yield* credentials.create({
+        integrationID: Integration.ID.make(url),
+        value: { type: "key", key: token.trim() },
+      })
       yield* Prompt.log.success("Logged into " + url)
       yield* Prompt.outro("Done")
       return
     }
 
-    const cfgSvc = yield* Config.Service
-    const pluginSvc = yield* Plugin.Service
+    const integrationsSvc = yield* Integration.Service
     const modelsDev = yield* ModelsDev.Service
     yield* Effect.ignore(modelsDev.refresh(true))
 
-    const config = yield* cfgSvc.get()
-
-    const disabled = new Set(config.disabled_providers ?? [])
-    const enabled = config.enabled_providers ? new Set(config.enabled_providers) : undefined
-
-    const allProviders = yield* modelsDev.get()
-    const providers: Record<string, (typeof allProviders)[string]> = {}
-    for (const [key, value] of Object.entries(allProviders)) {
-      if ((enabled ? enabled.has(key) : true) && !disabled.has(key)) providers[key] = value
-    }
-    const hooks = yield* pluginSvc.list()
-
+    const allIntegrations = yield* integrationsSvc.list()
     const priority: Record<string, number> = {
       xai: 0,
       openai: 1,
       anthropic: 2,
       google: 3,
     }
-    const pluginProviders = resolvePluginProviders({
-      hooks,
-      existingProviders: providers,
-      disabled,
-      enabled,
-      providerNames: Object.fromEntries(Object.entries(config.provider ?? {}).map(([id, p]) => [id, p.name])),
+    const sorted = [...allIntegrations].sort((a, b) => {
+      const pa = priority[a.id] ?? 99
+      const pb = priority[b.id] ?? 99
+      if (pa !== pb) return pa - pb
+      return (a.name ?? a.id).localeCompare(b.name ?? b.id)
     })
-    const options = [
-      ...pipe(
-        providers,
-        values(),
-        sortBy(
-          (x) => priority[x.id] ?? 99,
-          (x) => x.name ?? x.id,
-        ),
-        map((x) => ({
-          label: x.name,
-          value: x.id,
-          hint: {
-            xai: "SuperGrok / X Premium or API key",
-          }[x.id],
-        })),
-      ),
-      ...pluginProviders.map((x) => ({
-        label: x.name,
-        value: x.id,
-        hint: "plugin",
-      })),
-    ]
+    const options = sorted.map((item) => ({
+      label: item.name ?? item.id,
+      value: String(item.id),
+      hint: item.id === "xai" ? "SuperGrok / X Premium or API key" : undefined,
+    }))
 
     let provider: string
     if (args.provider) {
       const input = args.provider
-      const byID = options.find((x) => x.value === input)
-      const byName = options.find((x) => x.label.toLowerCase() === input.toLowerCase())
-      const match = byID ?? byName
-      if (!match) {
-        return yield* fail(`Unknown provider "${input}"`)
-      }
+      const match =
+        options.find((x) => x.value === input) ??
+        options.find((x) => x.label.toLowerCase() === input.toLowerCase())
+      if (!match) return yield* fail(`Unknown provider "${input}"`)
       provider = match.value
     } else {
       provider = yield* promptValue(
@@ -515,12 +294,6 @@ export const ProvidersLoginCommand = effectCmd({
       )
     }
 
-    const plugin = hooks.findLast((x) => x.auth?.provider === provider)
-    if (plugin && plugin.auth) {
-      const handled = yield* handlePluginAuth({ auth: plugin.auth! }, provider, args.method)
-      if (handled) return
-    }
-
     if (provider === "other") {
       provider = (yield* promptValue(
         yield* Prompt.text({
@@ -528,18 +301,101 @@ export const ProvidersLoginCommand = effectCmd({
           validate: (x) => (x && x.match(/^[0-9a-z-]+$/) ? undefined : "a-z, 0-9 and hyphens only"),
         }),
       )).replace(/^@ai-sdk\//, "")
-
-      const customPlugin = hooks.findLast((x) => x.auth?.provider === provider)
-      if (customPlugin && customPlugin.auth) {
-        const handled = yield* handlePluginAuth({ auth: customPlugin.auth! }, provider, args.method)
-        if (handled) return
-      }
-
       yield* Prompt.log.warn(
-        `This only stores a credential for ${provider} - you will need configure it in apexo.json, check the docs for examples.`,
+        `This only stores a credential for ${provider} - you will need to configure it in apexo.json.`,
       )
     }
 
+    const integration = allIntegrations.find((item) => item.id === provider)
+    const selectableMethods = (integration?.methods ?? []).filter((m) => m.type !== "env")
+
+    if (integration && selectableMethods.length > 0) {
+      const method = yield* Effect.gen(function* () {
+        if (!args.method) {
+          if (selectableMethods.length === 1) return selectableMethods[0]!
+          const chosen = yield* promptValue(
+            yield* Prompt.select({
+              message: "Login method",
+              options: selectableMethods.map((m, index) => ({ label: m.label ?? "API key", value: index })),
+            }),
+          )
+          return selectableMethods[chosen]!
+        }
+        const match = selectableMethods.find(
+          (m) => (m.label ?? "API key").toLowerCase() === args.method!.toLowerCase(),
+        )
+        if (!match) {
+          return yield* fail(
+            `Unknown method "${args.method}" for ${provider}. Available: ${selectableMethods.map((m) => m.label ?? "API key").join(", ")}`,
+          )
+        }
+        return match
+      })
+
+      if (method.type === "oauth") {
+        const inputs: Record<string, string> = {}
+        for (const prompt of method.prompts ?? []) {
+          if (prompt.when) {
+            const val = inputs[prompt.when.key]
+            if (val === undefined) continue
+            const matches = prompt.when.op === "eq" ? val === prompt.when.value : val !== prompt.when.value
+            if (!matches) continue
+          }
+          if (prompt.type === "select") {
+            const val = yield* Prompt.select({ message: prompt.message, options: [...prompt.options] })
+            inputs[prompt.key] = yield* promptValue(val)
+            continue
+          }
+          const val = yield* Prompt.text({ message: prompt.message, placeholder: prompt.placeholder })
+          inputs[prompt.key] = yield* promptValue(val)
+        }
+
+        const attempt = yield* integrationsSvc.connection
+          .oauth({ integrationID: integration.id, methodID: method.id, inputs })
+          .pipe(Effect.mapError((error) => new CliError({ message: `Failed to authorize: ${errorMessage(error)}` })))
+
+        if (attempt.url) yield* Prompt.log.info("Go to: " + attempt.url)
+        if (attempt.instructions) yield* Prompt.log.info(attempt.instructions)
+
+        if (attempt.mode === "code") {
+          const code = yield* promptValue(
+            yield* Prompt.text({
+              message: "Paste the authorization code here: ",
+              validate: (x) => (x && x.length > 0 ? undefined : "Required"),
+            }),
+          )
+          yield* integrationsSvc.attempt
+            .complete({ attemptID: attempt.attemptID, code })
+            .pipe(Effect.mapError((error) => new CliError({ message: `Failed to authorize: ${errorMessage(error)}` })))
+          yield* Prompt.log.success("Login successful")
+          yield* Prompt.outro("Done")
+          return
+        }
+
+        const spinner = Prompt.spinner()
+        yield* spinner.start("Waiting for authorization...")
+        yield* integrationsSvc.attempt.complete({ attemptID: attempt.attemptID }).pipe(
+          Effect.tap(() => spinner.stop("Login successful")),
+          Effect.catch((error) =>
+            spinner
+              .stop("Failed to authorize", 1)
+              .pipe(Effect.andThen(fail(`Failed to authorize: ${errorMessage(error)}`))),
+          ),
+        )
+        yield* Prompt.outro("Done")
+        return
+      }
+
+      if (method.type === "external") {
+        const connected = yield* integrationsSvc.connection
+          .external({ integrationID: integration.id, methodID: method.id })
+          .pipe(Effect.mapError((error) => new CliError({ message: `Failed to connect: ${errorMessage(error)}` })))
+        if (!connected) return yield* fail(`External credentials not found for ${provider}`)
+        yield* Prompt.log.success("Login successful")
+        yield* Prompt.outro("Done")
+        return
+      }
+    }
 
     const key = yield* Prompt.password({
       message: "Enter your API key",
@@ -550,7 +406,9 @@ export const ProvidersLoginCommand = effectCmd({
     if (verifyErr) {
       return yield* fail(verifyErr)
     }
-    yield* Effect.orDie(authSvc.set(provider, { type: "api", key: apiKey }))
+    yield* integrationsSvc.connection
+      .key({ integrationID: Integration.ID.make(provider), key: apiKey, allowCustom: true })
+      .pipe(Effect.mapError((error) => new CliError({ message: `Failed to store credential: ${errorMessage(error)}` })))
 
     yield* Prompt.outro("Done")
   }),
@@ -564,39 +422,39 @@ export const ProvidersLogoutCommand = effectCmd({
       describe: "provider id or name to log out from",
       type: "string",
     }),
-  // Removes a global auth credential; no project instance needed.
   instance: false,
   handler: Effect.fn("Cli.providers.logout")(function* (args) {
-    const authSvc = yield* Auth.Service
+    const credentialsSvc = yield* Credential.Service
     const modelsDev = yield* ModelsDev.Service
 
     UI.empty()
-    const credentials: Array<[string, Auth.Info]> = Object.entries(yield* Effect.orDie(authSvc.all()))
+    const all = yield* credentialsSvc.all()
     yield* Prompt.intro("Remove credential")
-    if (credentials.length === 0) {
+    if (all.length === 0) {
       yield* Prompt.log.error("No credentials found")
       return
     }
     const database = yield* modelsDev.get()
-    const options = credentials.map(([key, value]) => ({
-      label: (database[key]?.name || key) + UI.Style.TEXT_DIM + " (" + value.type + ")",
-      value: key,
+    const options = all.map((item) => ({
+      label: (database[item.integrationID]?.name || item.integrationID) + UI.Style.TEXT_DIM + " (" + item.value.type + ")",
+      value: item.id,
+      integrationID: String(item.integrationID),
     }))
-    const provider = args.provider
+    const selectedID = args.provider
       ? options.find(
           (option) =>
-            option.value === args.provider ||
-            database[option.value]?.name?.toLowerCase() === args.provider?.toLowerCase(),
+            option.integrationID === args.provider ||
+            database[option.integrationID]?.name?.toLowerCase() === args.provider?.toLowerCase(),
         )?.value
       : yield* promptValue(
           yield* Prompt.autocomplete({
             message: "Select provider",
             maxItems: 8,
-            options,
+            options: options.map(({ label, value }) => ({ label, value })),
           }),
         )
-    if (!provider) return yield* fail(`Unknown configured provider "${args.provider}"`)
-    yield* Effect.orDie(authSvc.remove(provider))
+    if (!selectedID) return yield* fail(`Unknown configured provider "${args.provider}"`)
+    yield* credentialsSvc.remove(selectedID)
     yield* Prompt.outro("Logout successful")
   }),
 })

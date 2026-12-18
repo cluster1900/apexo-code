@@ -11,81 +11,70 @@ import {
   ScheduleActionError,
 } from "@apexo/tui/util/session-tasks"
 
-for (const native of [true, false]) {
-  test(`Task adapter routes ${native ? "native" : "compatibility"} list/output/cancel without model work`, async () => {
-    const calls: string[] = []
-    const bodies: string[] = []
-    const item = native
-      ? {
-          id: "child",
-          parentSessionID: "parent",
-          description: "Inspect source",
-          status: "interrupted",
-          startedAt: 4,
-          blockedReason: "process_restart",
-        }
-      : { id: "child", sessionID: "parent", title: "Inspect source", type: "task", status: "completed", started_at: 4 }
-    const server = createServer((request, response) => {
-      const url = new URL(request.url!, "http://localhost")
-      calls.push(`${request.method} ${url.pathname}${url.search}`)
-      if (url.pathname === "/global/health") {
-        response
-          .writeHead(native ? 404 : 200, { "content-type": "application/json" })
-          .end(JSON.stringify({ healthy: true }))
-        return
-      }
-      if (url.pathname === "/api/health") {
-        response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ healthy: true }))
-        return
-      }
-      if (url.pathname.endsWith("/process") || url.pathname.endsWith("/schedule")) {
-        response.writeHead(200, { "content-type": "application/json" }).end("[]")
-        return
-      }
-      if (request.method === "POST") {
-        bodies.push(request.headers["content-length"] ?? "absent")
-        response.writeHead(204).end()
-        return
-      }
-      response
-        .writeHead(200, { "content-type": "application/json" })
-        .end(JSON.stringify(url.pathname.endsWith("/child") ? { ...item, output: "Line one\nLine two" } : [item]))
-    })
-    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve))
-    const address = server.address()
-    if (!address || typeof address === "string") throw new Error("Missing fixture address")
-    try {
-      const client = createApexoClient({ baseUrl: `http://127.0.0.1:${address.port}`, fetch, throwOnError: true })
-      const actions = taskActions(
-        client,
-        () => "parent",
-        async () => (native ? "native" : "compatibility"),
-      )
-      const signal = AbortSignal.timeout(5_000)
-      const snapshot = await actions.list(signal)
-      expect(snapshot.native).toBe(native)
-      expect(snapshot.items[0]?.title).toBe("Inspect source")
-      expect(snapshot.items[0]?.status).toBe(native ? "interrupted" : "completed")
-      expect(snapshot.items[0]?.blockedReason).toBe(native ? "process_restart" : undefined)
-      expect(
-        (await actions.get({ id: "child", source: native ? "native-task" : "compatibility" }, signal)).output,
-      ).toBe("Line one\nLine two")
-      await actions.cancel({ id: "child", source: native ? "native-task" : "compatibility" }, signal)
-      const prefix = native ? "/api/session/parent/task" : "/experimental/session/parent/task"
-      expect(calls.filter((call) => !call.includes("health"))).toEqual([
-        `GET ${prefix}${native ? "?limit=100" : ""}`,
-        ...(native ? ["GET /api/session/parent/process?limit=100", "GET /api/session/parent/schedule"] : []),
-        `GET ${prefix}/child`,
-        `POST ${prefix}/child/cancel`,
-      ])
-      expect(bodies.every((value) => value === "absent" || value === "0")).toBe(true)
-      expect(calls.some((call) => call.includes("health"))).toBe(false)
-    } finally {
-      server.closeAllConnections()
-      await new Promise<void>((resolve) => server.close(() => resolve()))
+test("Task adapter routes native list/output/cancel without model work", async () => {
+  const calls: string[] = []
+  const bodies: string[] = []
+  const item = {
+    id: "child",
+    parentSessionID: "parent",
+    description: "Inspect source",
+    status: "interrupted",
+    startedAt: 4,
+    blockedReason: "process_restart",
+  }
+  const server = createServer((request, response) => {
+    const url = new URL(request.url!, "http://localhost")
+    calls.push(`${request.method} ${url.pathname}${url.search}`)
+    if (url.pathname === "/api/health") {
+      response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ healthy: true }))
+      return
     }
+    if (url.pathname.endsWith("/process") || url.pathname.endsWith("/schedule")) {
+      response.writeHead(200, { "content-type": "application/json" }).end("[]")
+      return
+    }
+    if (request.method === "POST") {
+      bodies.push(request.headers["content-length"] ?? "absent")
+      response.writeHead(204).end()
+      return
+    }
+    response
+      .writeHead(200, { "content-type": "application/json" })
+      .end(JSON.stringify(url.pathname.endsWith("/child") ? { ...item, output: "Line one\nLine two" } : [item]))
   })
-}
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve))
+  const address = server.address()
+  if (!address || typeof address === "string") throw new Error("Missing fixture address")
+  try {
+    const client = createApexoClient({ baseUrl: `http://127.0.0.1:${address.port}`, fetch, throwOnError: true })
+    const actions = taskActions(
+      client,
+      () => "parent",
+      async () => "native",
+    )
+    const signal = AbortSignal.timeout(5_000)
+    const snapshot = await actions.list(signal)
+    expect(snapshot.native).toBe(true)
+    expect(snapshot.items[0]?.title).toBe("Inspect source")
+    expect(snapshot.items[0]?.status).toBe("interrupted")
+    expect(snapshot.items[0]?.blockedReason).toBe("process_restart")
+    expect((await actions.get({ id: "child", source: "native-task" }, signal)).output).toBe("Line one\nLine two")
+    await actions.cancel({ id: "child", source: "native-task" }, signal)
+    const prefix = "/api/session/parent/task"
+    expect(calls.filter((call) => !call.includes("health"))).toEqual([
+      `GET ${prefix}?limit=100`,
+      "GET /api/session/parent/process?limit=100",
+      "GET /api/session/parent/schedule",
+      `GET ${prefix}/child`,
+      `POST ${prefix}/child/cancel`,
+    ])
+    expect(bodies.every((value) => value === "absent" || value === "0")).toBe(true)
+    expect(calls.some((call) => call.includes("health"))).toBe(false)
+  } finally {
+    server.closeAllConnections()
+    await new Promise<void>((resolve) => server.close(() => resolve()))
+  }
+})
 
 for (const status of [409, 404, 503, 500]) {
   test(`native cancellation ${status} exposes safe feedback without retry`, async () => {
@@ -109,11 +98,10 @@ for (const status of [409, 404, 503, 500]) {
     if (!address || typeof address === "string") throw new Error("Missing fixture address")
     try {
       const client = createApexoClient({ baseUrl: `http://127.0.0.1:${address.port}`, fetch, throwOnError: true })
-      const native = true
       const actions = taskActions(
         client,
         () => "parent",
-        async () => (native ? "native" : "compatibility"),
+        async () => "native",
       )
       const error = await actions.cancel({ id: "child", source: "native-task" }, AbortSignal.timeout(5_000)).then(
         () => undefined,

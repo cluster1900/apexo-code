@@ -6,7 +6,7 @@ test("shared HttpApi services retain their Location map after the first project 
   // releasing each project's AppLayer scope. Its next prompt must still reach a
   // real local provider. A fresh server for each request would hide this defect.
   const child = Bun.spawn(
-    [process.execPath, "script/httpapi-exercise.ts", "--mode", "effect", "--include", "session.prompt"],
+    [process.execPath, "script/httpapi-exercise.ts", "--mode", "effect", "--include", "v2.session.history"],
     { cwd: path.resolve(import.meta.dir, "../.."), stdout: "pipe", stderr: "pipe" },
   )
   const [stdout, stderr, code] = await Promise.all([

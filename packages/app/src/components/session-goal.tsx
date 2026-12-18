@@ -49,7 +49,7 @@ export function GoalButton(props: { goal: ReturnType<typeof createSessionGoal> }
 
 export function SessionGoalDialog(props: { sessionID: string; objective?: string; selection?: GoalStart }) {
   const sdk = useSDK()()
-  const api = sdk.protocol.then((protocol) => (protocol === "v2" ? sdk.client.v2.goal : sdk.client.goal))
+  const api = Promise.resolve(sdk.client.v2.goal)
   const language = useLanguage()
   const lifetime = new AbortController()
   const options = { throwOnError: true as const, signal: lifetime.signal }

@@ -26,6 +26,15 @@ export class Details extends Info.extend<Details>("Location.Details")({
   ),
 }) {}
 
+export const Path = Schema.Struct({
+  home: Schema.String,
+  state: Schema.String,
+  config: Schema.String,
+  worktree: Schema.String,
+  directory: Schema.String,
+}).annotate({ identifier: "Location.Path" })
+export interface Path extends Schema.Schema.Type<typeof Path> {}
+
 export function response<S extends Schema.Top>(data: S) {
   return Schema.Struct({ location: Info, data })
 }

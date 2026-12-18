@@ -1033,13 +1033,13 @@ const layer = Layer.effect(
     })
 
     const worktreeList = Effect.fn("Git.worktree.list")(function* (repository: Repository) {
-      return (yield* worktreeRun("list", repository, ["worktree", "list", "--porcelain"]))
-        .split("\n")
+      return (yield* worktreeRun("list", repository, ["worktree", "list", "--porcelain", "-z"]))
+        .split("\0")
         .filter((line) => line.startsWith("worktree "))
         .map(
           (line, index) =>
             new Worktree({
-              directory: AbsolutePath.make(resolvePath(repository.worktree, line.slice("worktree ".length).trim())),
+              directory: AbsolutePath.make(resolvePath(repository.worktree, line.slice("worktree ".length))),
               kind: index === 0 ? "main" : "linked",
             }),
         )

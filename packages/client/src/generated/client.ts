@@ -3,14 +3,27 @@ import type {
   ServerProjectListOutput,
   ServerProjectCurrentInput,
   ServerProjectCurrentOutput,
+  ServerProjectInitGitInput,
+  ServerProjectInitGitOutput,
+  ServerProjectDirectoriesInput,
+  ServerProjectDirectoriesOutput,
+  ServerProjectUpdateInput,
+  ServerProjectUpdateOutput,
   LocationGetInput,
   LocationGetOutput,
+  LocationPathInput,
+  LocationPathOutput,
+  LocationDisposeInput,
+  LocationDisposeOutput,
+  LocationDisposeAllOutput,
   AgentsListInput,
   AgentsListOutput,
   SessionsListInput,
   SessionsListOutput,
   SessionsCreateInput,
   SessionsCreateOutput,
+  SessionsImportInput,
+  SessionsImportOutput,
   SessionsForkInput,
   SessionsForkOutput,
   SessionsSandboxInput,
@@ -18,6 +31,18 @@ import type {
   SessionsActiveOutput,
   SessionsGetInput,
   SessionsGetOutput,
+  SessionsUpdateInput,
+  SessionsUpdateOutput,
+  SessionsTodoInput,
+  SessionsTodoOutput,
+  SessionsChildrenInput,
+  SessionsChildrenOutput,
+  SessionsDiffInput,
+  SessionsDiffOutput,
+  SessionsMoveInput,
+  SessionsMoveOutput,
+  SessionsShellInput,
+  SessionsShellOutput,
   SessionsRemoveInput,
   SessionsRemoveOutput,
   SessionsSwitchAgentInput,
@@ -163,6 +188,10 @@ import type {
   ServerPluginsReloadOutput,
   ServerMcpStatusInput,
   ServerMcpStatusOutput,
+  ServerMcpAddInput,
+  ServerMcpAddOutput,
+  ServerMcpResourcesInput,
+  ServerMcpResourcesOutput,
   ServerMcpConnectInput,
   ServerMcpConnectOutput,
   ServerMcpDisconnectInput,
@@ -285,6 +314,10 @@ import type {
   FilesListOutput,
   FilesFindInput,
   FilesFindOutput,
+  FilesGrepInput,
+  FilesGrepOutput,
+  FilesSymbolsInput,
+  FilesSymbolsOutput,
   CommandsListInput,
   CommandsListOutput,
   SkillsListInput,
@@ -296,6 +329,8 @@ import type {
   PtysListOutput,
   PtysCreateInput,
   PtysCreateOutput,
+  PtysShellsInput,
+  PtysShellsOutput,
   PtysGetInput,
   PtysGetOutput,
   PtysUpdateInput,
@@ -318,6 +353,38 @@ import type {
   ProjectCopiesRemoveOutput,
   ProjectCopiesRefreshInput,
   ProjectCopiesRefreshOutput,
+  ProjectCopiesGenerateNameInput,
+  ProjectCopiesGenerateNameOutput,
+  ServerVcsGetInput,
+  ServerVcsGetOutput,
+  ServerVcsStatusInput,
+  ServerVcsStatusOutput,
+  ServerVcsDiffInput,
+  ServerVcsDiffOutput,
+  ServerVcsDiffRawInput,
+  ServerVcsDiffRawOutput,
+  ServerVcsApplyInput,
+  ServerVcsApplyOutput,
+  ServerWorktreeCreateInput,
+  ServerWorktreeCreateOutput,
+  ServerWorktreeRemoveInput,
+  ServerWorktreeRemoveOutput,
+  ServerWorktreeResetInput,
+  ServerWorktreeResetOutput,
+  ServerConfigGetGlobalOutput,
+  ServerConfigUpdateGlobalInput,
+  ServerConfigUpdateGlobalOutput,
+  ServerConfigGetInput,
+  ServerConfigGetOutput,
+  ServerConfigUpdateInput,
+  ServerConfigUpdateOutput,
+  ServerConfigClaudeImportPreviewInput,
+  ServerConfigClaudeImportPreviewOutput,
+  ServerConfigClaudeImportApplyInput,
+  ServerConfigClaudeImportApplyOutput,
+  ServerLocalQwenStatusOutput,
+  ServerLocalQwenRunInput,
+  ServerLocalQwenRunOutput,
   ServerCodeReviewCapabilitiesCapabilitiesOutput,
   ServerStatusLineGetConfigOutput,
   ServerStatusLineUpdateConfigInput,
@@ -484,6 +551,41 @@ export function make(options: ClientOptions) {
           },
           requestOptions,
         ),
+      initGit: (input?: ServerProjectInitGitInput, requestOptions?: RequestOptions) =>
+        request<ServerProjectInitGitOutput>(
+          {
+            method: "POST",
+            path: `/api/project/git/init`,
+            query: { location: input?.["location"] },
+            successStatus: 200,
+            declaredStatuses: [400, 503, 401],
+            empty: false,
+          },
+          requestOptions,
+        ),
+      directories: (input: ServerProjectDirectoriesInput, requestOptions?: RequestOptions) =>
+        request<ServerProjectDirectoriesOutput>(
+          {
+            method: "GET",
+            path: `/api/project/${encodeURIComponent(input.projectID)}/directories`,
+            successStatus: 200,
+            declaredStatuses: [401, 400],
+            empty: false,
+          },
+          requestOptions,
+        ),
+      update: (input: ServerProjectUpdateInput, requestOptions?: RequestOptions) =>
+        request<ServerProjectUpdateOutput>(
+          {
+            method: "PATCH",
+            path: `/api/project/${encodeURIComponent(input.projectID)}`,
+            body: { name: input["name"], icon: input["icon"], commands: input["commands"] },
+            successStatus: 200,
+            declaredStatuses: [404, 503, 401, 400],
+            empty: false,
+          },
+          requestOptions,
+        ),
     },
     location: {
       get: (input?: LocationGetInput, requestOptions?: RequestOptions) =>
@@ -492,6 +594,41 @@ export function make(options: ClientOptions) {
             method: "GET",
             path: `/api/location`,
             query: { location: input?.["location"] },
+            successStatus: 200,
+            declaredStatuses: [401, 400],
+            empty: false,
+          },
+          requestOptions,
+        ),
+      path: (input?: LocationPathInput, requestOptions?: RequestOptions) =>
+        request<LocationPathOutput>(
+          {
+            method: "GET",
+            path: `/api/path`,
+            query: { location: input?.["location"] },
+            successStatus: 200,
+            declaredStatuses: [401, 400],
+            empty: false,
+          },
+          requestOptions,
+        ),
+      dispose: (input?: LocationDisposeInput, requestOptions?: RequestOptions) =>
+        request<LocationDisposeOutput>(
+          {
+            method: "POST",
+            path: `/api/location/dispose`,
+            query: { location: input?.["location"] },
+            successStatus: 200,
+            declaredStatuses: [401, 400],
+            empty: false,
+          },
+          requestOptions,
+        ),
+      disposeAll: (requestOptions?: RequestOptions) =>
+        request<LocationDisposeAllOutput>(
+          {
+            method: "POST",
+            path: `/api/global/dispose`,
             successStatus: 200,
             declaredStatuses: [401, 400],
             empty: false,
@@ -554,6 +691,23 @@ export function make(options: ClientOptions) {
           },
           requestOptions,
         ).then((value) => value.data),
+      import: (input: SessionsImportInput, requestOptions?: RequestOptions) =>
+        request<{ readonly data: SessionsImportOutput }>(
+          {
+            method: "POST",
+            path: `/api/session/import`,
+            body: {
+              location: input["location"],
+              title: input["title"],
+              info: input["info"],
+              messages: input["messages"],
+            },
+            successStatus: 200,
+            declaredStatuses: [409, 400, 503, 404, 401],
+            empty: false,
+          },
+          requestOptions,
+        ).then((value) => value.data),
       fork: (input: SessionsForkInput, requestOptions?: RequestOptions) =>
         request<{ readonly data: SessionsForkOutput }>(
           {
@@ -595,6 +749,75 @@ export function make(options: ClientOptions) {
             path: `/api/session/${encodeURIComponent(input.sessionID)}`,
             successStatus: 200,
             declaredStatuses: [404, 400, 401],
+            empty: false,
+          },
+          requestOptions,
+        ).then((value) => value.data),
+      update: (input: SessionsUpdateInput, requestOptions?: RequestOptions) =>
+        request<{ readonly data: SessionsUpdateOutput }>(
+          {
+            method: "PATCH",
+            path: `/api/session/${encodeURIComponent(input.sessionID)}`,
+            body: { title: input["title"], archived: input["archived"], permissions: input["permissions"] },
+            successStatus: 200,
+            declaredStatuses: [404, 400, 401],
+            empty: false,
+          },
+          requestOptions,
+        ).then((value) => value.data),
+      todo: (input: SessionsTodoInput, requestOptions?: RequestOptions) =>
+        request<{ readonly data: SessionsTodoOutput }>(
+          {
+            method: "GET",
+            path: `/api/session/${encodeURIComponent(input.sessionID)}/todo`,
+            successStatus: 200,
+            declaredStatuses: [404, 400, 401],
+            empty: false,
+          },
+          requestOptions,
+        ).then((value) => value.data),
+      children: (input: SessionsChildrenInput, requestOptions?: RequestOptions) =>
+        request<{ readonly data: SessionsChildrenOutput }>(
+          {
+            method: "GET",
+            path: `/api/session/${encodeURIComponent(input.sessionID)}/children`,
+            successStatus: 200,
+            declaredStatuses: [404, 400, 401],
+            empty: false,
+          },
+          requestOptions,
+        ).then((value) => value.data),
+      diff: (input: SessionsDiffInput, requestOptions?: RequestOptions) =>
+        request<{ readonly data: SessionsDiffOutput }>(
+          {
+            method: "GET",
+            path: `/api/session/${encodeURIComponent(input.sessionID)}/diff`,
+            successStatus: 200,
+            declaredStatuses: [404, 400, 401],
+            empty: false,
+          },
+          requestOptions,
+        ).then((value) => value.data),
+      move: (input: SessionsMoveInput, requestOptions?: RequestOptions) =>
+        request<SessionsMoveOutput>(
+          {
+            method: "POST",
+            path: `/api/session/${encodeURIComponent(input.sessionID)}/move`,
+            body: { directory: input["directory"], moveChanges: input["moveChanges"] },
+            successStatus: 204,
+            declaredStatuses: [409, 400, 404, 500, 401],
+            empty: true,
+          },
+          requestOptions,
+        ),
+      shell: (input: SessionsShellInput, requestOptions?: RequestOptions) =>
+        request<{ readonly data: SessionsShellOutput }>(
+          {
+            method: "POST",
+            path: `/api/session/${encodeURIComponent(input.sessionID)}/shell`,
+            body: { id: input["id"], command: input["command"] },
+            successStatus: 200,
+            declaredStatuses: [409, 404, 400, 401],
             empty: false,
           },
           requestOptions,
@@ -1480,6 +1703,31 @@ export function make(options: ClientOptions) {
           },
           requestOptions,
         ),
+      add: (input: ServerMcpAddInput, requestOptions?: RequestOptions) =>
+        request<ServerMcpAddOutput>(
+          {
+            method: "POST",
+            path: `/api/mcp`,
+            query: { location: input["location"] },
+            body: { name: input["name"], config: input["config"] },
+            successStatus: 200,
+            declaredStatuses: [400, 503, 401],
+            empty: false,
+          },
+          requestOptions,
+        ),
+      resources: (input?: ServerMcpResourcesInput, requestOptions?: RequestOptions) =>
+        request<ServerMcpResourcesOutput>(
+          {
+            method: "GET",
+            path: `/api/mcp/resources`,
+            query: { location: input?.["location"] },
+            successStatus: 200,
+            declaredStatuses: [503, 401, 400],
+            empty: false,
+          },
+          requestOptions,
+        ),
       connect: (input: ServerMcpConnectInput, requestOptions?: RequestOptions) =>
         request<ServerMcpConnectOutput>(
           {
@@ -2259,6 +2507,36 @@ export function make(options: ClientOptions) {
           },
           requestOptions,
         ),
+      grep: (input: FilesGrepInput, requestOptions?: RequestOptions) =>
+        request<FilesGrepOutput>(
+          {
+            method: "GET",
+            path: `/api/fs/grep`,
+            query: {
+              location: input["location"],
+              pattern: input["pattern"],
+              path: input["path"],
+              include: input["include"],
+              limit: input["limit"],
+            },
+            successStatus: 200,
+            declaredStatuses: [401, 400],
+            empty: false,
+          },
+          requestOptions,
+        ),
+      symbols: (input: FilesSymbolsInput, requestOptions?: RequestOptions) =>
+        request<FilesSymbolsOutput>(
+          {
+            method: "GET",
+            path: `/api/fs/symbols`,
+            query: { location: input["location"], query: input["query"] },
+            successStatus: 200,
+            declaredStatuses: [401, 400],
+            empty: false,
+          },
+          requestOptions,
+        ),
     },
     commands: {
       list: (input?: CommandsListInput, requestOptions?: RequestOptions) =>
@@ -2333,6 +2611,18 @@ export function make(options: ClientOptions) {
               title: input?.["title"],
               env: input?.["env"],
             },
+            successStatus: 200,
+            declaredStatuses: [401, 400],
+            empty: false,
+          },
+          requestOptions,
+        ),
+      shells: (input?: PtysShellsInput, requestOptions?: RequestOptions) =>
+        request<PtysShellsOutput>(
+          {
+            method: "GET",
+            path: `/api/pty/shells`,
+            query: { location: input?.["location"] },
             successStatus: 200,
             declaredStatuses: [401, 400],
             empty: false,
@@ -2475,6 +2765,223 @@ export function make(options: ClientOptions) {
             successStatus: 204,
             declaredStatuses: [400, 401],
             empty: true,
+          },
+          requestOptions,
+        ),
+      generateName: (input: ProjectCopiesGenerateNameInput, requestOptions?: RequestOptions) =>
+        request<ProjectCopiesGenerateNameOutput>(
+          {
+            method: "POST",
+            path: `/api/project/${encodeURIComponent(input.projectID)}/copy/generate-name`,
+            query: { location: input["location"] },
+            body: { context: input["context"] },
+            successStatus: 200,
+            declaredStatuses: [401, 400],
+            empty: false,
+          },
+          requestOptions,
+        ),
+    },
+    "server.vcs": {
+      get: (input?: ServerVcsGetInput, requestOptions?: RequestOptions) =>
+        request<ServerVcsGetOutput>(
+          {
+            method: "GET",
+            path: `/api/vcs`,
+            query: { location: input?.["location"] },
+            successStatus: 200,
+            declaredStatuses: [401, 400],
+            empty: false,
+          },
+          requestOptions,
+        ),
+      status: (input?: ServerVcsStatusInput, requestOptions?: RequestOptions) =>
+        request<ServerVcsStatusOutput>(
+          {
+            method: "GET",
+            path: `/api/vcs/status`,
+            query: { location: input?.["location"] },
+            successStatus: 200,
+            declaredStatuses: [401, 400],
+            empty: false,
+          },
+          requestOptions,
+        ),
+      diff: (input: ServerVcsDiffInput, requestOptions?: RequestOptions) =>
+        request<ServerVcsDiffOutput>(
+          {
+            method: "GET",
+            path: `/api/vcs/diff`,
+            query: { location: input["location"], mode: input["mode"], context: input["context"] },
+            successStatus: 200,
+            declaredStatuses: [401, 400],
+            empty: false,
+          },
+          requestOptions,
+        ),
+      diffRaw: (input?: ServerVcsDiffRawInput, requestOptions?: RequestOptions) =>
+        request<ServerVcsDiffRawOutput>(
+          {
+            method: "GET",
+            path: `/api/vcs/diff/raw`,
+            query: { location: input?.["location"] },
+            successStatus: 200,
+            declaredStatuses: [401, 400],
+            empty: false,
+          },
+          requestOptions,
+        ),
+      apply: (input: ServerVcsApplyInput, requestOptions?: RequestOptions) =>
+        request<ServerVcsApplyOutput>(
+          {
+            method: "POST",
+            path: `/api/vcs/apply`,
+            query: { location: input["location"] },
+            body: { patch: input["patch"] },
+            successStatus: 200,
+            declaredStatuses: [400, 401],
+            empty: false,
+          },
+          requestOptions,
+        ),
+    },
+    "server.worktree": {
+      create: (input?: ServerWorktreeCreateInput, requestOptions?: RequestOptions) =>
+        request<ServerWorktreeCreateOutput>(
+          {
+            method: "POST",
+            path: `/api/worktree`,
+            query: { location: input?.["location"] },
+            body: { name: input?.["name"], startCommand: input?.["startCommand"] },
+            successStatus: 200,
+            declaredStatuses: [400, 401],
+            empty: false,
+          },
+          requestOptions,
+        ),
+      remove: (input: ServerWorktreeRemoveInput, requestOptions?: RequestOptions) =>
+        request<ServerWorktreeRemoveOutput>(
+          {
+            method: "DELETE",
+            path: `/api/worktree`,
+            query: { location: input["location"] },
+            body: { directory: input["directory"] },
+            successStatus: 200,
+            declaredStatuses: [400, 401],
+            empty: false,
+          },
+          requestOptions,
+        ),
+      reset: (input: ServerWorktreeResetInput, requestOptions?: RequestOptions) =>
+        request<ServerWorktreeResetOutput>(
+          {
+            method: "POST",
+            path: `/api/worktree/reset`,
+            query: { location: input["location"] },
+            body: { directory: input["directory"] },
+            successStatus: 200,
+            declaredStatuses: [400, 401],
+            empty: false,
+          },
+          requestOptions,
+        ),
+    },
+    "server.config": {
+      getGlobal: (requestOptions?: RequestOptions) =>
+        request<ServerConfigGetGlobalOutput>(
+          {
+            method: "GET",
+            path: `/api/global/config`,
+            successStatus: 200,
+            declaredStatuses: [503, 401, 400],
+            empty: false,
+          },
+          requestOptions,
+        ),
+      updateGlobal: (input: ServerConfigUpdateGlobalInput, requestOptions?: RequestOptions) =>
+        request<ServerConfigUpdateGlobalOutput>(
+          {
+            method: "PATCH",
+            path: `/api/global/config`,
+            body: { config: input["config"] },
+            successStatus: 200,
+            declaredStatuses: [400, 503, 401],
+            empty: false,
+          },
+          requestOptions,
+        ),
+      get: (input?: ServerConfigGetInput, requestOptions?: RequestOptions) =>
+        request<ServerConfigGetOutput>(
+          {
+            method: "GET",
+            path: `/api/config`,
+            query: { location: input?.["location"] },
+            successStatus: 200,
+            declaredStatuses: [503, 401, 400],
+            empty: false,
+          },
+          requestOptions,
+        ),
+      update: (input: ServerConfigUpdateInput, requestOptions?: RequestOptions) =>
+        request<ServerConfigUpdateOutput>(
+          {
+            method: "PATCH",
+            path: `/api/config`,
+            query: { location: input["location"] },
+            body: { config: input["config"] },
+            successStatus: 200,
+            declaredStatuses: [400, 503, 401],
+            empty: false,
+          },
+          requestOptions,
+        ),
+      claudeImportPreview: (input?: ServerConfigClaudeImportPreviewInput, requestOptions?: RequestOptions) =>
+        request<ServerConfigClaudeImportPreviewOutput>(
+          {
+            method: "GET",
+            path: `/api/config/import-claude`,
+            query: { location: input?.["location"] },
+            successStatus: 200,
+            declaredStatuses: [503, 401, 400],
+            empty: false,
+          },
+          requestOptions,
+        ),
+      claudeImportApply: (input: ServerConfigClaudeImportApplyInput, requestOptions?: RequestOptions) =>
+        request<ServerConfigClaudeImportApplyOutput>(
+          {
+            method: "POST",
+            path: `/api/config/import-claude`,
+            query: { location: input["location"] },
+            body: { sections: input["sections"] },
+            successStatus: 200,
+            declaredStatuses: [503, 401, 400],
+            empty: false,
+          },
+          requestOptions,
+        ),
+    },
+    "server.localQwen": {
+      status: (requestOptions?: RequestOptions) =>
+        request<ServerLocalQwenStatusOutput>(
+          {
+            method: "GET",
+            path: `/api/local-qwen`,
+            successStatus: 200,
+            declaredStatuses: [503, 401, 400],
+            empty: false,
+          },
+          requestOptions,
+        ),
+      run: (input?: ServerLocalQwenRunInput, requestOptions?: RequestOptions) =>
+        request<ServerLocalQwenRunOutput>(
+          {
+            method: "POST",
+            path: `/api/local-qwen`,
+            body: { action: input?.["action"] },
+            successStatus: 200,
+            declaredStatuses: [503, 401, 400],
+            empty: false,
           },
           requestOptions,
         ),

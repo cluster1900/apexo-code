@@ -215,19 +215,17 @@ export function DialogAgentDashboard() {
     if (effect.type === "stop") return sdk().api.session.interrupt({ sessionID: effect.id }).catch(fail)
     if (effect.type === "delete")
       return sdk()
-        .client.session.delete({ sessionID: effect.id }, { throwOnError: true })
+        .api.session.remove({ sessionID: effect.id })
         .then(() => showToast({ title: "Session deleted" }))
         .catch(fail)
     if (effect.type === "permission")
       return sdk()
-        .client.permission.reply(
-          {
-            requestID: effect.requestID,
-            reply: effect.reply,
-            ...(effect.message ? { message: effect.message } : {}),
-          },
-          { throwOnError: true },
-        )
+        .api.permission.reply({
+          sessionID: effect.id,
+          requestID: effect.requestID,
+          reply: effect.reply,
+          ...(effect.message ? { message: effect.message } : {}),
+        })
         .catch(fail)
     if (effect.type === "question")
       return sdk()
@@ -244,11 +242,10 @@ export function DialogAgentDashboard() {
     if (!current || !agent) return showToast({ title: "Select a model before dispatching" })
     const model = { providerID: current.provider.id, modelID: current.id }
     const created = await sdk()
-      .client.session.create(
-        { agent, model: { providerID: model.providerID, id: model.modelID } },
-        { throwOnError: true },
-      )
-      .then((result) => result.data)
+      .api.session.create({
+        agent,
+        model: { providerID: model.providerID, id: model.modelID },
+      })
       .catch((error: unknown) => {
         fail(error)
         return undefined

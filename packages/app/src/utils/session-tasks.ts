@@ -122,23 +122,11 @@ const processOutput = (process: SessionProcessDetail): TaskOutput => ({
   ...processItem(process),
   output: process.output,
 })
-const compatibilityItem = (item: BackgroundTaskSummary): TaskItem => ({
-  ...item,
-  source: "compatibility",
-  key: taskKey({ id: item.id, source: "compatibility" }),
-})
 
-export function taskActions(client: ApexoClient, sessionID: string, protocol: Promise<"v1" | "v2">) {
+export function taskActions(client: ApexoClient, sessionID: string, _protocol?: Promise<"v2">) {
   return {
     async list(signal: AbortSignal): Promise<TaskSnapshot> {
-      const native = (await protocol) === "v2"
       const options = { signal, throwOnError: true as const }
-      if (!native)
-        return {
-          native,
-          items: (await client.experimental.task.list({ sessionID }, options)).data.map(compatibilityItem),
-          issues: [],
-        }
       const [tasks, processes, schedules] = await Promise.allSettled([
         client.v2.task.list({ sessionID, limit: "100" }, options),
         client.v2.process.list({ sessionID, limit: "100" }, options),
@@ -146,7 +134,7 @@ export function taskActions(client: ApexoClient, sessionID: string, protocol: Pr
       ])
       if (signal.aborted) throw signal.reason
       return {
-        native,
+        native: true,
         items: [
           ...(tasks.status === "fulfilled" ? tasks.value.data.map(taskItem) : []),
           ...(processes.status === "fulfilled" ? processes.value.data.map(processItem) : []),
@@ -185,15 +173,10 @@ export function taskActions(client: ApexoClient, sessionID: string, protocol: Pr
         if (!result.response?.ok || !result.data) throw new ProcessActionError(actionCode(result.response?.status))
         return processOutput(result.data)
       }
-      if (target.source === "native-task")
-        return taskOutput((await client.v2.task.output({ sessionID, taskID: target.id }, options)).data)
-      const result = (await client.experimental.task.get({ sessionID, taskID: target.id }, options)).data
-      return { ...compatibilityItem(result), output: result.output, error: result.error }
+      return taskOutput((await client.v2.task.output({ sessionID, taskID: target.id }, options)).data)
     },
     async cancel(target: TaskTarget, signal: AbortSignal) {
       if (target.source === "native-schedule") throw new ScheduleActionError("failed")
-      if (target.source === "compatibility")
-        return client.experimental.task.cancel({ sessionID, taskID: target.id }, { signal, throwOnError: true })
       const result =
         target.source === "native-process"
           ? await client.v2.process.cancel({ sessionID, processID: target.id }, { signal, throwOnError: false })

@@ -363,10 +363,10 @@ export function Titlebar(props: { debugTools?: { visible: boolean; toggle: () =>
               if (!conn) return undefined
               const ctx = global.ensureServerCtx(conn)
               const directory = resolveActiveDirectory(conn)
-              const listed = await ctx.sdk.client.session
-                .list({ ...(directory ? { directory } : {}), roots: true, limit: 1 })
+              const listed = await ctx.sdk.client.v2.session
+                .list({ ...(directory ? { directory } : {}), limit: 1, order: "desc" })
                 .catch(() => undefined)
-              const first = listed?.data?.[0]
+              const first = listed?.data?.data?.[0]
               return first ? { conn, sessionID: first.id } : undefined
             }
 

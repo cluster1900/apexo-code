@@ -5,8 +5,8 @@ import path from "node:path"
 // The launcher is last, so users never resolve a version with missing platform packages.
 const directory = path.resolve(import.meta.dirname, "../dist/npm")
 const manifest = await Bun.file(path.join(directory, "manifest.json")).json()
-if (manifest.packages.length !== 13)
-  throw new Error("Publishing requires all 12 platform packages and the CLI launcher")
+if (manifest.packages.length !== 6)
+  throw new Error("Publishing requires all 5 platform packages and the CLI launcher")
 for (const pkg of manifest.packages as { name: string; filename: string; integrity: string }[]) {
   const response = await fetch(`https://registry.npmjs.org/${encodeURIComponent(pkg.name)}/${manifest.version}`)
   if (response.ok) {

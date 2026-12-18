@@ -3,15 +3,15 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Apexo — Open-Source Coding Agent for Terminal, Web &amp; Desktop</title>
+  <title>Apexo — Open-Source Coding Agent for Terminal &amp; Desktop</title>
   <meta
     name="description"
-    content="Apexo is an open-source, 100% local general-purpose coding agent with a unified Terminal UI (TUI), Web UI, and Electron Desktop app."
+    content="Apexo is an open-source, 100% local general-purpose coding agent with a unified Terminal UI (TUI) and Electron Desktop app."
   />
   <meta property="og:title" content="Apexo — Open-Source Coding Agent" />
   <meta
     property="og:description"
-    content="One local runtime, three interfaces (Terminal, Web, Desktop). Direct support for Google Gemini &amp; Antigravity, xAI Grok, OpenAI, Anthropic, and custom OpenAI-compatible models."
+    content="One local runtime for Terminal and Desktop. Direct support for Google Gemini &amp; Antigravity, xAI Grok, OpenAI, Anthropic, and custom OpenAI-compatible models."
   />
   <meta property="og:type" content="website" />
   <meta property="og:image" content="assets/apexo-tui.png" />
@@ -756,6 +756,7 @@
       transition: all 0.15s ease;
     }
 
+    .dl-item[hidden] { display: none; }
     .dl-item:hover {
       border-color: var(--primary);
       color: var(--primary);
@@ -934,7 +935,7 @@
           <path d="M126 18H138V24H126ZM126 24H138V30H126Z" fill="var(--icon-weak-base)" />
           <path d="M120 6H144V12H120ZM120 12H126V18H120ZM138 12H144V18H138ZM120 18H126V24H120ZM138 18H144V24H138ZM120 24H126V30H120ZM138 24H144V30H138ZM120 30H144V36H120Z" fill="var(--icon-interactive-base)" />
         </svg>
-        <span class="version-tag mono" id="release-version-pill">v1.0.0</span>
+        <span class="version-tag mono" id="release-version-pill">Apexo</span>
       </a>
 
       <ul class="nav-links">
@@ -977,12 +978,12 @@
       <div class="container">
         <div class="hero-badge">
           <span class="hero-badge-dot"></span>
-          <span data-i18n="hero.badge">100% Local Runtime · Terminal, Web &amp; Desktop · Zero Middleman</span>
+          <span data-i18n="hero.badge">100% Local Runtime · Terminal &amp; Desktop · Zero Middleman</span>
         </div>
 
         <h1 data-i18n-html="hero.title">
           One Local Agent Runtime.<br />
-          <span class="accent-text">Built for Terminal, Web &amp; Desktop.</span>
+          <span class="accent-text">Built for Terminal &amp; Desktop.</span>
         </h1>
 
         <p class="hero-desc" data-i18n="hero.desc">
@@ -993,10 +994,7 @@
         <div class="hero-console">
           <div class="console-tabs" role="tablist">
             <button type="button" class="console-tab active" data-cmd="npm install -g apexo-code &amp;&amp; apexo">
-              npm (Cross-Platform)
-            </button>
-            <button type="button" class="console-tab" data-cmd="curl -fsSL https://raw.githubusercontent.com/cluster1900/apexo-code/main/install | bash">
-              curl (macOS / Linux)
+              npm (Node.js 22+)
             </button>
             <button type="button" class="console-tab" data-cmd="git clone https://github.com/cluster1900/apexo-code.git apexo &amp;&amp; cd apexo &amp;&amp; bun install &amp;&amp; bun dev">
               From Source (Bun)
@@ -1045,10 +1043,10 @@
                 Terminal UI (TUI)
               </button>
               <button type="button" class="preview-tab" data-pane="pane-web" data-i18n="preview.tabWeb">
-                Web &amp; Desktop App
+                Desktop App
               </button>
-              <button type="button" class="preview-tab" data-pane="pane-acp" data-i18n="preview.tabAcp">
-                Headless &amp; Editor ACP
+              <button type="button" class="preview-tab" data-pane="pane-headless" data-i18n="preview.tabHeadless">
+                Headless &amp; Scripts
               </button>
             </div>
 
@@ -1069,32 +1067,32 @@
 
           <div class="preview-pane" id="pane-web">
             <div class="preview-media">
-              <img src="assets/apexo-web.png" alt="Apexo Web and Desktop UI" loading="lazy" />
+              <img src="assets/apexo-web.png" alt="Apexo Desktop UI" loading="lazy" />
             </div>
             <div class="preview-footer">
               <p data-i18n="preview.webCaption">
-                Graphical workspace in your browser or Electron Desktop app — sharing the same live session state as the terminal.
+                The Desktop workspace shares live session state with the terminal.
               </p>
-              <code class="slash-pill mono">apexo web</code>
+              <code class="slash-pill mono">apexo serve</code>
             </div>
           </div>
 
-          <div class="preview-pane" id="pane-acp">
+          <div class="preview-pane" id="pane-headless">
             <div class="code-box" style="border: none;">
-              <pre class="mono"><code id="acp-code-block"><span class="c-comment"># Start headless local server for Desktop, scripts, or remote clients</span>
+              <pre class="mono"><code id="headless-code-block"><span class="c-comment"># Start headless local server for Desktop, scripts, or remote clients</span>
 <span class="c-kw">apexo</span> serve
 
-<span class="c-comment"># Run as an Agent Client Protocol (ACP) server for editors like Zed</span>
-<span class="c-kw">apexo</span> acp
+<span class="c-comment"># List saved sessions</span>
+<span class="c-kw">apexo</span> session list
 
 <span class="c-comment"># Execute a non-interactive one-shot task in scripts or CI</span>
 <span class="c-kw">apexo</span> run <span class="c-str">"review uncommitted changes and run package tests"</span></code></pre>
             </div>
             <div class="preview-footer">
-              <p data-i18n="preview.acpCaption">
-                Connect Zed or any ACP-compatible editor, run non-interactive automation, or attach multiple clients to one local server.
+              <p data-i18n="preview.headlessCaption">
+                Run tasks from scripts or connect multiple clients to a local server.
               </p>
-              <code class="slash-pill mono">apexo acp</code>
+              <code class="slash-pill mono">apexo run</code>
             </div>
           </div>
         </div>
@@ -1272,7 +1270,7 @@
           <span class="section-eyebrow" data-i18n="dl.eyebrow">Releases &amp; Binaries</span>
           <h2 data-i18n="dl.title">Download for macOS, Linux &amp; Windows</h2>
           <p data-i18n="dl.subtitle">
-            Every release provides native Desktop installers and standalone CLI archives (no Node.js or Bun required).
+            Download Desktop below. For the CLI, use npm install -g apexo-code with Node.js 22 or newer.
           </p>
         </div>
 
@@ -1281,7 +1279,7 @@
           <div class="os-card">
             <div class="os-title">
               <h3>macOS</h3>
-              <span class="os-arch mono">Apple Silicon &amp; Intel</span>
+              <span class="os-arch mono">Apple Silicon (arm64)</span>
             </div>
             <div>
               <div class="dl-group-label" data-i18n="dl.desktopLabel">Desktop App</div>
@@ -1296,26 +1294,13 @@
                 </a>
               </div>
             </div>
-            <div>
-              <div class="dl-group-label" data-i18n="dl.cliLabel">Standalone CLI</div>
-              <div class="dl-links">
-                <a class="dl-item" href="https://github.com/cluster1900/apexo-code/releases/latest/download/apexo-darwin-arm64.zip">
-                  <span>CLI — Apple Silicon (arm64)</span>
-                  <span class="ext mono">.zip</span>
-                </a>
-                <a class="dl-item" href="https://github.com/cluster1900/apexo-code/releases/latest/download/apexo-darwin-x64.zip">
-                  <span>CLI — Intel Mac (x64)</span>
-                  <span class="ext mono">.zip</span>
-                </a>
-              </div>
-            </div>
           </div>
 
           <!-- Linux -->
           <div class="os-card">
             <div class="os-title">
               <h3>Linux</h3>
-              <span class="os-arch mono">x64 &amp; arm64 · glibc / musl</span>
+              <span class="os-arch mono">x64 &amp; arm64 · glibc</span>
             </div>
             <div>
               <div class="dl-group-label" data-i18n="dl.desktopLabel">Desktop App</div>
@@ -1325,21 +1310,24 @@
                   <span class="ext mono">.AppImage</span>
                 </a>
                 <a class="dl-item" href="https://github.com/cluster1900/apexo-code/releases/latest/download/apexo-desktop-linux-amd64.deb">
-                  <span>Debian / Ubuntu Package</span>
+                  <span>Debian / Ubuntu (x64)</span>
                   <span class="ext mono">.deb</span>
                 </a>
-              </div>
-            </div>
-            <div>
-              <div class="dl-group-label" data-i18n="dl.cliLabel">Standalone CLI</div>
-              <div class="dl-links">
-                <a class="dl-item" href="https://github.com/cluster1900/apexo-code/releases/latest/download/apexo-linux-x64.tar.gz">
-                  <span>CLI — Linux x64 (glibc)</span>
-                  <span class="ext mono">.tar.gz</span>
+                <a class="dl-item" href="https://github.com/cluster1900/apexo-code/releases/latest/download/apexo-desktop-linux-x86_64.rpm">
+                  <span>Fedora / RHEL (x64)</span>
+                  <span class="ext mono">.rpm</span>
                 </a>
-                <a class="dl-item" href="https://github.com/cluster1900/apexo-code/releases/latest/download/apexo-linux-arm64.tar.gz">
-                  <span>CLI — Linux arm64 (glibc)</span>
-                  <span class="ext mono">.tar.gz</span>
+                <a class="dl-item" hidden href="https://github.com/cluster1900/apexo-code/releases/latest/download/apexo-desktop-linux-arm64.AppImage">
+                  <span>Linux AppImage (ARM64)</span>
+                  <span class="ext mono">.AppImage</span>
+                </a>
+                <a class="dl-item" hidden href="https://github.com/cluster1900/apexo-code/releases/latest/download/apexo-desktop-linux-arm64.deb">
+                  <span>Debian / Ubuntu (ARM64)</span>
+                  <span class="ext mono">.deb</span>
+                </a>
+                <a class="dl-item" hidden href="https://github.com/cluster1900/apexo-code/releases/latest/download/apexo-desktop-linux-aarch64.rpm">
+                  <span>Fedora / RHEL (ARM64)</span>
+                  <span class="ext mono">.rpm</span>
                 </a>
               </div>
             </div>
@@ -1358,18 +1346,9 @@
                   <span data-i18n="dl.winExe">Windows Desktop Installer (x64)</span>
                   <span class="ext mono">.exe</span>
                 </a>
-              </div>
-            </div>
-            <div>
-              <div class="dl-group-label" data-i18n="dl.cliLabel">Standalone CLI</div>
-              <div class="dl-links">
-                <a class="dl-item" href="https://github.com/cluster1900/apexo-code/releases/latest/download/apexo-windows-x64.zip">
-                  <span>CLI — Windows x64</span>
-                  <span class="ext mono">.zip</span>
-                </a>
-                <a class="dl-item" href="https://github.com/cluster1900/apexo-code/releases/latest/download/apexo-windows-arm64.zip">
-                  <span>CLI — Windows arm64</span>
-                  <span class="ext mono">.zip</span>
+                <a class="dl-item" hidden href="https://github.com/cluster1900/apexo-code/releases/latest/download/apexo-desktop-win-arm64.exe">
+                  <span>Windows (ARM64)</span>
+                  <span class="ext mono">.exe</span>
                 </a>
               </div>
             </div>
@@ -1383,7 +1362,7 @@
             rel="noopener noreferrer"
             class="btn-outline"
           >
-            <span data-i18n="dl.allAssets">View All Release Assets, musl/baseline Builds &amp; SHA256SUMS ↗</span>
+            <span data-i18n="dl.allAssets">View All Release Assets &amp; SHA256SUMS ↗</span>
           </a>
         </div>
       </div>
@@ -1415,8 +1394,8 @@
 <span class="c-comment"># List all available models across providers</span>
 <span class="c-kw">apexo</span> models
 
-<span class="c-comment"># Launch local server and open Web UI</span>
-<span class="c-kw">apexo</span> web
+<span class="c-comment"># Start the local API server</span>
+<span class="c-kw">apexo</span> serve
 
 <span class="c-comment"># Interactive slash commands inside TUI / Desktop:</span>
 <span class="c-comment"># /connect  /models  /themes  /goal  /workflow  /tasks  /memory  /btw</span></code></pre>
@@ -1473,11 +1452,11 @@
 
       const CODE_BLOCKS = {
         en: {
-          acp: `<span class="c-comment"># Start headless local server for Desktop, scripts, or remote clients</span>
+          headless: `<span class="c-comment"># Start headless local server for Desktop, scripts, or remote clients</span>
 <span class="c-kw">apexo</span> serve
 
-<span class="c-comment"># Run as an Agent Client Protocol (ACP) server for editors like Zed</span>
-<span class="c-kw">apexo</span> acp
+<span class="c-comment"># List saved sessions</span>
+<span class="c-kw">apexo</span> session list
 
 <span class="c-comment"># Execute a non-interactive one-shot task in scripts or CI</span>
 <span class="c-kw">apexo</span> run <span class="c-str">"review uncommitted changes and run package tests"</span>`,
@@ -1490,18 +1469,18 @@
 <span class="c-comment"># List all available models across providers</span>
 <span class="c-kw">apexo</span> models
 
-<span class="c-comment"># Launch local server and open Web UI</span>
-<span class="c-kw">apexo</span> web
+<span class="c-comment"># Start the local API server</span>
+<span class="c-kw">apexo</span> serve
 
 <span class="c-comment"># Interactive slash commands inside TUI / Desktop:</span>
 <span class="c-comment"># /connect  /models  /themes  /goal  /workflow  /tasks  /memory  /btw</span>`
         },
         zh: {
-          acp: `<span class="c-comment"># 启动本地无界面服务，供桌面端、脚本或远程客户端接入</span>
+          headless: `<span class="c-comment"># 启动本地无界面服务，供桌面端、脚本或远程客户端接入</span>
 <span class="c-kw">apexo</span> serve
 
-<span class="c-comment"># 以 ACP 协议启动智能体服务，直连 Zed 等代码编辑器</span>
-<span class="c-kw">apexo</span> acp
+<span class="c-comment"># 列出已保存的会话</span>
+<span class="c-kw">apexo</span> session list
 
 <span class="c-comment"># 在脚本或 CI 中执行单次非交互任务</span>
 <span class="c-kw">apexo</span> run <span class="c-str">"检查当前未提交的改动并运行单元测试"</span>`,
@@ -1514,8 +1493,8 @@
 <span class="c-comment"># 查看已注册的全部可用模型</span>
 <span class="c-kw">apexo</span> models
 
-<span class="c-comment"># 启动本地服务并在浏览器打开 Web 工作台</span>
-<span class="c-kw">apexo</span> web
+<span class="c-comment"># 启动本地 API 服务</span>
+<span class="c-kw">apexo</span> serve
 
 <span class="c-comment"># 终端与桌面端内置斜杠指令：</span>
 <span class="c-comment"># /connect  /models  /themes  /goal  /workflow  /tasks  /memory  /btw</span>`
@@ -1524,7 +1503,7 @@
 
       const I18N = {
         en: {
-          "page.title": "Apexo — Open-Source Coding Agent for Terminal, Web & Desktop",
+          "page.title": "Apexo — Open-Source Coding Agent for Terminal & Desktop",
           "nav.preview": "Interfaces",
           "nav.capabilities": "Capabilities",
           "nav.models": "Models",
@@ -1535,17 +1514,17 @@
           "theme.dark": "Dark",
           "common.copy": "Copy",
           "common.copied": "Copied!",
-          "hero.badge": "100% Local Runtime · Terminal, Web & Desktop · Zero Middleman",
-          "hero.title": "One Local Agent Runtime.<br /><span class=\"accent-text\">Built for Terminal, Web &amp; Desktop.</span>",
+          "hero.badge": "100% Local Runtime · Terminal & Desktop · Zero Middleman",
+          "hero.title": "One Local Agent Runtime.<br /><span class=\"accent-text\">Built for Terminal &amp; Desktop.</span>",
           "hero.desc": "Apexo is an open-source coding agent with a durable local session engine, autonomous goal loops, multi-session workflows, persistent memory, and OS command sandboxing — connecting directly to Gemini, Antigravity, Grok, Claude, OpenAI, and local models.",
           "hero.starGithub": "Star on GitHub",
           "hero.downloadCta": "Download CLI & Desktop",
           "preview.tabTui": "Terminal UI (TUI)",
-          "preview.tabWeb": "Web & Desktop App",
-          "preview.tabAcp": "Headless & Editor ACP",
+          "preview.tabWeb": "Desktop App",
+          "preview.tabHeadless": "Headless & Scripts",
           "preview.tuiCaption": "Keyboard-first Terminal UI with inline diff review, command palette (ctrl+p / cmd+k), and instant ! shell commands.",
-          "preview.webCaption": "Graphical workspace in your browser or Electron Desktop app — sharing the same live session state as the terminal.",
-          "preview.acpCaption": "Connect Zed or any ACP-compatible editor, run non-interactive automation, or attach multiple clients to one local server.",
+          "preview.webCaption": "The Desktop workspace shares live session state with the terminal.",
+          "preview.headlessCaption": "Run tasks from scripts or connect multiple clients to a local server.",
           "caps.eyebrow": "Core Architecture",
           "caps.title": "Engineered for Autonomous Software Engineering",
           "caps.subtitle": "Built from the ground up with a durable local agent runtime rather than a thin wrapper around a single model vendor.",
@@ -1580,13 +1559,12 @@
           "models.m4Desc": "Connect MiniMax, DeepSeek, Qwen, vLLM, Ollama, or LM Studio in apexo.jsonc with automatic <think> tag extraction and tool calling.",
           "dl.eyebrow": "Releases & Binaries",
           "dl.title": "Download for macOS, Linux & Windows",
-          "dl.subtitle": "Every release provides native Desktop installers and standalone CLI archives (no Node.js or Bun required).",
+          "dl.subtitle": "Download Desktop below. For the CLI, use npm install -g apexo-code with Node.js 22 or newer.",
           "dl.desktopLabel": "Desktop App",
-          "dl.cliLabel": "Standalone CLI",
           "dl.macDmg": "macOS Desktop Installer (M-Series)",
           "dl.macZip": "macOS Desktop Archive (M-Series)",
           "dl.winExe": "Windows Desktop Installer (x64)",
-          "dl.allAssets": "View All Release Assets, musl/baseline Builds & SHA256SUMS ↗",
+          "dl.allAssets": "View All Release Assets & SHA256SUMS ↗",
           "qs.eyebrow": "Quickstart & Config",
           "qs.title": "Up and Running in Seconds",
           "qs.subtitle": "Use intuitive CLI subcommands and configure custom providers globally or per repository with JSON Schema validation.",
@@ -1599,7 +1577,7 @@
           "footer.issues": "Issues"
         },
         zh: {
-          "page.title": "Apexo — 跨终端、Web 与桌面的开源编程智能体",
+          "page.title": "Apexo — 跨终端与桌面的开源编程智能体",
           "nav.preview": "界面预览",
           "nav.capabilities": "核心特性",
           "nav.models": "模型生态",
@@ -1610,17 +1588,17 @@
           "theme.dark": "深色",
           "common.copy": "复制",
           "common.copied": "已复制",
-          "hero.badge": "100% 本地运行时 · 终端 / Web / 桌面三端合一 · 零中间商中转",
-          "hero.title": "一套本地引擎，贯通终端、Web 与桌面<br /><span class=\"accent-text\">纯粹、自主的开源编程智能体</span>",
+          "hero.badge": "100% 本地运行时 · 终端与桌面 · 零中间商中转",
+          "hero.title": "一套本地引擎，贯通终端与桌面<br /><span class=\"accent-text\">纯粹、自主的开源编程智能体</span>",
           "hero.desc": "基于持久化本地智能体运行时，原生内置自主目标闭环、多会话并行工作流、长期项目记忆与系统级沙盒。无需托管网关，本机直连 Gemini、Antigravity、Grok、Claude、OpenAI 及各类开源模型。",
           "hero.starGithub": "在 GitHub 点亮 Star",
           "hero.downloadCta": "下载 CLI 与桌面端",
           "preview.tabTui": "终端界面 (TUI)",
-          "preview.tabWeb": "Web 与桌面客户端",
-          "preview.tabAcp": "无头服务与编辑器接入",
+          "preview.tabWeb": "桌面客户端",
+          "preview.tabHeadless": "无头服务与脚本",
           "preview.tuiCaption": "全键盘高效驱动，支持内联代码 Diff 审阅、命令面板（ctrl+p / cmd+k）及 ! 原生命令直跑。",
-          "preview.webCaption": "在浏览器或 Electron 桌面端获得完整图形工作台，与终端实时共享会话状态与历史记录。",
-          "preview.acpCaption": "通过 ACP 协议无缝接入 Zed 等编辑器，或在 CI 脚本中执行单次自动化任务。",
+          "preview.webCaption": "桌面端与终端实时共享会话状态与历史记录。",
+          "preview.headlessCaption": "在脚本中执行单次任务，或将多个客户端连接到同一个本地服务。",
           "caps.eyebrow": "核心架构",
           "caps.title": "专为复杂软件工程打造的自主能力",
           "caps.subtitle": "告别简单的模型 API 套壳，基于持久化本地会话引擎提供完整的工程化指令体系。",
@@ -1655,13 +1633,12 @@
           "models.m4Desc": "在 apexo.jsonc 中轻松接入 MiniMax、DeepSeek、Qwen 或本地 vLLM、Ollama、LM Studio，自动提取 <think> 推理过程。",
           "dl.eyebrow": "跨平台发行版",
           "dl.title": "支持 macOS、Linux 与 Windows",
-          "dl.subtitle": "提供开箱即用的桌面端安装包与独立 CLI 可执行压缩包（无需额外部署 Node.js 或 Bun 环境）。",
+          "dl.subtitle": "下方提供桌面端安装包。安装 CLI 请使用 Node.js 22 或更高版本，运行 npm install -g apexo-code。",
           "dl.desktopLabel": "桌面客户端 (Desktop)",
-          "dl.cliLabel": "独立命令行 (CLI)",
           "dl.macDmg": "macOS 桌面安装包 (Apple Silicon)",
           "dl.macZip": "macOS 桌面压缩包 (Apple Silicon)",
           "dl.winExe": "Windows 桌面安装程序 (x64)",
-          "dl.allAssets": "前往 GitHub Releases 查看全部安装包、musl/baseline 版本与 SHA256 校验值 ↗",
+          "dl.allAssets": "前往 GitHub Releases 查看全部安装包与 SHA256 校验值 ↗",
           "qs.eyebrow": "快速上手与配置",
           "qs.title": "几秒钟即可开启高效编码",
           "qs.subtitle": "简洁直观的 CLI 命令体系，配合支持 JSON Schema 智能补全的全局与项目级配置文件。",
@@ -1700,9 +1677,9 @@
           if (dict[key]) el.innerHTML = dict[key];
         });
 
-        const acpCode = document.getElementById("acp-code-block");
+        const headlessCode = document.getElementById("headless-code-block");
         const cliCode = document.getElementById("cli-quickstart-code");
-        if (acpCode) acpCode.innerHTML = CODE_BLOCKS[lang].acp;
+        if (headlessCode) headlessCode.innerHTML = CODE_BLOCKS[lang].headless;
         if (cliCode) cliCode.innerHTML = CODE_BLOCKS[lang].cli;
 
         const langLabel = document.getElementById("lang-label");
@@ -1794,6 +1771,11 @@
             if (!rel || !rel.tag_name) return;
             const pill = document.getElementById("release-version-pill");
             if (pill) pill.textContent = rel.tag_name;
+            if (!Array.isArray(rel.assets)) return;
+            const available = new Set(rel.assets.map(function (asset) { return asset.name; }));
+            document.querySelectorAll(".dl-item").forEach(function (link) {
+              link.hidden = !available.has(link.href.split("/").pop());
+            });
           })
           .catch(function () {});
       }

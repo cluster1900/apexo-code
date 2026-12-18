@@ -1,4 +1,5 @@
 import { FileSystem } from "@apexo/core/filesystem"
+import { LSP } from "@apexo/core/lsp"
 import { RelativePath } from "@apexo/core/schema"
 import { Effect } from "effect"
 import { HttpServerResponse } from "effect/unstable/http"
@@ -34,6 +35,29 @@ export const FileSystemHandler = HttpApiBuilder.group(Api, "server.fs", (handler
           Effect.gen(function* () {
             const fs = yield* FileSystem.Service
             return yield* fs.find(ctx.query)
+          }),
+        ),
+      )
+      .handle("fs.grep", (ctx) =>
+        response(
+          Effect.gen(function* () {
+            const fs = yield* FileSystem.Service
+            return yield* fs.grep({
+              pattern: ctx.query.pattern,
+              ...(ctx.query.path === undefined ? {} : { path: ctx.query.path }),
+              ...(ctx.query.include === undefined ? {} : { include: ctx.query.include }),
+              ...(ctx.query.limit === undefined ? {} : { limit: ctx.query.limit }),
+            })
+          }),
+        ),
+      )
+      .handle("fs.symbols", (ctx) =>
+        response(
+          Effect.gen(function* () {
+            const lsp = yield* LSP.Service
+            return yield* lsp
+              .execute({ operation: "workspaceSymbol", query: ctx.query.query })
+              .pipe(Effect.catch(() => Effect.succeed([])))
           }),
         ),
       )

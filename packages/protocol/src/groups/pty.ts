@@ -49,6 +49,20 @@ export const PtyGroup = HttpApiGroup.make("server.pty")
       ),
   )
   .add(
+    HttpApiEndpoint.get("pty.shells", "/api/pty/shells", {
+      query: LocationQuery,
+      success: Location.response(Schema.Array(Pty.Shell)),
+    })
+      .annotateMerge(locationQueryOpenApi)
+      .annotateMerge(
+        OpenApi.annotations({
+          identifier: "v2.pty.shells",
+          summary: "List available shells",
+          description: "List available shells on the host system.",
+        }),
+      ),
+  )
+  .add(
     HttpApiEndpoint.get("pty.get", "/api/pty/:ptyID", {
       params: { ptyID: Pty.ID },
       query: LocationQuery,

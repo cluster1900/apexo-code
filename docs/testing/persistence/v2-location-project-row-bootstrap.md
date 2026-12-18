@@ -1,0 +1,9 @@
+# BUG-20261217-001: V2 Location resolution and Worktree operations lacked project table bootstrap
+
+- Status: Fixed and verified. One observed implementation failure after removing the V1 `InstanceStore` bootstrap; no recurring constraint.
+- Scope: `@apexo/core` (`packages/core/src/project.ts`, `packages/core/src/location.ts`, `packages/core/src/worktree.ts`) and V2 HTTP routes (`PATCH /api/project/:projectID`, `POST/DELETE /api/worktree`, `POST /api/worktree/reset`).
+- Observed: Running `bun run test:httpapi` against the pure-V2 server failed `v2.project.update` with `404 ProjectNotFoundError` and failed `v2.worktree.create`, `v2.worktree.remove`, and `v2.worktree.reset` with `EffectDrizzleQueryError` foreign-key failures inserting into `project_directory`. Expected: resolving any V2 Location or operating on worktrees in a fresh directory persists the corresponding `project` row so project updates and `project_directory` inserts succeed before the first session is created.
+- Reproduction: Start the pure-V2 server against a fresh database, resolve a new Git directory via `Location`, and call `PATCH /api/project/{projectID}` or `POST /api/worktree` before creating any session.
+- Root cause: `ProjectV2.resolve` intentionally returned `{ id, directory, vcs }` without persisting a `project` row while V1 `InstanceStore` still owned project persistence. Once V1 was removed, only `SessionV2.create` inserted the `project` row, leaving new Locations absent from `project` until session creation.
+- Fix: Added `ProjectV2.ensure(resolved)` (idempotent `INSERT ... ON CONFLICT DO NOTHING` into `project`), invoked it in `Location.boundNode` after resolving a Location, and ensured the `project` row exists before `WorktreeV2` mutates `project` or `project_directory`.
+- Verification: `bun run script/httpapi-exercise.ts --mode effect --include worktree`, `--include v2.project.update`, and full `bun run test:httpapi` (`coverage`, `auth`, `effect` modes).

@@ -8,7 +8,8 @@ import { showToast } from "@/utils/toast"
 import { popularProviders, useProviders } from "@/hooks/use-providers"
 import { createMemo, createResource, createSignal, type Accessor, type Component, For, Show } from "solid-js"
 import { useLanguage } from "@/context/language"
-import { useServerProtocol, useServerSDK } from "@/context/server-sdk"
+import { useServerSDK } from "@/context/server-sdk"
+import { removeProviderCredentials } from "@/utils/provider-auth"
 import { useServerSync } from "@/context/server-sync"
 import { DialogConnectProvider, useProviderConnectController } from "../dialog-connect-provider"
 import { DialogCustomProvider } from "../dialog-custom-provider"
@@ -40,14 +41,13 @@ export const SettingsProvidersV2: Component<{
   const dialog = useDialog()
   const language = useLanguage()
   const serverSdk = useServerSDK()
-  const protocol = useServerProtocol()
   const serverSync = useServerSync()
   const providers = useProviders(props.directory)
   const providerConnect = useProviderConnectController({ onBack: props.onBack })
   const [customRev, setCustomRev] = createSignal(0)
 
   const [savedV2Custom] = createResource(
-    () => (protocol() === "v2" ? { dir: props.directory(), rev: customRev() } : undefined),
+    () => ({ dir: props.directory(), rev: customRev() }),
     async (source) => {
       const location = source.dir ? { directory: source.dir } : undefined
       const res = await serverSdk().client.v2.provider.listCustom(location ? { location } : undefined).catch(() => undefined)
@@ -90,17 +90,8 @@ export const SettingsProvidersV2: Component<{
 
   const savedCustomMap = createMemo(() => {
     const map = new Map<string, CustomProviderInitial>()
-    const active = connectedIDs()
-    if (protocol() === "v2") {
-      for (const item of savedV2Custom() ?? []) {
-        map.set(item.id, savedCustomToInitial(item))
-      }
-      return map
-    }
-    for (const [id, cfg] of Object.entries(serverSync().data.config.provider ?? {})) {
-      if (!cfg) continue
-      const initial = configToCustomProviderInitial(id, cfg, !active.has(id))
-      if (initial) map.set(id, initial)
+    for (const item of savedV2Custom() ?? []) {
+      map.set(item.id, savedCustomToInitial(item))
     }
     return map
   })
@@ -173,20 +164,18 @@ export const SettingsProvidersV2: Component<{
 
   const performDisconnect = async (providerID: string, name: string) => {
     const imported = serverSync().data.provider.all.get(providerID)?.imported
-    const isV2Custom = protocol() === "v2" && (imported || savedCustomMap().has(providerID))
+    const isV2Custom = Boolean(imported || savedCustomMap().has(providerID))
+    const client = serverSdk().client
     if (!isV2Custom && isConfigCustom(providerID)) {
-      await serverSdk()
-        .client.auth.remove({ providerID })
-        .catch(() => undefined)
+      await removeProviderCredentials(client, providerID).catch(() => undefined)
       await disableProvider(providerID, name)
       return
     }
-    const client = serverSdk().client
     await (isV2Custom
       ? client.v2.provider.disconnectCustom({ providerID }, { throwOnError: true })
-      : client.auth.remove({ providerID }))
+      : removeProviderCredentials(client, providerID))
       .then(async () => {
-        if (!isV2Custom) await client.global.dispose()
+        if (!isV2Custom) await client.v2.location.disposeAll()
         reloadCustom()
         showToast({
           variant: "success",
@@ -203,12 +192,16 @@ export const SettingsProvidersV2: Component<{
 
   const performDeleteCustom = async (providerID: string, name: string, storage?: "v2" | "config") => {
     const client = serverSdk().client
-    const useV2 = storage ? storage === "v2" : protocol() === "v2"
-    await (useV2
-      ? client.v2.provider.removeCustom({ providerID }, { throwOnError: true })
-      : client.provider.remove({ providerID }, { throwOnError: true }))
+    const isConfig = storage === "config"
+    await (isConfig
+      ? serverSync().updateConfig({
+          provider: Object.fromEntries(
+            Object.entries(serverSync().data.config.provider ?? {}).filter(([id]) => id !== providerID),
+          ),
+        })
+      : client.v2.provider.removeCustom({ providerID }, { throwOnError: true }))
       .then(async () => {
-        if (!useV2) {
+        if (isConfig) {
           const prev = serverSync().data.config.provider
           if (prev && providerID in prev) {
             const rest = Object.fromEntries(Object.entries(prev).filter(([id]) => id !== providerID))

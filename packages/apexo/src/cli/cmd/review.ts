@@ -1,6 +1,5 @@
 import type { Argv } from "yargs"
-import PROMPT_REVIEW from "../../command/template/review.txt"
-import { hasRunGuardrailFlags } from "../run-output-options"
+import PROMPT_REVIEW from "./review.txt"
 import { UI } from "../ui"
 import { cmd } from "./cmd"
 import { runHeadless } from "./run"
@@ -101,9 +100,9 @@ export const ReviewCommand = cmd({
       .option("dir", { type: "string", describe: "directory to run in, path on remote server if attaching" })
       .option("attach", { type: "string", describe: "attach to a running apexo server (e.g., http://localhost:4096)" })
       .option("session-protocol", {
-        choices: ["auto", "native", "compatibility"] as const,
+        choices: ["auto", "native"] as const,
         default: "auto" as const,
-        describe: "Session API transport (native also enables local execution)",
+        describe: "Session API transport",
       })
       .option("password", {
         alias: ["p"],
@@ -202,24 +201,14 @@ export const ReviewCommand = cmd({
       })
     )
       return
-    // Local generic startup already uses compatibility under its auto selector.
-    const selection =
-      !args.attach && args["session-protocol"] === "compatibility" && !hasRunGuardrailFlags(args)
-        ? ("auto" as const)
-        : args["session-protocol"]
     await runHeadless({
       ...args,
-      "session-protocol": selection,
-      sessionProtocol: selection,
+      "session-protocol": args["session-protocol"],
+      sessionProtocol: args["session-protocol"],
       _: ["review"],
       "--": [],
       message: [reviewPrompt],
-      title:
-        args["session-protocol"] === "native" || hasRunGuardrailFlags(args)
-          ? undefined
-          : args.title?.trim()
-            ? `Review: ${args.title.trim()}`
-            : undefined,
+      title: undefined,
     })
   },
 })

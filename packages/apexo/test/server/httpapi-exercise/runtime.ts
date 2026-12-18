@@ -1,46 +1,37 @@
+import { AppNodeBuilder } from "@apexo/core/effect/app-node-builder"
+import { LayerNode } from "@apexo/core/effect/layer-node"
+import { LocationServiceMap } from "@apexo/core/location-service-map"
+import { SessionV2 } from "@apexo/core/session"
+import { SessionExecution } from "@apexo/core/session/execution"
+import { SessionExecutionLocal } from "@apexo/core/session/execution/local"
+import { createRoutes } from "@apexo/server/routes"
+import { Layer } from "effect"
+
 export type Runtime = {
-  PublicApi: (typeof import("../../../src/server/routes/instance/httpapi/public"))["PublicApi"]
-  HttpApiApp: (typeof import("../../../src/server/routes/instance/httpapi/server"))["HttpApiApp"]
-  AppLayer: (typeof import("../../../src/effect/app-runtime"))["AppLayer"]
-  memoMap: import("effect").Layer.MemoMap
-  InstanceRef: (typeof import("../../../src/effect/instance-ref"))["InstanceRef"]
-  InstanceStore: (typeof import("../../../src/project/instance-store"))["InstanceStore"]
-  Session: (typeof import("../../../src/session/session"))["Session"]
-  Todo: (typeof import("../../../src/session/todo"))["Todo"]
-  Worktree: (typeof import("../../../src/worktree"))["Worktree"]
-  Project: (typeof import("../../../src/project/project"))["Project"]
-  Tui: typeof import("../../../src/server/shared/tui-control")
+  PublicApi: (typeof import("../../../src/server/openapi"))["PublicApi"]
+  createRoutes: typeof createRoutes
+  AppLayer: ReturnType<typeof buildAppLayer>
+  memoMap: Layer.MemoMap
   tmpdir: (typeof import("../../fixture/fixture"))["tmpdir"]
+}
+
+function buildAppLayer() {
+  return AppNodeBuilder.build(LayerNode.group([SessionV2.node, LocationServiceMap.node]), [
+    [SessionExecution.node, SessionExecutionLocal.node],
+  ])
 }
 
 let runtimePromise: Promise<Runtime> | undefined
 
 export function runtime() {
   return (runtimePromise ??= (async () => {
-    const publicApi = await import("../../../src/server/routes/instance/httpapi/public")
-    const httpApiServer = await import("../../../src/server/routes/instance/httpapi/server")
-    const appRuntime = await import("../../../src/effect/app-runtime")
-    const { Layer } = await import("effect")
-    const instanceRef = await import("../../../src/effect/instance-ref")
-    const instanceStore = await import("../../../src/project/instance-store")
-    const session = await import("../../../src/session/session")
-    const todo = await import("../../../src/session/todo")
-    const worktree = await import("../../../src/worktree")
-    const project = await import("../../../src/project/project")
-    const tui = await import("../../../src/server/shared/tui-control")
+    const openapi = await import("../../../src/server/openapi")
     const fixture = await import("../../fixture/fixture")
     return {
-      PublicApi: publicApi.PublicApi,
-      HttpApiApp: httpApiServer.HttpApiApp,
-      AppLayer: appRuntime.AppLayer,
+      PublicApi: openapi.PublicApi,
+      createRoutes,
+      AppLayer: buildAppLayer(),
       memoMap: Layer.makeMemoMapUnsafe(),
-      InstanceRef: instanceRef.InstanceRef,
-      InstanceStore: instanceStore.InstanceStore,
-      Session: session.Session,
-      Todo: todo.Todo,
-      Worktree: worktree.Worktree,
-      Project: project.Project,
-      Tui: tui,
       tmpdir: fixture.tmpdir,
     }
   })())

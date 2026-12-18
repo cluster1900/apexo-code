@@ -6,19 +6,17 @@ import { NodeHttpServer, NodeServices } from "@effect/platform-node"
 import { HttpClient, HttpClientRequest, HttpRouter, HttpServer } from "effect/unstable/http"
 import { layerWebSocketConstructorGlobal } from "effect/unstable/socket/Socket"
 import { SessionMessage } from "@apexo/core/session/message"
-import { HttpApiApp } from "@/server/routes/instance/httpapi/server"
+import { createRoutes } from "@apexo/server/routes"
 import { TestInstance } from "../fixture/fixture"
 import { reply, TestLLMServer } from "../lib/llm-server"
 import { pollWithTimeout, testEffect } from "../lib/effect"
 import path from "path"
 
-const served: Layer.Layer<never, Config.ConfigError, HttpServer.HttpServer> = HttpRouter.serve(HttpApiApp.routes, {
-  disableListenLog: true,
-  disableLogger: true,
-})
+const served = HttpRouter.serve(createRoutes(), { disableListenLog: true, disableLogger: true })
 const it = testEffect(
   Layer.mergeAll(
     served.pipe(
+      Layer.provide(HttpServer.layerServices),
       Layer.provide(layerWebSocketConstructorGlobal),
       Layer.provideMerge(NodeHttpServer.layerTest),
       Layer.provideMerge(NodeServices.layer),
@@ -72,10 +70,8 @@ it.instance("Workflow Git evidence preserves configured denials after Session gr
     expect(created.status).toBe(200)
     const session = (yield* Schema.decodeUnknownEffect(SessionResponse)(yield* created.json)).data
     const root = `/api/session/${session.id}/workflow`
-    const grant = yield* HttpClientRequest.patch(
-      `/session/${session.id}?directory=${encodeURIComponent(instance.directory)}`,
-    ).pipe(
-      HttpClientRequest.bodyJson({ permission: [{ permission: "read", pattern: "*", action: "allow" }] }),
+    const grant = yield* HttpClientRequest.patch(`/api/session/${session.id}`).pipe(
+      HttpClientRequest.bodyJson({ permissions: [{ action: "read", resource: "*", effect: "allow" }] }),
       Effect.flatMap(HttpClient.execute),
     )
     expect(grant.status).toBe(200)

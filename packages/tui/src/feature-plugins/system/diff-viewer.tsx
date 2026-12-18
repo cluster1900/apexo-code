@@ -115,18 +115,19 @@ function DiffViewer(props: { api: TuiPluginApi }) {
     if (input.mode === "last-turn") {
       const sessionID = input.sessionID
       if (!sessionID) return []
-      const result = await props.api.client.session.diff(
-        { sessionID, messageID: input.messageID },
-        { throwOnError: true },
-      )
-      return normalizeDiffs(result.data ?? [])
+      const result = await props.api.client.v2.session.diff({ sessionID }, { throwOnError: true })
+      return normalizeDiffs((result.data?.data ?? []) as unknown as Parameters<typeof normalizeDiffs>[0])
     }
 
-    const result = await props.api.client.vcs.diff(
-      { directory: input.directory, mode: input.mode, context: VCS_DIFF_CONTEXT_LINES },
+    const result = await props.api.client.v2.vcs.diff(
+      {
+        location: input.directory ? { directory: input.directory } : undefined,
+        mode: input.mode,
+        context: String(VCS_DIFF_CONTEXT_LINES),
+      },
       { throwOnError: true },
     )
-    return normalizeDiffs(result.data ?? [])
+    return normalizeDiffs((result.data?.data ?? []) as unknown as Parameters<typeof normalizeDiffs>[0])
   })
   const files = createMemo(() => diff() ?? [])
   const [focus, setFocus] = createSignal<DiffViewerFocus>("patches")

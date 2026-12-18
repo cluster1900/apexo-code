@@ -1,11 +1,10 @@
-import { Effect } from "effect"
+import { DateTime, Effect } from "effect"
 import { effectCmd, fail } from "../effect-cmd"
-import { Session } from "@/session/session"
-import { NotFoundError } from "@/storage/storage"
 import { Database } from "@apexo/core/database/database"
+import { Location } from "@apexo/core/location"
+import { SessionV2 } from "@apexo/core/session"
 import { SessionTable } from "@apexo/core/session/sql"
-import { Project } from "@/project/project"
-import { InstanceRef } from "@/effect/instance-ref"
+import { fromRow } from "@apexo/core/session/info"
 
 interface SessionStats {
   totalSessions: number
@@ -73,30 +72,25 @@ export const StatsCommand = effectCmd({
     if (args.tools !== undefined && (!Number.isFinite(args.tools) || args.tools < 0)) {
       return yield* fail("--tools must be a non-negative number")
     }
-    const ctx = yield* InstanceRef
-    if (!ctx) return
-    const stats = yield* aggregateSessionStats(args.days, args.project, ctx.project)
-    let modelLimit: number | undefined
-    if (args.models === true) {
-      modelLimit = Infinity
-    } else if (typeof args.models === "number") {
-      modelLimit = args.models
-    }
+    const location = yield* Location.Service
+    const stats = yield* aggregateSessionStats(args.days, args.project, location.project.id)
+    const modelLimit = args.models === true ? Infinity : typeof args.models === "number" ? args.models : undefined
     displayStats(stats, args.tools, modelLimit)
   }),
 })
 
 const getAllSessions = Effect.fnUntraced(function* () {
   const { db } = yield* Database.Service
-  return (yield* db.select().from(SessionTable).all().pipe(Effect.orDie)).map((row) => Session.fromRow(row))
+  const rows = yield* db.select().from(SessionTable).all().pipe(Effect.orDie)
+  return rows.map((row) => ({ info: fromRow(row), row }))
 })
 
 const aggregateSessionStats = Effect.fn("Cli.stats.aggregate")(function* (
   days?: number,
   projectFilter?: string,
-  currentProject?: Project.Info,
+  currentProjectID?: string,
 ) {
-  const svc = yield* Session.Service
+  const sessionsSvc = yield* SessionV2.Service
   const sessions = yield* getAllSessions()
   const MS_IN_DAY = 24 * 60 * 60 * 1000
 
@@ -110,22 +104,15 @@ const aggregateSessionStats = Effect.fn("Cli.stats.aggregate")(function* (
     return Date.now() - days * MS_IN_DAY
   })()
 
-  const windowDays = (() => {
-    if (days === undefined) return
-    if (days === 0) return 1
-    return days
-  })()
+  const windowDays = days === undefined ? undefined : days === 0 ? 1 : days
 
-  let filteredSessions = cutoffTime > 0 ? sessions.filter((session) => session.time.updated >= cutoffTime) : sessions
-
-  if (projectFilter !== undefined) {
-    if (projectFilter === "") {
-      if (!currentProject) throw new Error("currentProject required when projectFilter is empty string")
-      filteredSessions = filteredSessions.filter((session) => session.projectID === currentProject.id)
-    } else {
-      filteredSessions = filteredSessions.filter((session) => session.projectID === projectFilter)
-    }
-  }
+  const filteredSessions = sessions.filter(({ info }) => {
+    const updated = DateTime.toEpochMillis(info.time.updated)
+    if (cutoffTime > 0 && updated < cutoffTime) return false
+    if (projectFilter === undefined) return true
+    if (projectFilter === "") return info.projectID === currentProjectID
+    return info.projectID === projectFilter
+  })
 
   const stats: SessionStats = {
     totalSessions: filteredSessions.length,
@@ -168,16 +155,24 @@ const aggregateSessionStats = Effect.fn("Cli.stats.aggregate")(function* (
 
   const results = yield* Effect.forEach(
     filteredSessions,
-    (session) =>
+    ({ info, row }) =>
       Effect.gen(function* () {
-        const messages = yield* svc
-          .messages({ sessionID: session.id })
-          .pipe(Effect.catchIf(NotFoundError.isInstance, () => Effect.succeed([])))
+        const messages = yield* sessionsSvc
+          .messages({ sessionID: info.id, order: "asc" })
+          .pipe(Effect.catch(() => Effect.succeed([])))
 
-        const sessionCost = session.cost ?? 0
-        const sessionTokens = session.tokens ?? { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } }
-        let sessionToolUsage: Record<string, number> = {}
-        let sessionModelUsage: Record<
+        let sessionCost = 0
+        const sessionTokens = {
+          input: 0,
+          output: 0,
+          reasoning: 0,
+          cache: {
+            read: 0,
+            write: 0,
+          },
+        }
+        const sessionToolUsage: Record<string, number> = {}
+        const sessionModelUsage: Record<
           string,
           {
             messages: number
@@ -187,34 +182,42 @@ const aggregateSessionStats = Effect.fn("Cli.stats.aggregate")(function* (
         > = {}
 
         for (const message of messages) {
-          if (message.info.role === "assistant") {
-            const modelKey = `${message.info.providerID}/${message.info.modelID}`
-            if (!sessionModelUsage[modelKey]) {
-              sessionModelUsage[modelKey] = {
-                messages: 0,
-                tokens: { input: 0, output: 0, cache: { read: 0, write: 0 } },
-                cost: 0,
-              }
-            }
-            sessionModelUsage[modelKey].messages++
-            sessionModelUsage[modelKey].cost += message.info.cost || 0
-
-            if (message.info.tokens) {
-              sessionModelUsage[modelKey].tokens.input += message.info.tokens.input || 0
-              sessionModelUsage[modelKey].tokens.output +=
-                (message.info.tokens.output || 0) + (message.info.tokens.reasoning || 0)
-              sessionModelUsage[modelKey].tokens.cache.read += message.info.tokens.cache?.read || 0
-              sessionModelUsage[modelKey].tokens.cache.write += message.info.tokens.cache?.write || 0
+          if (message.type !== "assistant") continue
+          const modelKey = `${message.model.providerID}/${message.model.id}`
+          if (!sessionModelUsage[modelKey]) {
+            sessionModelUsage[modelKey] = {
+              messages: 0,
+              tokens: { input: 0, output: 0, cache: { read: 0, write: 0 } },
+              cost: 0,
             }
           }
+          sessionModelUsage[modelKey].messages++
+          const msgCost = message.cost ?? 0
+          sessionModelUsage[modelKey].cost += msgCost
+          sessionCost += msgCost
 
-          for (const part of message.parts) {
-            if (part.type === "tool" && part.tool) {
-              sessionToolUsage[part.tool] = (sessionToolUsage[part.tool] || 0) + 1
+          if (message.tokens) {
+            sessionModelUsage[modelKey].tokens.input += message.tokens.input || 0
+            sessionModelUsage[modelKey].tokens.output +=
+              (message.tokens.output || 0) + (message.tokens.reasoning || 0)
+            sessionModelUsage[modelKey].tokens.cache.read += message.tokens.cache?.read || 0
+            sessionModelUsage[modelKey].tokens.cache.write += message.tokens.cache?.write || 0
+            sessionTokens.input += message.tokens.input || 0
+            sessionTokens.output += message.tokens.output || 0
+            sessionTokens.reasoning += message.tokens.reasoning || 0
+            sessionTokens.cache.read += message.tokens.cache?.read || 0
+            sessionTokens.cache.write += message.tokens.cache?.write || 0
+          }
+
+          for (const part of message.content) {
+            if (part.type === "tool" && part.name) {
+              sessionToolUsage[part.name] = (sessionToolUsage[part.name] || 0) + 1
             }
           }
         }
 
+        const created = DateTime.toEpochMillis(info.time.created)
+        const updated = DateTime.toEpochMillis(info.time.updated)
         return {
           messageCount: messages.length,
           sessionCost,
@@ -227,8 +230,8 @@ const aggregateSessionStats = Effect.fn("Cli.stats.aggregate")(function* (
             sessionTokens.cache.write,
           sessionToolUsage,
           sessionModelUsage,
-          earliestTime: cutoffTime > 0 ? session.time.updated : session.time.created,
-          latestTime: session.time.updated,
+          earliestTime: cutoffTime > 0 ? updated : created,
+          latestTime: updated,
         }
       }),
     { concurrency: 20 },
@@ -289,8 +292,8 @@ const aggregateSessionStats = Effect.fn("Cli.stats.aggregate")(function* (
     sessionTotalTokens.length === 0
       ? 0
       : sessionTotalTokens.length % 2 === 0
-        ? (sessionTotalTokens[mid - 1] + sessionTotalTokens[mid]) / 2
-        : sessionTotalTokens[mid]
+        ? (sessionTotalTokens[mid - 1]! + sessionTotalTokens[mid]!) / 2
+        : sessionTotalTokens[mid]!
 
   return stats
 })
@@ -305,7 +308,6 @@ export function displayStats(stats: SessionStats, toolLimit?: number, modelLimit
     return `│${label}${" ".repeat(padding)}${value} │`
   }
 
-  // Overview section
   console.log("┌────────────────────────────────────────────────────────┐")
   console.log("│                       OVERVIEW                         │")
   console.log("├────────────────────────────────────────────────────────┤")
@@ -315,7 +317,6 @@ export function displayStats(stats: SessionStats, toolLimit?: number, modelLimit
   console.log("└────────────────────────────────────────────────────────┘")
   console.log()
 
-  // Cost & Tokens section
   console.log("┌────────────────────────────────────────────────────────┐")
   console.log("│                    COST & TOKENS                       │")
   console.log("├────────────────────────────────────────────────────────┤")
@@ -334,7 +335,6 @@ export function displayStats(stats: SessionStats, toolLimit?: number, modelLimit
   console.log("└────────────────────────────────────────────────────────┘")
   console.log()
 
-  // Model Usage section
   if (modelLimit !== undefined && Object.keys(stats.modelUsage).length > 0) {
     const sortedModels = Object.entries(stats.modelUsage).sort(([, a], [, b]) => b.messages - a.messages)
     const modelsToDisplay = modelLimit === Infinity ? sortedModels : sortedModels.slice(0, modelLimit)
@@ -353,13 +353,11 @@ export function displayStats(stats: SessionStats, toolLimit?: number, modelLimit
       console.log(renderRow("  Cost", `$${usage.cost.toFixed(4)}`))
       console.log("├────────────────────────────────────────────────────────┤")
     }
-    // Remove last separator and add bottom border
-    process.stdout.write("\x1B[1A") // Move up one line
+    process.stdout.write("\x1B[1A")
     console.log("└────────────────────────────────────────────────────────┘")
   }
   console.log()
 
-  // Tool Usage section
   if (Object.keys(stats.toolUsage).length > 0) {
     const sortedTools = Object.entries(stats.toolUsage).sort(([, a], [, b]) => b - a)
     const toolsToDisplay = toolLimit ? sortedTools.slice(0, toolLimit) : sortedTools
@@ -390,10 +388,7 @@ export function displayStats(stats: SessionStats, toolLimit?: number, modelLimit
 }
 
 function formatNumber(num: number): string {
-  if (num >= 1000000) {
-    return (num / 1000000).toFixed(1) + "M"
-  } else if (num >= 1000) {
-    return (num / 1000).toFixed(1) + "K"
-  }
+  if (num >= 1000000) return (num / 1000000).toFixed(1) + "M"
+  if (num >= 1000) return (num / 1000).toFixed(1) + "K"
   return num.toString()
 }

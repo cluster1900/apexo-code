@@ -1,4 +1,4 @@
-export * from "./gen/types.gen.js"
+export * from "./types.js"
 export type { FileSystemEntry as LocationFileSystemEntry } from "./gen/types.gen.js"
 
 import { createClient } from "./gen/client/client.gen.js"

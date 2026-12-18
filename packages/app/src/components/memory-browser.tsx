@@ -10,38 +10,16 @@ import { useDialog } from "@apexo/ui/context/dialog"
 import { useLanguage } from "@/context/language"
 import { useSDK } from "@/context/sdk"
 import { useCommand } from "@/context/command"
-import { MemoryReviewDialog } from "./memory-review"
 import { MemoryOperationsDialog } from "./memory-operations"
-import { MemoryWorkDialog } from "./memory-work"
-import { MemoryHealthDialog } from "./memory-health"
-import { createMemoryCaptureNotifications, MemoryCaptureNotifications } from "./memory-capture-notifications"
 
 export function createSessionMemory(sessionID: () => string | undefined) {
   const sdk = useSDK()
   const dialog = useDialog()
   const language = useLanguage()
   const command = useCommand()
-  const [state, setState] = createStore({ enabled: false, native: false, active: true })
+  const [state, setState] = createStore({ active: true })
   onCleanup(() => setState("active", false))
-  createEffect(() => {
-    const scope = sdk()
-    const client = scope.client
-    const abort = new AbortController()
-    setState("enabled", false)
-    void scope.protocol
-      .then(async (protocol) => {
-        if (protocol === "v2") return { native: true, enabled: true }
-        const result = await client.experimental.capabilities.get({}, { signal: abort.signal })
-        return { native: false, enabled: result.data?.memoryManagement ?? false }
-      })
-      .then((result) => {
-        if (!abort.signal.aborted) setState(result)
-      })
-      .catch(() => {})
-    onCleanup(() => abort.abort())
-  })
-  const capture = createMemoryCaptureNotifications(() => (state.native ? undefined : sessionID()))
-  const available = () => !!sessionID() && state.enabled
+  const available = () => !!sessionID()
   const show = (id: string) => {
     const scope = sdk()
     dialog.show(() => (
@@ -52,29 +30,19 @@ export function createSessionMemory(sessionID: () => string | undefined) {
     const id = sessionID()
     if (id && available()) show(id)
   }
-  const review = (id: string, content = "") => {
-    if (!state.enabled || state.native) return false
-    dialog.show(() => <MemoryReviewDialog sessionID={id} content={content} />)
-    return true
-  }
+  const review = (_id: string, _content = "") => false
   const work = (id: string, kind?: "flush" | "dream") => {
-    if (!state.enabled) return false
     const scope = sdk()
-    if (state.native) {
-      dialog.show(() => (
-        <MemoryOperationsDialog
-          sessionID={id}
-          kind={kind}
-          active={() => state.active && sessionID() === id && sdk() === scope}
-        />
-      ))
-      return true
-    }
-    dialog.show(() => <MemoryWorkDialog sessionID={id} kind={kind} />)
+    dialog.show(() => (
+      <MemoryOperationsDialog
+        sessionID={id}
+        kind={kind}
+        active={() => state.active && sessionID() === id && sdk() === scope}
+      />
+    ))
     return true
   }
   const memoryCommand = async (text: string, attachments: boolean) => {
-    if ((await sdk().protocol) !== "v2") return false
     const id = sessionID()
     if (text.trim() === "/memory" && id && !attachments) {
       show(id)
@@ -102,41 +70,27 @@ export function createSessionMemory(sessionID: () => string | undefined) {
       title: language.t("memory.title"),
       slash: "memory",
       slashAliases: ["mem"],
-      disabled: state.native ? !state.enabled : !available(),
-      onSelect: () => (state.native ? void memoryCommand("/memory", false) : open()),
+      disabled: false,
+      onSelect: () => void memoryCommand("/memory", false),
     },
     {
       id: "session.remember",
       title: language.t("memory.review.title"),
       slash: "remember",
-      disabled: state.native ? !state.enabled : !available(),
-      description: state.native ? language.t("memory.operations.unsupported") : undefined,
-      onSelect: () => {
-        if (state.native) {
-          void memoryCommand("/remember", false)
-          return
-        }
-        const id = sessionID()
-        if (id) review(id)
-      },
+      disabled: false,
+      description: language.t("memory.operations.unsupported"),
+      onSelect: () => void memoryCommand("/remember", false),
     },
     ...(["flush", "dream"] as const).map((kind) => ({
       id: `session.memory.${kind}`,
       title: language.t(kind === "flush" ? "memory.work.flush" : "memory.work.dream"),
       slash: kind,
-      disabled: state.native ? !state.enabled : !available(),
-      description: state.native ? language.t("memory.operations.description") : undefined,
-      onSelect: () => {
-        if (state.native) {
-          void memoryCommand(`/${kind}`, false)
-          return
-        }
-        const id = sessionID()
-        if (id) work(id, kind)
-      },
+      disabled: false,
+      description: language.t("memory.operations.description"),
+      onSelect: () => void memoryCommand(`/${kind}`, false),
     })),
   ])
-  return { available, open, review, work, capture, command: memoryCommand, native: () => state.native }
+  return { available, open, review, work, command: memoryCommand, native: () => true }
 }
 
 export function MemoryButton(props: { memory: ReturnType<typeof createSessionMemory> }) {
@@ -146,9 +100,6 @@ export function MemoryButton(props: { memory: ReturnType<typeof createSessionMem
       <Button data-action="session-memory" size="small" variant="ghost" onClick={props.memory.open}>
         {language.t("memory.title")}
       </Button>
-      <Show when={!props.memory.native()}>
-        <MemoryCaptureNotifications capture={props.memory.capture} />
-      </Show>
     </Show>
   )
 }
@@ -166,22 +117,16 @@ function MemoryBrowser(props: { sessionID: string; active?: () => boolean }) {
     pending: false,
     confirm: false,
     error: undefined as MemoryActionError["code"] | undefined,
-    native: undefined as boolean | undefined,
     reload: 0,
     mode: undefined as MemoryMode.Info | undefined,
   })
   createEffect(() => {
     if (props.active && !props.active()) return
     const scope = sdk()
-    const client = memoryActions(scope.client, props.sessionID, scope.protocol)
+    const client = memoryActions(scope.client, props.sessionID)
     state.reload
     const abort = new AbortController()
     let timer: ReturnType<typeof setTimeout> | undefined
-    void scope.protocol
-      .then((protocol) => {
-        if (!abort.signal.aborted) setState("native", protocol === "v2")
-      })
-      .catch(() => {})
     const refresh = async () => {
       await client
         .status(abort.signal)
@@ -323,33 +268,17 @@ function MemoryBrowser(props: { sessionID: string; active?: () => boolean }) {
   return (
     <Dialog size="large" title={language.t("memory.title")} description={language.t("memory.description")}>
       <div class="flex flex-col min-h-0 gap-3 px-5 pb-5" data-component="memory-browser">
-        <Show when={state.native === false}>
-          <Button
-            variant="secondary"
-            onClick={() => dialog.show(() => <MemoryHealthDialog sessionID={props.sessionID} />)}
-          >
-            {language.t("memory.health.title")}
-          </Button>
-          <Button
-            variant="secondary"
-            onClick={() => dialog.show(() => <MemoryWorkDialog sessionID={props.sessionID} />)}
-          >
-            {language.t("memory.work.title")}
-          </Button>
-        </Show>
-        <Show when={state.native}>
-          <p data-component="memory-capabilities">{language.t("memory.operations.capabilities")}</p>
-          <Button
-            data-action="memory-operations-open"
-            variant="secondary"
-            disabled={props.active ? !props.active() : false}
-            onClick={() =>
-              dialog.show(() => <MemoryOperationsDialog sessionID={props.sessionID} active={props.active} />)
-            }
-          >
-            {language.t("memory.operations.title")}
-          </Button>
-        </Show>
+        <p data-component="memory-capabilities">{language.t("memory.operations.capabilities")}</p>
+        <Button
+          data-action="memory-operations-open"
+          variant="secondary"
+          disabled={props.active ? !props.active() : false}
+          onClick={() =>
+            dialog.show(() => <MemoryOperationsDialog sessionID={props.sessionID} active={props.active} />)
+          }
+        >
+          {language.t("memory.operations.title")}
+        </Button>
         <div class="flex items-center justify-between gap-3">
           <p role="status" data-component="memory-mode">
             {language.t(

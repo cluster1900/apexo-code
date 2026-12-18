@@ -43,7 +43,6 @@ function normalize(text: string): string {
 // `completion` is intentionally excluded — it's a yargs built-in that emits
 // top-level help on `--help` and exits 1; not a real apexo command.
 const TOP_LEVEL = [
-  "acp",
   "mcp",
   "attach",
   "run",
@@ -57,7 +56,6 @@ const TOP_LEVEL = [
   "agent",
   "uninstall",
   "serve",
-  "web",
   "models",
   "stats",
   "export",

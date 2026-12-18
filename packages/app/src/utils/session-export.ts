@@ -1,6 +1,9 @@
-import type { Message, Part, Session } from "@apexo/sdk/v2/client"
+import type { SessionMessageInfo } from "@apexo/client/promise"
+import type { ApexoClient, Message, Part, Session, SessionV2Info } from "@apexo/sdk/v2/client"
 import { sessionTitle } from "./session-title"
 import { authTokenFromCredentials } from "./server"
+import { normalizeSessionInfo } from "./session"
+import { compareMessages, normalizeSessionMessages } from "./session-message"
 import type { ServerConnection } from "@/context/server"
 
 // Matches the exact `{ info, messages: [{ info, parts }] }` structure produced by `apexo export` CLI
@@ -12,34 +15,48 @@ export type SessionExportData = {
   }[]
 }
 
-export type SessionExportClient = {
-  session: {
-    get: (input: { sessionID: string }) => Promise<{ data?: Session | null }>
-    messages: (input: { sessionID: string }) => Promise<{ data?: SessionExportData["messages"] | null }>
-  }
-}
+export type SessionExportClient = Pick<ApexoClient, "v2">
 
 export async function fetchSessionExport(input: {
   sessionID: string
   client: SessionExportClient
   fallbackMessages?: SessionExportData["messages"]
 }): Promise<SessionExportData> {
-  const [sessionRes, messagesRes] = await Promise.all([
-    input.client.session.get({ sessionID: input.sessionID }),
-    input.client.session.messages({ sessionID: input.sessionID }),
+  const loadMessages = async () => {
+    const items: SessionMessageInfo[] = []
+    let cursor: string | undefined
+    while (true) {
+      const page = await input.client.v2.session.messages(
+        cursor
+          ? { sessionID: input.sessionID, limit: 100, cursor }
+          : { sessionID: input.sessionID, limit: 100, order: "asc" },
+      )
+      const rows = (page.data?.data ?? []) as unknown as SessionMessageInfo[]
+      items.push(...rows)
+      const next = page.data?.cursor?.next
+      if (!rows.length || !next || next === cursor) break
+      cursor = next
+    }
+    const normalized = normalizeSessionMessages(input.sessionID, items)
+    return normalized.messages
+      .slice()
+      .sort(compareMessages)
+      .map((info) => ({ info, parts: normalized.parts.get(info.id) ?? [] }))
+  }
+
+  const [sessionRes, fetchedMessages] = await Promise.all([
+    input.client.v2.session.get({ sessionID: input.sessionID }),
+    loadMessages(),
   ])
 
-  if (!sessionRes?.data) {
+  const rawSession = sessionRes?.data?.data
+  if (!rawSession) {
     throw new Error(`Session not found: ${input.sessionID}`)
   }
-  const messages =
-    messagesRes?.data && messagesRes.data.length > 0 ? messagesRes.data : (input.fallbackMessages ?? messagesRes?.data)
-  if (!messages) {
-    throw new Error(`Failed to load messages for session: ${input.sessionID}`)
-  }
+  const messages = fetchedMessages.length > 0 ? fetchedMessages : (input.fallbackMessages ?? fetchedMessages)
 
   return {
-    info: sessionRes.data,
+    info: normalizeSessionInfo(rawSession),
     messages,
   }
 }
@@ -112,10 +129,11 @@ export async function importSessionExport(input: {
   if (input.directory) {
     headers["x-apexo-directory"] = encodeURIComponent(input.directory)
   }
-  const response = await (input.fetch ?? fetch)(`${input.server.url.replace(/\/+$/, "")}/session`, {
+  const response = await (input.fetch ?? fetch)(`${input.server.url.replace(/\/+$/, "")}/api/session/import`, {
     method: "POST",
     headers,
     body: JSON.stringify({
+      ...(input.directory ? { location: { directory: input.directory } } : {}),
       title: input.data.info.title,
       info: input.data.info,
       messages: input.data.messages,
@@ -125,7 +143,11 @@ export async function importSessionExport(input: {
     const detail = await response.text().catch(() => "")
     throw new Error(detail || `Import failed (${response.status})`)
   }
-  return (await response.json()) as Session
+  const body = (await response.json()) as { data?: SessionV2Info } | Session
+  if (body && typeof body === "object" && "data" in body && body.data) {
+    return normalizeSessionInfo(body.data)
+  }
+  return normalizeSessionInfo(body as Session)
 }
 
 export function sessionExportFilename(session: { id: string; title?: string; slug?: string }) {

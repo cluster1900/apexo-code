@@ -63,9 +63,8 @@ export function DialogSelectDirectory(props: DialogSelectDirectoryProps) {
   const [fallbackPath] = createResource(
     () => (missingHome() ? true : undefined),
     async (): Promise<Path | undefined> => {
-      if ((await sdk.protocol) !== "v1") return
-      return sdk.client.path
-        .get()
+      return sdk.client.v2.location
+        .path()
         .then((result) => result.data)
         .catch(() => undefined)
     },

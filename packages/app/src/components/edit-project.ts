@@ -72,18 +72,19 @@ export function createEditProjectModel(props: { project: LocalProject; server: S
       const projectID =
         props.project.id ||
         (await serverCtx()
-          .sdk.client.project.current({ directory: props.project.worktree })
+          .sdk.client.v2.project.current({ location: { directory: props.project.worktree } })
           .then((result) => result.data?.id)
           .catch(() => undefined))
 
       if (projectID && projectID !== "global") {
         const project = await serverCtx()
-          .sdk.client.project.update({
+          .sdk.client.v2.project.update({
             projectID,
-            directory: props.project.worktree,
-            name,
-            icon: { color: store.color || "", override: store.iconOverride || "" },
-            commands: { start },
+            projectUpdateInput: {
+              name,
+              icon: { color: store.color || "", override: store.iconOverride || "" },
+              commands: { start },
+            },
           })
           .then((result) => result.data)
           .catch(() => undefined)

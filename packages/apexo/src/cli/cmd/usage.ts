@@ -2,7 +2,6 @@ import path from "node:path"
 import { DateTime, Schema } from "effect"
 import { SessionID } from "@apexo/schema/session-id"
 import { SessionEvent } from "@apexo/schema/session-event"
-import type { SessionV1 } from "@apexo/core/v1/session"
 import type { ApexoClient } from "@apexo/sdk/v2/client"
 import { ServerAuth } from "@/server/auth"
 import { CliError } from "../effect-cmd"
@@ -97,7 +96,7 @@ export const UsageCommand = cmd({
         type: "string",
       })
       .option("session-protocol", {
-        choices: ["auto", "native", "compatibility"] as const,
+        choices: ["auto", "native"] as const,
         default: "auto" as const,
         describe: "Session API transport",
       })
@@ -145,30 +144,20 @@ export async function loadSessionUsage(input: {
   sessionID: string
   turn?: number
   attach?: string
-  sessionProtocol?: "auto" | "native" | "compatibility"
+  sessionProtocol?: "auto" | "native"
   directory?: string
   password?: string
   username?: string
 }): Promise<SessionUsageReport> {
-  const protocol = input.sessionProtocol ?? "auto"
   const directory = input.directory ? path.resolve(process.cwd(), input.directory) : undefined
   if (input.attach) {
     const { createApexoClient } = await import("@apexo/sdk/v2/client")
-    const { sessionTransport } = await import("@apexo/tui/transport/session")
     const client = createApexoClient({
       baseUrl: input.attach,
       directory,
       headers: ServerAuth.headers({ password: input.password, username: input.username }),
     })
-    const selected = await sessionTransport(client, directory, protocol)(AbortSignal.timeout(10_000))
-    if (selected.kind === "native") {
-      return readNativeUsageFromClient(client, input.sessionID, input.turn)
-    }
-    return readCompatibilityUsageFromClient(client, input.sessionID, input.turn, directory)
-  }
-
-  if (protocol === "compatibility") {
-    return readCompatibilityUsageLocal(input.sessionID, input.turn, directory ?? process.cwd())
+    return readNativeUsageFromClient(client, input.sessionID, input.turn)
   }
 
   const { createApexoClient } = await import("@apexo/sdk/v2/client")
@@ -181,15 +170,6 @@ export async function loadSessionUsage(input: {
       directory,
     })
     return await readNativeUsageFromClient(client, input.sessionID, input.turn)
-  } catch (err) {
-    if (
-      protocol === "auto" &&
-      err instanceof CliError &&
-      (err.message.startsWith("No usage recorded") || err.message.includes("not found"))
-    ) {
-      return await readCompatibilityUsageLocal(input.sessionID, input.turn, directory ?? process.cwd())
-    }
-    throw err
   } finally {
     await host.close()
   }
@@ -467,206 +447,6 @@ export function buildNativeSessionUsageReport(input: {
     observedSeq,
     importedContextSteps,
     compactionCount,
-    session: sessionSummary,
-    turns: selectedTurns,
-  }
-}
-
-async function readCompatibilityUsageLocal(
-  sessionID: string,
-  turn: number | undefined,
-  directory: string,
-): Promise<SessionUsageReport> {
-  if (!isSessionID(sessionID)) {
-    throw sessionNotFound(sessionID)
-  }
-  const { Effect } = await import("effect")
-  const { AppRuntime } = await import("@/effect/app-runtime")
-  const { InstanceStore } = await import("@/project/instance-store")
-  const { InstanceRef } = await import("@/effect/instance-ref")
-  const { Session } = await import("@/session/session")
-  const { store, ctx } = await AppRuntime.runPromise(
-    InstanceStore.Service.use((svc) =>
-      svc.load({ directory }).pipe(Effect.map((loaded) => ({ store: svc, ctx: loaded }))),
-    ),
-  )
-  try {
-    const data = await AppRuntime.runPromise(
-      Effect.gen(function* () {
-        const svc = yield* Session.Service
-        const id = SessionID.make(sessionID)
-        const info = yield* svc.get(id)
-        const messages = yield* svc.messages({ sessionID: info.id })
-        return { info, messages }
-      }).pipe(
-        Effect.provideService(InstanceRef, ctx),
-        Effect.catchCause(() => Effect.fail(sessionNotFound(sessionID))),
-      ),
-    )
-    return buildCompatibilitySessionUsageReport({
-      session: data.info,
-      messages: data.messages,
-      turn,
-    })
-  } finally {
-    await AppRuntime.runPromise(store.dispose(ctx))
-  }
-}
-
-async function readCompatibilityUsageFromClient(
-  client: ApexoClient,
-  sessionID: string,
-  turn: number | undefined,
-  directory: string | undefined,
-): Promise<SessionUsageReport> {
-  if (!isSessionID(sessionID)) {
-    throw sessionNotFound(sessionID)
-  }
-  const sessionRes = await client.session.get({ sessionID, directory }, { throwOnError: false })
-  if (!sessionRes.data) {
-    if (sessionRes.response.status === 404 || sessionRes.response.status === 400) {
-      throw sessionNotFound(sessionID)
-    }
-    throw new CliError({
-      message: `Failed to read session '${sessionID}' (HTTP ${sessionRes.response.status}).`,
-      exitCode: 1,
-    })
-  }
-  const messagesRes = await client.session.messages({ sessionID, directory }, { throwOnError: true })
-  return buildCompatibilitySessionUsageReport({
-    session: sessionRes.data,
-    messages: (messagesRes.data ?? []) as unknown as readonly SessionV1.WithParts[],
-    turn,
-  })
-}
-
-export function buildCompatibilitySessionUsageReport(input: {
-  session: { id: string; time: { created: number; updated: number } }
-  messages: readonly SessionV1.WithParts[]
-  turn?: number
-}): SessionUsageReport {
-  interface MutableTurn {
-    userMessageId: string
-    startedAt: string
-    endedAt: string
-    steps: StepUsage[]
-  }
-
-  const turnsByUserId = new Map<string, MutableTurn>()
-  const turnOrder: MutableTurn[] = []
-  let latestTimestamp = input.session.time.updated
-
-  const ensureTurn = (userMessageId: string, createdMs: number): MutableTurn => {
-    const iso = new Date(createdMs).toISOString()
-    const existing = turnsByUserId.get(userMessageId)
-    if (existing) {
-      if (iso < existing.startedAt) existing.startedAt = iso
-      return existing
-    }
-    const created: MutableTurn = {
-      userMessageId,
-      startedAt: iso,
-      endedAt: iso,
-      steps: [],
-    }
-    turnsByUserId.set(userMessageId, created)
-    turnOrder.push(created)
-    return created
-  }
-
-  for (const message of input.messages) {
-    if (message.info.time.created > latestTimestamp) {
-      latestTimestamp = message.info.time.created
-    }
-    if (message.info.role === "user") {
-      ensureTurn(message.info.id, message.info.time.created)
-      continue
-    }
-    const assistant = message.info
-    if (assistant.time.completed && assistant.time.completed > latestTimestamp) {
-      latestTimestamp = assistant.time.completed
-    }
-    const targetTurn = ensureTurn(assistant.parentID, assistant.time.created)
-    const startedIso = new Date(assistant.time.created).toISOString()
-    const endedIso = assistant.time.completed ? new Date(assistant.time.completed).toISOString() : undefined
-    const stepFinishParts = message.parts.filter(
-      (part): part is Extract<(typeof message.parts)[number], { type: "step-finish" }> => part.type === "step-finish",
-    )
-    const rawInput =
-      assistant.tokens.input || stepFinishParts.reduce((sum, part) => sum + (part.tokens?.input ?? 0), 0)
-    const rawOutput =
-      assistant.tokens.output || stepFinishParts.reduce((sum, part) => sum + (part.tokens?.output ?? 0), 0)
-    const rawReasoning =
-      assistant.tokens.reasoning || stepFinishParts.reduce((sum, part) => sum + (part.tokens?.reasoning ?? 0), 0)
-    const rawCacheRead =
-      assistant.tokens.cache.read || stepFinishParts.reduce((sum, part) => sum + (part.tokens?.cache?.read ?? 0), 0)
-    const rawCacheWrite =
-      assistant.tokens.cache.write || stepFinishParts.reduce((sum, part) => sum + (part.tokens?.cache?.write ?? 0), 0)
-    const rawCost = assistant.cost || stepFinishParts.reduce((sum, part) => sum + (part.cost ?? 0), 0)
-    const hasTokens =
-      rawInput > 0 || rawOutput > 0 || rawReasoning > 0 || rawCacheRead > 0 || rawCacheWrite > 0
-    const settled = Boolean(assistant.time.completed || assistant.finish || hasTokens) && !assistant.error
-    const inputTokens = settled || hasTokens ? rawInput : 0
-    const outputTokens = settled || hasTokens ? rawOutput : 0
-    const step: StepUsage = {
-      assistantMessageId: assistant.id,
-      userMessageId: assistant.parentID,
-      agent: assistant.agent,
-      providerId: assistant.providerID,
-      modelId: assistant.modelID,
-      ...(assistant.variant ? { variant: assistant.variant } : {}),
-      startedAt: startedIso,
-      ...(endedIso ? { endedAt: endedIso } : {}),
-      ...(assistant.finish ? { finishReason: assistant.finish } : {}),
-      inputTokens,
-      outputTokens,
-      cachedReadTokens: settled || hasTokens ? rawCacheRead : 0,
-      cacheCreationTokens: settled || hasTokens ? rawCacheWrite : 0,
-      reasoningTokens: settled || hasTokens ? rawReasoning : 0,
-      totalTokens: inputTokens + outputTokens,
-      modelCalls: settled || hasTokens ? Math.max(1, stepFinishParts.length) : 0,
-      costUsd: settled || hasTokens ? rawCost : null,
-      usageIsIncomplete: !settled,
-      ...(assistant.error
-        ? {
-            error:
-              "message" in assistant.error.data && typeof assistant.error.data.message === "string"
-                ? assistant.error.data.message
-                : assistant.error.name,
-          }
-        : {}),
-    }
-    targetTurn.steps.push(step)
-    targetTurn.endedAt = endedIso ?? startedIso
-  }
-
-  const recordedTurns = turnOrder
-    .filter((item) => item.steps.length > 0)
-    .map((item, idx) =>
-      summarizeTurn({
-        turnNumber: idx + 1,
-        userMessageId: item.userMessageId,
-        startedAt: item.startedAt,
-        endedAt: item.endedAt,
-        steps: item.steps,
-        incompleteOverride: false,
-        costMode: "recorded",
-      }),
-    )
-
-  if (recordedTurns.length === 0) {
-    throw noUsageRecorded(input.session.id)
-  }
-
-  const sessionSummary = summarizeSession(recordedTurns, "recorded")
-  const selectedTurns = selectTurns(recordedTurns, input.session.id, input.turn)
-
-  return {
-    sessionId: input.session.id,
-    updatedAt: new Date(latestTimestamp).toISOString(),
-    backend: "compatibility",
-    accountingScope: "projected-message-history",
-    costStatus: "recorded",
     session: sessionSummary,
     turns: selectedTurns,
   }

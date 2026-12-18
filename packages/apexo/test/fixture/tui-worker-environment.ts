@@ -1,8 +1,8 @@
 import { createTuiWorker } from "../../src/cli/tui-worker"
 import { withTimeout } from "../../src/util/timeout"
 
-const mode = process.argv[2]
-if (mode !== "compatibility" && mode !== "native") throw new Error("Expected explicit worker mode")
+const mode = process.argv[2] ?? "native"
+if (mode !== "native") throw new Error("Expected native worker mode")
 const worker = createTuiWorker(new URL("./tui-worker-environment-worker.ts", import.meta.url), mode)
 try {
   const environment = await withTimeout(

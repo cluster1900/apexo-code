@@ -1,13 +1,17 @@
 import { afterEach, describe, expect, test } from "bun:test"
 import net from "node:net"
-import path from "node:path"
-import { pathToFileURL } from "node:url"
 import { Flag } from "@apexo/core/flag/flag"
 import { Server } from "../../src/server/server"
-import { PtyPaths } from "../../src/server/routes/instance/httpapi/groups/pty"
 import { withTimeout } from "../../src/util/timeout"
 import { resetDatabase } from "../fixture/db"
 import { disposeAllInstances, tmpdir } from "../fixture/fixture"
+
+const PtyPaths = {
+  shells: "/api/pty/shells",
+  create: "/api/pty",
+  connectToken: "/api/pty/:ptyID/connect-token",
+  connect: "/api/pty/:ptyID/connect",
+} as const
 
 const original = {
   APEXO_SERVER_PASSWORD: Flag.APEXO_SERVER_PASSWORD,
@@ -52,7 +56,7 @@ function authorization() {
 function socketURL(listener: Awaited<ReturnType<typeof startListener>>, id: string, dir: string, ticket?: string) {
   const url = new URL(PtyPaths.connect.replace(":ptyID", id), listener.url)
   url.protocol = "ws:"
-  url.searchParams.set("directory", dir)
+  url.searchParams.set("location[directory]", dir)
   url.searchParams.set("cursor", "-1")
   if (ticket) url.searchParams.set("ticket", ticket)
   return url
@@ -80,7 +84,7 @@ async function requestTicket(
 async function connectTicket(listener: Awaited<ReturnType<typeof startListener>>, id: string, dir: string) {
   const response = await requestTicket(listener, id, dir)
   expect(response.status).toBe(200)
-  return (await response.json()) as { ticket: string; expires_in: number }
+  return ((await response.json()) as { data: { ticket: string; expires_in: number } }).data
 }
 
 async function createCat(listener: Awaited<ReturnType<typeof startListener>>, dir: string) {
@@ -94,7 +98,7 @@ async function createCat(listener: Awaited<ReturnType<typeof startListener>>, di
     body: JSON.stringify({ command: "/bin/cat", title: "listen-smoke" }),
   })
   expect(response.status).toBe(200)
-  return (await response.json()) as { id: string }
+  return ((await response.json()) as { data: { id: string } }).data
 }
 
 async function openSocket(url: URL) {
@@ -176,7 +180,7 @@ describe("HttpApi Server.listen", () => {
         headers: { authorization: authorization(), "x-apexo-directory": tmp.path },
       })
       expect(response.status).toBe(200)
-      expect(await response.json()).toEqual(
+      expect(((await response.json()) as { data: unknown }).data).toEqual(
         expect.arrayContaining([
           expect.objectContaining({
             path: expect.any(String),
@@ -293,64 +297,13 @@ describe("HttpApi Server.listen", () => {
       return true
     }) as typeof process.stderr.write
     try {
-      const response = await Server.Default().app.request("/global/health")
+      const response = await Server.Default().app.request("/api/health")
       expect(response.status).toBe(200)
     } finally {
       process.stderr.write = original
     }
 
     expect(output).not.toContain("Sent HTTP response")
-  })
-
-  test("plugin client requests reuse the listening server instance", async () => {
-    await using tmp = await tmpdir({
-      init: async (directory) => {
-        const plugin = path.join(directory, "plugin.ts")
-        const initialized = path.join(directory, "initialized.txt")
-        const completed = path.join(directory, "completed.txt")
-        await Bun.write(
-          plugin,
-          [
-            "export default async function plugin(input) {",
-            `  await Bun.write(${JSON.stringify(initialized)}, (await Bun.file(${JSON.stringify(initialized)}).text().catch(() => "")) + "initialized\\n")`,
-            "  setTimeout(async () => {",
-            "    await input.client.config.get()",
-            `    await Bun.write(${JSON.stringify(completed)}, "completed")`,
-            "  }, 50)",
-            "  return {}",
-            "}",
-            "",
-          ].join("\n"),
-        )
-        await Bun.write(
-          path.join(directory, "apexo.json"),
-          JSON.stringify({ formatter: false, lsp: false, plugin: [pathToFileURL(plugin).href] }),
-        )
-        return { initialized, completed }
-      },
-    })
-    const previous = process.env.APEXO_DISABLE_DEFAULT_PLUGINS
-    process.env.APEXO_DISABLE_DEFAULT_PLUGINS = "1"
-    let listener: Awaited<ReturnType<typeof startListener>> | undefined
-    try {
-      listener = await startListener()
-      const response = await fetch(new URL("/config", listener.url), {
-        headers: { authorization: authorization(), "x-apexo-directory": tmp.path },
-      })
-      expect(response.status).toBe(200)
-      await withTimeout(
-        (async () => {
-          while (!(await Bun.file(tmp.extra.completed).exists())) await Bun.sleep(10)
-        })(),
-        5_000,
-        "timed out waiting for plugin client request",
-      )
-      expect(await Bun.file(tmp.extra.initialized).text()).toBe("initialized\n")
-    } finally {
-      if (listener) await stop(listener, "timed out cleaning up plugin client listener").catch(() => undefined)
-      if (previous === undefined) delete process.env.APEXO_DISABLE_DEFAULT_PLUGINS
-      else process.env.APEXO_DISABLE_DEFAULT_PLUGINS = previous
-    }
   })
 
   test("port 0 prefers 4096 when free", async () => {
@@ -398,7 +351,7 @@ describe("HttpApi Server.listen", () => {
 
       const directoryScoped = await fetch(
         new URL(
-          `${PtyPaths.connectToken.replace(":ptyID", info.id)}?directory=${encodeURIComponent(tmp.path)}`,
+          `${PtyPaths.connectToken.replace(":ptyID", info.id)}?location[directory]=${encodeURIComponent(tmp.path)}`,
           listener.url,
         ),
         {
@@ -407,7 +360,7 @@ describe("HttpApi Server.listen", () => {
         },
       )
       expect(directoryScoped.status).toBe(200)
-      const mint = (await directoryScoped.json()) as { ticket: string }
+      const mint = ((await directoryScoped.json()) as { data: { ticket: string } }).data
       const scopedWs = await openSocket(socketURL(listener, info.id, tmp.path, mint.ticket))
       scopedWs.close(1000)
 

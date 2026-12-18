@@ -878,10 +878,14 @@ export default function Page() {
   }
 
   const gitMutation = useMutation(() => ({
-    mutationFn: () => sdk().client.project.initGit(),
+    mutationFn: () =>
+      sdk().client.v2.project.initGit({
+        location: sdk().directory ? { directory: sdk().directory } : undefined,
+      }),
     onSuccess: (x) => {
-      if (!x.data) return
-      upsert(x.data)
+      const next = x.data
+      if (!next) return
+      upsert(next)
     },
     onError: (err) => {
       showToast({

@@ -5,20 +5,18 @@ import { HttpClient, HttpClientRequest, HttpRouter, HttpServer } from "effect/un
 import { layerWebSocketConstructorGlobal } from "effect/unstable/socket/Socket"
 import { Session } from "@apexo/schema/session"
 import { SessionMessage } from "@apexo/core/session/message"
-import { HttpApiApp } from "@/server/routes/instance/httpapi/server"
+import { createRoutes } from "@apexo/server/routes"
 import { TestInstance, tmpdirScoped } from "../fixture/fixture"
 import { TestLLMServer } from "../lib/llm-server"
 import { pollWithTimeout, testEffect } from "../lib/effect"
 import path from "node:path"
 import { existsSync } from "node:fs"
 
-const served: Layer.Layer<never, Config.ConfigError, HttpServer.HttpServer> = HttpRouter.serve(HttpApiApp.routes, {
-  disableListenLog: true,
-  disableLogger: true,
-})
+const served = HttpRouter.serve(createRoutes(), { disableListenLog: true, disableLogger: true })
 const it = testEffect(
   Layer.mergeAll(
     served.pipe(
+      Layer.provide(HttpServer.layerServices),
       Layer.provide(layerWebSocketConstructorGlobal),
       Layer.provideMerge(NodeHttpServer.layerTest),
       Layer.provideMerge(NodeServices.layer),

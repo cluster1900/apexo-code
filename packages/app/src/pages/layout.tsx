@@ -865,10 +865,9 @@ export default function LegacyLayout(props: ParentProps) {
     const index = sessions.findIndex((s) => s.id === session.id)
     const nextSession = sessions[index + 1] ?? sessions[index - 1]
 
-    await serverSDK().client.session.update({
+    await serverSDK().client.v2.session.update({
       sessionID: session.id,
-      directory: session.directory,
-      time: { archived: Date.now() },
+      archived: Date.now(),
     })
     setStore(
       produce((draft) => {
@@ -1433,12 +1432,10 @@ export default function LegacyLayout(props: ParentProps) {
 
     if (project.id && project.id !== "global") {
       const sdk = serverSDK()
-      if ((await sdk.protocol) !== "v1") return
-      const result = await sdk.client.project
-        .update({ projectID: project.id, directory: project.worktree, name })
+      const result = await sdk.client.v2.project
+        .update({ projectID: project.id, projectUpdateInput: { name } })
         .then((response) => response.data)
       if (!result) return
-      // const result = await serverSDK().api.project.update({ projectID: project.id, name })
       serverSync().set("project", (items) =>
         items.map((item) => (item.id === result.id ? normalizeProjectInfo(result) : item)),
       )
@@ -1535,7 +1532,7 @@ export default function LegacyLayout(props: ParentProps) {
     setBusy(directory, true)
 
     const result = await serverSDK()
-      .client.worktree.remove({ directory: root, worktreeRemoveInput: { directory } })
+      .client.v2.worktree.remove({ location: { directory: root }, directory })
       .then((x) => x.data)
       .catch((err) => {
         showToast({
@@ -1601,11 +1598,11 @@ export default function LegacyLayout(props: ParentProps) {
       serverSDK().scope,
     )
     await serverSDK()
-      .client.instance.dispose({ directory })
+      .client.v2.location.dispose({ location: { directory } })
       .catch(() => undefined)
 
     const result = await serverSDK()
-      .client.worktree.reset({ directory: root, worktreeResetInput: { directory } })
+      .client.v2.worktree.reset({ location: { directory: root }, directory })
       .then((x) => x.data)
       .catch((err) => {
         showToast({
@@ -1621,20 +1618,18 @@ export default function LegacyLayout(props: ParentProps) {
       return
     }
 
-    if ((await serverSDK().protocol) === "v1")
-      await Promise.all(
-        sessions
-          .filter((session) => session.time.archived === undefined)
-          .map((session) =>
-            serverSDK()
-              .client.session.update({
-                sessionID: session.id,
-                directory: session.directory,
-                time: { archived: Date.now() },
-              })
-              .catch(() => undefined),
-          ),
-      )
+    await Promise.all(
+      sessions
+        .filter((session) => session.time.archived === undefined)
+        .map((session) =>
+          serverSDK()
+            .client.v2.session.update({
+              sessionID: session.id,
+              archived: Date.now(),
+            })
+            .catch(() => undefined),
+        ),
+    )
 
     setBusy(directory, false)
     dismiss()
@@ -1967,7 +1962,7 @@ export default function LegacyLayout(props: ParentProps) {
   const createWorkspace = async (project: LocalProject) => {
     clearSidebarHoverState()
     const created = await serverSDK()
-      .client.worktree.create({ directory: project.worktree })
+      .client.v2.worktree.create({ location: { directory: project.worktree } })
       .then((x) => x.data)
       .catch((err) => {
         showToast({

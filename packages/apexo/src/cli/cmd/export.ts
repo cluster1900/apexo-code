@@ -1,16 +1,15 @@
 import { SessionV2 } from "@apexo/core/session"
 import { SessionMessage } from "@apexo/core/session/message"
-import { Session } from "@/session/session"
-import { SessionV1 } from "@apexo/core/v1/session"
-import { MessageV2 } from "../../session/message-v2"
-import { SessionID } from "../../session/schema"
+import { SessionID } from "@apexo/schema/session-id"
+import { Location } from "@apexo/core/location"
 import { CliError, effectCmd, fail } from "../effect-cmd"
 import { UI } from "../ui"
 import * as prompts from "@clack/prompts"
 import { EOL } from "os"
-import { Effect, Schema } from "effect"
+import { DateTime, Effect, Schema } from "effect"
 import { writeFile } from "fs/promises"
 import { formatTranscript } from "@apexo/tui/util/transcript"
+import type { Message, Part, Session } from "@apexo/sdk/v2"
 
 function redact(kind: string, id: string, value: string) {
   return value.trim() ? `[redacted:${kind}:${id}]` : value
@@ -36,7 +35,9 @@ function diff(kind: string, diffs: { file?: string; patch?: string }[] | undefin
   }))
 }
 
-function source(part: SessionV1.FilePart) {
+type FilePartType = Extract<Part, { type: "file" }>
+
+function source(part: FilePartType) {
   if (!part.source) return part.source
   if (part.source.type === "symbol") {
     return {
@@ -61,7 +62,7 @@ function source(part: SessionV1.FilePart) {
   }
 }
 
-function filepart(part: SessionV1.FilePart): SessionV1.FilePart {
+function filepart(part: FilePartType): FilePartType {
   return {
     ...part,
     url: redact("file-url", part.id, part.url),
@@ -70,7 +71,7 @@ function filepart(part: SessionV1.FilePart): SessionV1.FilePart {
   }
 }
 
-function part(part: SessionV1.Part): SessionV1.Part {
+function sanitizePart(part: Part): Part {
   switch (part.type) {
     case "text":
       return {
@@ -162,36 +163,35 @@ function part(part: SessionV1.Part): SessionV1.Part {
   }
 }
 
-const partFn = part
+type ExportMessage = { info: Message; parts: Part[] }
 
-function sanitize(data: { info: Session.Info; messages: SessionV1.WithParts[] }) {
+function sanitize(archive: { info: Session; messages: ExportMessage[] }) {
   return {
     info: {
-      ...data.info,
-      title: redact("session-title", data.info.id, data.info.title),
-      directory: redact("session-directory", data.info.id, data.info.directory),
-      ...(data.info.path === undefined ? {} : { path: redact("session-path", data.info.id, data.info.path) }),
-      summary: !data.info.summary
-        ? data.info.summary
+      ...archive.info,
+      title: redact("session-title", archive.info.id, archive.info.title),
+      directory: redact("session-directory", archive.info.id, archive.info.directory),
+      summary: !archive.info.summary
+        ? archive.info.summary
         : {
-            ...data.info.summary,
-            diffs: diff("session-diff", data.info.summary.diffs),
+            ...archive.info.summary,
+            diffs: diff("session-diff", archive.info.summary.diffs),
           },
-      revert: !data.info.revert
-        ? data.info.revert
+      revert: !archive.info.revert
+        ? archive.info.revert
         : {
-            ...data.info.revert,
+            ...archive.info.revert,
             snapshot:
-              data.info.revert.snapshot === undefined
+              archive.info.revert.snapshot === undefined
                 ? undefined
-                : redact("revert-snapshot", data.info.id, data.info.revert.snapshot),
+                : redact("revert-snapshot", archive.info.id, archive.info.revert.snapshot),
             diff:
-              data.info.revert.diff === undefined
+              archive.info.revert.diff === undefined
                 ? undefined
-                : redact("revert-diff", data.info.id, data.info.revert.diff),
+                : redact("revert-diff", archive.info.id, archive.info.revert.diff),
           },
     },
-    messages: data.messages.map((msg) => ({
+    messages: archive.messages.map((msg) => ({
       info:
         msg.info.role === "user"
           ? {
@@ -219,7 +219,7 @@ function sanitize(data: { info: Session.Info; messages: SessionV1.WithParts[] })
                 root: redact("root", msg.info.id, msg.info.path.root),
               },
             },
-      parts: msg.parts.map(partFn),
+      parts: msg.parts.map(sanitizePart),
     })),
   }
 }
@@ -267,19 +267,20 @@ const run = Effect.fn("Cli.export.body")(function* (args: {
   if (args.sessionID && !Schema.is(SessionID)(args.sessionID)) {
     return yield* fail(`Session '${args.sessionID}' not found.`)
   }
-  const svc = yield* Session.Service
+  const sessionsSvc = yield* SessionV2.Service
+  const location = yield* Location.Service
   let sessionID = args.sessionID ? SessionID.make(args.sessionID) : undefined
 
   if (!sessionID) {
-    const sessions = yield* svc.list()
-    sessions.sort((a, b) => b.time.updated - a.time.updated)
+    const sessions = yield* sessionsSvc.list({ directory: location.directory })
+    sessions.sort((a, b) => DateTime.toEpochMillis(b.time.updated) - DateTime.toEpochMillis(a.time.updated))
 
     if (sessions.length === 0) {
       return yield* fail("No sessions found.")
     }
 
     if (!process.stdin.isTTY || !process.stdout.isTTY || !process.stderr.isTTY) {
-      sessionID = sessions[0].id
+      sessionID = sessions[0]!.id
       process.stderr.write(`Exporting session: ${sessionID}\n`)
     } else {
       UI.empty()
@@ -292,7 +293,7 @@ const run = Effect.fn("Cli.export.body")(function* (args: {
           options: sessions.map((session) => ({
             label: session.title,
             value: session.id,
-            hint: `${new Date(session.time.updated).toLocaleString()} • ${session.id.slice(-8)}`,
+            hint: `${new Date(DateTime.toEpochMillis(session.time.updated)).toLocaleString()} • ${session.id.slice(-8)}`,
           })),
           output: process.stderr,
         }),
@@ -302,21 +303,56 @@ const run = Effect.fn("Cli.export.body")(function* (args: {
         return yield* Effect.die(new UI.CancelledError())
       }
 
-      sessionID = selectedSession
+      sessionID = selectedSession as SessionID
 
       prompts.outro(`Exporting session: ${sessionID}`, { output: process.stderr })
     }
   }
 
-  const info = yield* svc.get(sessionID).pipe(Effect.catchCause(() => fail(`Session '${sessionID}' not found.`)))
-  const legacy = yield* svc
-    .messages({ sessionID: info.id })
+  const rawInfo = yield* sessionsSvc
+    .get(sessionID)
+    .pipe(Effect.catchCause(() => fail(`Session '${sessionID}' not found.`)))
+  const records = yield* sessionsSvc
+    .messages({ sessionID: rawInfo.id, order: "asc" })
     .pipe(Effect.mapError((error) => new CliError({ message: error.message })))
-  const native = yield* SessionV2.Service
-  const records = yield* native
-    .messages({ sessionID: info.id, order: "asc" })
-    .pipe(Effect.mapError((error) => new CliError({ message: error.message })))
-  const messages = records.length ? yield* portableMessages(info, legacy, records) : legacy
+  const { terminalMessages } = yield* Effect.promise(() => import("@apexo/tui/transport/native-session-view"))
+  const { terminalSession } = yield* Effect.promise(() => import("@apexo/tui/transport/native-catalog"))
+  const encodedInfo = Schema.encodeSync(SessionV2.Info)(rawInfo)
+  const info = terminalSession({
+    ...encodedInfo,
+    revert: encodedInfo.revert
+      ? {
+          messageID: encodedInfo.revert.messageID,
+          partID: encodedInfo.revert.partID,
+          snapshot: encodedInfo.revert.snapshot,
+          diff: encodedInfo.revert.diff,
+          files: encodedInfo.revert.files ? [...encodedInfo.revert.files] : undefined,
+        }
+      : undefined,
+  })
+  const encodeMessage = Schema.encodeSync(SessionMessage.Message)
+  const messages: ExportMessage[] = terminalMessages(
+    info.id,
+    info.directory,
+    records.map((message) => encodeMessage(message)),
+    info,
+  ).map((message) => ({
+    info: message.info,
+    parts: message.parts.map((part, index) => {
+      const id = `prt_${message.info.id}_${String(index).padStart(6, "0")}`
+      if (part.type !== "tool" || part.state.status !== "completed") return { ...part, id }
+      return {
+        ...part,
+        id,
+        state: {
+          ...part.state,
+          metadata: part.state.metadata ?? {},
+          attachments: part.state.attachments?.map((file, i) => ({ ...file, id: `${id}_file_${i}` })),
+        },
+      }
+    }),
+  }))
+
   const exportData = { info, messages }
   if (args.sessionID) process.stderr.write(`Exporting session: ${sessionID}\n`)
   const text =
@@ -364,46 +400,4 @@ const run = Effect.fn("Cli.export.body")(function* (args: {
         process.stdout.write(text, (err) => (err ? reject(err) : resolve()))
       }),
   )
-})
-
-const portableMessages = Effect.fn("Cli.export.portableMessages")(function* (
-  info: Session.Info,
-  legacy: SessionV1.WithParts[],
-  records: SessionMessage.Message[],
-) {
-  const { terminalMessages } = yield* Effect.promise(() => import("@apexo/tui/transport/native-session-view"))
-  const existing = new Set(legacy.map((message) => String(message.info.id)))
-  const encode = Schema.encodeSync(SessionMessage.Message)
-  const projected = terminalMessages(
-    info.id,
-    info.directory,
-    records.map((message) => encode(message)),
-    info,
-  )
-    .filter((message) => !existing.has(message.info.id))
-    .map((message) => ({
-      info: message.info,
-      parts: message.parts.map((part, index) => {
-        // Provider fragment IDs are scoped to a message. Portable V1 part IDs are globally unique.
-        const id = `prt_${message.info.id}_${String(index).padStart(6, "0")}`
-        if (part.type !== "tool" || part.state.status !== "completed") return { ...part, id }
-        return {
-          ...part,
-          id,
-          state: {
-            ...part.state,
-            metadata: part.state.metadata ?? {},
-            attachments: part.state.attachments?.map((file, i) => ({ ...file, id: `${id}_file_${i}` })),
-          },
-        }
-      }),
-    }))
-  const messages = yield* Schema.decodeEffect(Schema.fromJsonString(Schema.Array(SessionV1.WithParts)))(
-    JSON.stringify(projected),
-  ).pipe(
-    Effect.mapError(
-      () => new CliError({ message: "The native transcript could not be represented in the session archive." }),
-    ),
-  )
-  return [...legacy, ...(messages as SessionV1.WithParts[])].sort((a, b) => a.info.time.created - b.info.time.created)
 })

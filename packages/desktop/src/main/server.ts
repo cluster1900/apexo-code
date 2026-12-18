@@ -187,9 +187,9 @@ export async function spawnLocalServer(
 }
 
 export async function checkHealth(url: string, password?: string | null): Promise<boolean> {
-  let healthUrls: URL[]
+  let healthUrl: URL
   try {
-    healthUrls = [new URL("/api/health", url), new URL("/global/health", url)]
+    healthUrl = new URL("/api/health", url)
   } catch {
     return false
   }
@@ -200,17 +200,16 @@ export async function checkHealth(url: string, password?: string | null): Promis
     headers.set("authorization", `Basic ${auth}`)
   }
 
-  for (const healthUrl of healthUrls) {
-    try {
-      const res = await fetch(healthUrl, {
-        method: "GET",
-        headers,
-        signal: AbortSignal.timeout(3000),
-      })
-      if (res.ok) return true
-    } catch {}
+  try {
+    const res = await fetch(healthUrl, {
+      method: "GET",
+      headers,
+      signal: AbortSignal.timeout(3000),
+    })
+    return res.ok
+  } catch {
+    return false
   }
-  return false
 }
 
 function createSidecarEnv(): Record<string, string> {

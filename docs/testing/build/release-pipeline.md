@@ -201,3 +201,15 @@ APEXO_UNSIGNED=1 bun scripts/prepare.ts`, followed by `bun run build` and
   pending; no complete npm release or rate-limit fix is claimed.
 - **Occurrences:** One first-publication episode. Its direct retries and staged
   attempt are not separate historical occurrences.
+
+## BUG-20261217-008 WSL and public installation links targeted removed artifacts
+
+**Scope.** WSL sidecar installation, the Pages download grid, both getting-started guides and generated release notes.
+
+**Observed and expected behavior.** After removing the shell installer and standalone CLI archives, Desktop still piped the absent script into Bash. The site advertised six removed CLI links and omitted several new Desktop targets. Installation should use the published npm packages and link to available Desktop assets.
+
+**Reproduction.** Compare the WSL command and site URLs with the output of `packages/apexo/script/package-release.ts` and the Desktop workflow matrix. The v1.3.7 release has only six of the ten new Desktop filenames.
+
+**Cause and fix.** Installer consumers still referenced the old distribution layout. Desktop now selects the version-matched Linux platform package, verifies npm SHA-512 metadata and the staged executable version, and installs both executables under the WSL user's home. Resolution also recognizes a Linux PATH installation. Pages checks the release asset list before showing new downloads. The guides and generated notes direct unsupported CLI targets to the v1.3.7 archives.
+
+**Verification.** From `packages/desktop`, `bun test ./src/main/wsl/install.test.ts` passed two tests, including failed digest and version checks against a temporary tarball. Both Linux package URLs and integrity formats matched v1.3.7 registry metadata. Windows/WSL execution was unavailable on this macOS host. In an isolated checkout, `bun run build --skip-install --single`, `bun script/package-release.ts --single` and `node script/smoke-release.mjs` from `packages/apexo` installed the macOS ARM64 CLI at the local test version. Desktop preparation and production build passed, and the bundled server returned 200 from `/api/health`. A dry run of `bash script/publish-artifacts --prepare-only` with ten fixture files produced ten passing checksums. The Pages script passed `node --check`. No tag or package was published.

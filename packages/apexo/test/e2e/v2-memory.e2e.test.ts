@@ -1,13 +1,12 @@
 import { expect } from "bun:test"
 import path from "node:path"
-import { Config, ConfigProvider, Effect, Layer, Schema } from "effect"
+import { ConfigProvider, Effect, Layer, Schema } from "effect"
 import { NodeHttpServer, NodeServices } from "@effect/platform-node"
 import { HttpClient, HttpClientResponse, HttpClientRequest, HttpRouter, HttpServer } from "effect/unstable/http"
 import { layerWebSocketConstructorGlobal } from "effect/unstable/socket/Socket"
 import { SessionMessage } from "@apexo/core/session/message"
 import { NativeMemory } from "@apexo/schema/memory-native"
 import { MemoryNote } from "@apexo/schema/memory-note"
-import { HttpApiApp } from "@/server/routes/instance/httpapi/server"
 import { createRoutes } from "@apexo/server/routes"
 import { TestInstance } from "../fixture/fixture"
 import { TestLLMServer } from "../lib/llm-server"
@@ -20,19 +19,7 @@ const native = HttpRouter.serve(createRoutes(), { disableListenLog: true, disabl
   Layer.provideMerge(NodeServices.layer),
   Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ APEXO_RUNTIME_PROFILE: "grok-build" }))),
 )
-const mixedRoutes: Layer.Layer<never, Config.ConfigError, HttpServer.HttpServer> = HttpRouter.serve(HttpApiApp.routes, {
-  disableListenLog: true,
-  disableLogger: true,
-})
-const mixed = mixedRoutes.pipe(
-  Layer.provide(HttpServer.layerServices),
-  Layer.provide(layerWebSocketConstructorGlobal),
-  Layer.provideMerge(NodeHttpServer.layerTest),
-  Layer.provideMerge(NodeServices.layer),
-  Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ APEXO_RUNTIME_PROFILE: "grok-build" }))),
-)
-const fixture = (compatibility: boolean) =>
-  testEffect(Layer.mergeAll(compatibility ? mixed : native, TestLLMServer.layer))
+const it = testEffect(Layer.mergeAll(native, TestLLMServer.layer))
 const request = (method: "POST" | "PATCH" | "DELETE", url: string, body: unknown) =>
   HttpClientRequest.make(method)(url).pipe(HttpClientRequest.bodyJson(body), Effect.flatMap(HttpClient.execute))
 const response =
@@ -44,9 +31,8 @@ const MessagesResponse = Schema.Struct({ data: Schema.Array(SessionMessage.Messa
 const Status = NativeMemory.Info
 const Notes = Schema.Array(MemoryNote.Summary)
 
-for (const compatibility of [false, true])
-  fixture(compatibility).instance(
-    `native Memory ${compatibility ? "mixed" : "pure"} HTTP management is passive and tools settle in the actual native transcript`,
+it.instance(
+  "native Memory pure HTTP management is passive and tools settle in the actual native transcript",
     () =>
       Effect.gen(function* () {
         const instance = yield* TestInstance

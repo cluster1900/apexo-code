@@ -8,7 +8,7 @@ const directory = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..
 const manifest = JSON.parse(readFileSync(path.join(directory, "manifest.json"), "utf8"))
 const name = process.env.APEXO_NPM_PACKAGE ?? "apexo-code"
 const platform = process.platform === "win32" ? "windows" : process.platform
-const suffix = `${platform}-${process.arch}${process.arch === "x64" ? "-baseline" : ""}`
+const suffix = `${platform}-${process.arch}`
 const binary = manifest.packages.find((pkg) => pkg.name === `${name}-${suffix}`)
 const launcher = manifest.packages.find((pkg) => pkg.name === name)
 if (!binary || !launcher) throw new Error(`Missing npm packages for ${suffix}`)

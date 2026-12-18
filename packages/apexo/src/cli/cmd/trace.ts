@@ -8,13 +8,11 @@ import { Global } from "@apexo/core/global"
 import { InstallationVersion } from "@apexo/core/installation/version"
 import { SessionID } from "@apexo/schema/session-id"
 import { SessionEvent } from "@apexo/schema/session-event"
-import type { SessionV1 } from "@apexo/core/v1/session"
 import type { ApexoClient } from "@apexo/sdk/v2/client"
 import { ServerAuth } from "@/server/auth"
 import { CliError } from "../effect-cmd"
 import { cmd } from "./cmd"
 import {
-  buildCompatibilitySessionUsageReport,
   buildNativeSessionUsageReport,
   fetchNativeHistoryPages,
   type SessionUsageReport,
@@ -74,7 +72,7 @@ export const TraceCommand = cmd({
         type: "string",
       })
       .option("session-protocol", {
-        choices: ["auto", "native", "compatibility"] as const,
+        choices: ["auto", "native"] as const,
         default: "auto" as const,
         describe: "Session API transport",
       })
@@ -130,32 +128,22 @@ export async function loadSessionTraceBundle(input: {
   sessionID: string
   sanitize?: boolean
   attach?: string
-  sessionProtocol?: "auto" | "native" | "compatibility"
+  sessionProtocol?: "auto" | "native"
   directory?: string
   password?: string
   username?: string
 }): Promise<SessionTraceBundle> {
-  const protocol = input.sessionProtocol ?? "auto"
   const directory = input.directory ? path.resolve(process.cwd(), input.directory) : undefined
   const sanitize = Boolean(input.sanitize)
 
   if (input.attach) {
     const { createApexoClient } = await import("@apexo/sdk/v2/client")
-    const { sessionTransport } = await import("@apexo/tui/transport/session")
     const client = createApexoClient({
       baseUrl: input.attach,
       directory,
       headers: ServerAuth.headers({ password: input.password, username: input.username }),
     })
-    const selected = await sessionTransport(client, directory, protocol)(AbortSignal.timeout(10_000))
-    if (selected.kind === "native") {
-      return readNativeTraceFromClient(client, input.sessionID, sanitize)
-    }
-    return readCompatibilityTraceFromClient(client, input.sessionID, directory, sanitize)
-  }
-
-  if (protocol === "compatibility") {
-    return readCompatibilityTraceLocal(input.sessionID, directory ?? process.cwd(), sanitize)
+    return readNativeTraceFromClient(client, input.sessionID, sanitize)
   }
 
   const { createApexoClient } = await import("@apexo/sdk/v2/client")
@@ -210,74 +198,6 @@ export async function readNativeTraceFromClient(
   })
 }
 
-async function readCompatibilityTraceFromClient(
-  client: ApexoClient,
-  sessionID: string,
-  directory: string | undefined,
-  sanitize: boolean,
-): Promise<SessionTraceBundle> {
-  if (!isSessionID(sessionID)) {
-    throw sessionNotFound(sessionID)
-  }
-  const sessionRes = await client.session.get({ sessionID, directory }, { throwOnError: false })
-  if (!sessionRes.data) {
-    if (sessionRes.response.status === 404 || sessionRes.response.status === 400) {
-      throw sessionNotFound(sessionID)
-    }
-    throw new CliError({
-      message: `Failed to read session '${sessionID}' (HTTP ${sessionRes.response.status}).`,
-      exitCode: 1,
-    })
-  }
-  const messagesRes = await client.session.messages({ sessionID, directory }, { throwOnError: true })
-  return buildCompatibilitySessionTraceBundle({
-    session: sessionRes.data,
-    messages: (messagesRes.data ?? []) as unknown as readonly SessionV1.WithParts[],
-    sanitize,
-  })
-}
-
-async function readCompatibilityTraceLocal(
-  sessionID: string,
-  directory: string,
-  sanitize: boolean,
-): Promise<SessionTraceBundle> {
-  if (!isSessionID(sessionID)) {
-    throw sessionNotFound(sessionID)
-  }
-  const { Effect } = await import("effect")
-  const { AppRuntime } = await import("@/effect/app-runtime")
-  const { InstanceStore } = await import("@/project/instance-store")
-  const { InstanceRef } = await import("@/effect/instance-ref")
-  const { Session } = await import("@/session/session")
-  const loaded = await AppRuntime.runPromise(
-    InstanceStore.Service.use((svc) =>
-      svc.load({ directory }).pipe(Effect.map((ctx) => ({ store: svc, ctx }))),
-    ),
-  )
-  try {
-    const data = await AppRuntime.runPromise(
-      Effect.gen(function* () {
-        const svc = yield* Session.Service
-        const id = SessionID.make(sessionID)
-        const info = yield* svc.get(id)
-        const messages = yield* svc.messages({ sessionID: info.id })
-        return { info, messages }
-      }).pipe(
-        Effect.provideService(InstanceRef, loaded.ctx),
-        Effect.catchCause(() => Effect.fail(sessionNotFound(sessionID))),
-      ),
-    )
-    return buildCompatibilitySessionTraceBundle({
-      session: data.info,
-      messages: data.messages,
-      sanitize,
-    })
-  } finally {
-    await AppRuntime.runPromise(loaded.store.dispose(loaded.ctx))
-  }
-}
-
 export function buildNativeSessionTraceBundle(input: {
   session: {
     id: string
@@ -329,80 +249,6 @@ export function buildNativeSessionTraceBundle(input: {
     schema_version: 1,
     sanitized: sanitize,
     backend: "native",
-  }
-
-  const exportMetadata = {
-    session_id: input.session.id,
-    exported_at: new Date().toISOString(),
-    exporter: "apexo",
-    exporter_version: InstallationVersion,
-    sanitized: sanitize,
-  }
-
-  return {
-    sessionId: input.session.id,
-    files: {
-      "summary.json": JSON.stringify(summary, null, 2) + "\n",
-      "usage.json": JSON.stringify(usage, null, 2) + "\n",
-      "events.jsonl": eventsLines ? eventsLines + "\n" : "",
-      "chat_history.jsonl": chatLines ? chatLines + "\n" : "",
-      "trace_config.json": JSON.stringify(traceConfig, null, 2) + "\n",
-      "export_metadata.json": JSON.stringify(exportMetadata, null, 2) + "\n",
-    },
-  }
-}
-
-export function buildCompatibilitySessionTraceBundle(input: {
-  session: {
-    id: string
-    title?: string
-    directory?: string
-    time: { created: number; updated: number }
-  }
-  messages: readonly SessionV1.WithParts[]
-  sanitize?: boolean
-}): SessionTraceBundle {
-  const sanitize = Boolean(input.sanitize)
-  const usage = safeBuildCompatibilityUsage(input.session, input.messages)
-  const cwd = input.session.directory ?? ""
-
-  const summary = {
-    info: {
-      id: input.session.id,
-      title: sanitize ? redactText(input.session.title ?? "") : (input.session.title ?? null),
-      cwd: sanitize ? redactText(cwd) : cwd,
-      created_at: new Date(input.session.time.created).toISOString(),
-      updated_at: new Date(input.session.time.updated).toISOString(),
-      backend: "compatibility",
-    },
-    num_messages: input.messages.length,
-    num_events: input.messages.length,
-    current_model_id: usage.session.primaryModelId ?? null,
-    agent: null,
-    total_input_tokens: usage.session.inputTokens,
-    total_output_tokens: usage.session.outputTokens,
-    total_cost_usd: usage.session.costUsd ?? 0,
-  }
-
-  const syntheticEvents = input.messages.map((msg, idx) => ({
-    seq: idx + 1,
-    id: msg.info.id,
-    role: msg.info.role,
-    created_at: new Date(msg.info.time.created).toISOString(),
-    parts: msg.parts.length,
-  }))
-
-  const eventsLines = syntheticEvents
-    .map((event) => JSON.stringify(sanitize ? sanitizeValue(event) : event))
-    .join("\n")
-  const chatLines = input.messages
-    .map((message) => JSON.stringify(sanitize ? sanitizeValue(message) : message))
-    .join("\n")
-
-  const traceConfig = {
-    schema_version: 1,
-    sanitized: sanitize,
-    backend: "compatibility",
   }
 
   const exportMetadata = {
@@ -530,33 +376,18 @@ function safeBuildNativeUsage(
       item.type === "session.next.input.execution.settled",
   )
   if (!hasSteps) {
-    return emptyUsageReport(session.id, updatedMs, "native")
+    return emptyUsageReport(session.id, updatedMs)
   }
   return buildNativeSessionUsageReport({ session, events })
 }
 
-function safeBuildCompatibilityUsage(
-  session: { id: string; time: { created: number; updated: number } },
-  messages: readonly SessionV1.WithParts[],
-): SessionUsageReport {
-  const hasAssistant = messages.some((item) => item.info.role === "assistant")
-  if (!hasAssistant) {
-    return emptyUsageReport(session.id, session.time.updated, "compatibility")
-  }
-  return buildCompatibilitySessionUsageReport({ session, messages })
-}
-
-function emptyUsageReport(
-  sessionId: string,
-  updatedMs: number,
-  backend: "native" | "compatibility",
-): SessionUsageReport {
+function emptyUsageReport(sessionId: string, updatedMs: number): SessionUsageReport {
   return {
     sessionId,
     updatedAt: new Date(updatedMs).toISOString(),
-    backend,
-    accountingScope: backend === "native" ? "durable-event-ledger" : "projected-message-history",
-    costStatus: backend === "native" ? "unavailable" : "recorded",
+    backend: "native",
+    accountingScope: "durable-event-ledger",
+    costStatus: "unavailable",
     session: {
       inputTokens: 0,
       outputTokens: 0,
@@ -565,8 +396,8 @@ function emptyUsageReport(
       reasoningTokens: 0,
       totalTokens: 0,
       modelCalls: 0,
-      costUsd: backend === "native" ? null : 0,
-      costIsPartial: backend === "native",
+      costUsd: null,
+      costIsPartial: true,
       usageIsIncomplete: false,
       turnCount: 0,
       modelUsage: {},

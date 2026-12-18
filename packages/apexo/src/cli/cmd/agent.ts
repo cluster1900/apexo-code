@@ -2,20 +2,31 @@ import { cmd } from "./cmd"
 import * as prompts from "@clack/prompts"
 import { UI } from "../ui"
 import { Global } from "@apexo/core/global"
+import { AgentV2 } from "@apexo/core/agent"
+import { AISDK } from "@apexo/core/aisdk"
+import { Catalog } from "@apexo/core/catalog"
+import { Location } from "@apexo/core/location"
+import { ModelV2 } from "@apexo/core/model"
+import { ProviderV2 } from "@apexo/core/provider"
 import path from "path"
 import fs from "fs/promises"
 import { Filesystem } from "@/util/filesystem"
 import matter from "gray-matter"
 import { EOL } from "os"
 import type { Argv } from "yargs"
-import { Effect } from "effect"
+import { Effect, Schema } from "effect"
+import { generateObject } from "ai"
 import { effectCmd, fail } from "../effect-cmd"
+import PROMPT_GENERATE from "./agent-generate.txt"
 
 type AgentMode = "all" | "primary" | "subagent"
 
-// Permission keys (not raw tool names). Multiple tools can map to a single
-// permission — e.g. write/edit/apply_patch all gate on `edit` — so we configure
-// agents at the permission level to match how the runtime actually enforces it.
+const GeneratedAgent = Schema.Struct({
+  identifier: Schema.String,
+  whenToUse: Schema.String,
+  systemPrompt: Schema.String,
+})
+
 const AVAILABLE_PERMISSIONS = [
   "bash",
   "read",
@@ -29,6 +40,17 @@ const AVAILABLE_PERMISSIONS = [
   "lsp",
   "skill",
 ]
+
+function parseModel(value: string) {
+  const index = value.indexOf("/")
+  if (index <= 0 || index === value.length - 1) {
+    throw new Error(`Invalid model "${value}". Expected provider/model`)
+  }
+  return {
+    providerID: ProviderV2.ID.make(value.slice(0, index)),
+    modelID: ModelV2.ID.make(value.slice(index + 1)),
+  }
+}
 
 const AgentCreateCommand = effectCmd({
   command: "create",
@@ -75,37 +97,47 @@ const AgentCreateCommand = effectCmd({
         `Interactive agent creation requires a TTY. Provide ${missing.join(", ")} for non-interactive execution.`,
       )
     }
-    const { InstanceRef } = yield* Effect.promise(() => import("@/effect/instance-ref"))
-    const { Agent } = yield* Effect.promise(() => import("../../agent/agent"))
-    const { Provider } = yield* Effect.promise(() => import("@/provider/provider"))
-    const maybeCtx = yield* InstanceRef
-    if (!maybeCtx) return yield* Effect.die("InstanceRef not provided")
-    const ctx = maybeCtx
-    const agentSvc = yield* Agent.Service
-    const runLocalEffect = <A, E>(effect: Effect.Effect<A, E>) =>
-      Effect.runPromise(effect.pipe(Effect.provideService(InstanceRef, ctx)))
+
+    const location = yield* Location.Service
+    const agentsSvc = yield* AgentV2.Service
+    const catalog = yield* Catalog.Service
+    const aisdk = yield* AISDK.Service
+    const existing = yield* agentsSvc.all()
+
+    const resolveLanguage = Effect.fn("Cli.agent.create.resolveLanguage")(function* () {
+      const requested = args.model ? parseModel(args.model) : undefined
+      const model = requested
+        ? yield* catalog.model.get(requested.providerID, requested.modelID)
+        : yield* catalog.model.default()
+      if (!model) {
+        return yield* Effect.fail(new Error(args.model ? `Model not found: ${args.model}` : "No default model available"))
+      }
+      return yield* aisdk.language(model)
+    })
+
+    const language = yield* resolveLanguage().pipe(
+      Effect.catch((error) => Effect.succeed(error instanceof Error ? error : new Error(String(error)))),
+    )
+
     yield* Effect.promise(async () => {
       if (!isFullyNonInteractive) {
         UI.empty()
         prompts.intro("Create agent")
       }
 
-      const project = ctx.project
-
-      // Determine scope/path
       let targetPath: string
       if (cliPath) {
         targetPath = path.join(cliPath, "agents")
       } else {
         let scope: "global" | "project" = "global"
-        if (project.vcs === "git") {
+        if (location.vcs?.type === "git") {
           const scopeResult = await prompts.select({
             message: "Location",
             options: [
               {
                 label: "Current project",
                 value: "project" as const,
-                hint: ctx.worktree,
+                hint: location.project.directory,
               },
               {
                 label: "Global",
@@ -117,10 +149,12 @@ const AgentCreateCommand = effectCmd({
           if (prompts.isCancel(scopeResult)) throw new UI.CancelledError()
           scope = scopeResult
         }
-        targetPath = path.join(scope === "global" ? Global.Path.config : path.join(ctx.worktree, ".apexo"), "agents")
+        targetPath = path.join(
+          scope === "global" ? Global.Path.config : path.join(location.project.directory, ".apexo"),
+          "agents",
+        )
       }
 
-      // Get description
       let description: string
       if (cliDescription) {
         description = cliDescription
@@ -134,23 +168,39 @@ const AgentCreateCommand = effectCmd({
         description = query
       }
 
-      // Generate agent
       const showSpinner = Boolean(process.stdout.isTTY && !isFullyNonInteractive)
       const spinner = showSpinner ? prompts.spinner() : undefined
       spinner?.start("Generating agent configuration...")
-      const model = args.model ? Provider.parseModel(args.model) : undefined
-      const generated = await runLocalEffect(agentSvc.generate({ description, model })).catch((error) => {
+      const generated = await (async () => {
+        if (language instanceof Error) throw language
+        const result = await generateObject({
+          temperature: 0.3,
+          messages: [
+            { role: "system", content: PROMPT_GENERATE },
+            {
+              role: "user",
+              content: `Create an agent configuration based on this request: "${description}".\n\nIMPORTANT: The following identifiers already exist and must NOT be used: ${existing.map((i) => i.id).join(", ")}\n  Return ONLY the JSON object, no other text, do not wrap in backticks`,
+            },
+          ],
+          model: language,
+          schema: Object.assign(
+            Schema.toStandardSchemaV1(GeneratedAgent),
+            Schema.toStandardJSONSchemaV1(GeneratedAgent),
+          ),
+        })
+        return result.object
+      })().catch((error: unknown) => {
+        const msg = error instanceof Error ? error.message : String(error)
         if (spinner) {
-          spinner.stop(`LLM failed to generate agent: ${error.message}`, 1)
+          spinner.stop(`LLM failed to generate agent: ${msg}`, 1)
         } else {
-          process.stderr.write(`Error: LLM failed to generate agent: ${error.message}\n`)
+          process.stderr.write(`Error: LLM failed to generate agent: ${msg}\n`)
         }
         if (isFullyNonInteractive) process.exit(1)
         throw new UI.CancelledError()
       })
       spinner?.stop(`Agent ${generated.identifier} generated`)
 
-      // Select permissions to allow
       let selected: string[]
       if (perms !== undefined) {
         selected = perms ? perms.split(",").map((t) => t.trim()) : AVAILABLE_PERMISSIONS
@@ -167,7 +217,6 @@ const AgentCreateCommand = effectCmd({
         selected = result
       }
 
-      // Get mode
       let mode: AgentMode
       if (cliMode) {
         mode = cliMode
@@ -197,7 +246,6 @@ const AgentCreateCommand = effectCmd({
         mode = modeResult
       }
 
-      // Build permissions config — deny anything not explicitly selected.
       const permissions: Record<string, "deny"> = {}
       for (const permission of AVAILABLE_PERMISSIONS) {
         if (!selected.includes(permission)) {
@@ -205,7 +253,6 @@ const AgentCreateCommand = effectCmd({
         }
       }
 
-      // Build frontmatter
       const frontmatter: {
         description: string
         mode: AgentMode
@@ -218,7 +265,6 @@ const AgentCreateCommand = effectCmd({
         frontmatter.permission = permissions
       }
 
-      // Write file
       const content = matter.stringify(generated.systemPrompt, frontmatter)
       const filePath = path.join(targetPath, `${generated.identifier}.md`)
 
@@ -249,18 +295,13 @@ const AgentListCommand = effectCmd({
   command: "list",
   describe: "list all available agents",
   handler: Effect.fn("Cli.agent.list")(function* () {
-    const { Agent } = yield* Effect.promise(() => import("../../agent/agent"))
-    const agents = yield* Agent.Service.use((svc) => svc.list())
-    const sortedAgents = agents.sort((a, b) => {
-      if (a.native !== b.native) {
-        return a.native ? -1 : 1
-      }
-      return a.name.localeCompare(b.name)
-    })
+    const agentsSvc = yield* AgentV2.Service
+    const agents = yield* agentsSvc.all()
+    const sortedAgents = [...agents].sort((a, b) => a.id.localeCompare(b.id))
 
     for (const agent of sortedAgents) {
-      process.stdout.write(`${agent.name} (${agent.mode})` + EOL)
-      process.stdout.write(`  ${JSON.stringify(agent.permission, null, 2)}` + EOL)
+      process.stdout.write(`${agent.id} (${agent.mode})` + EOL)
+      process.stdout.write(`  ${JSON.stringify(agent.permissions, null, 2)}` + EOL)
     }
   }),
 })

@@ -78,9 +78,6 @@ jobs:
         include:
           - { runner: ubuntu-24.04, target: x86_64-unknown-linux-gnu }
           - { runner: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu }
-          - { runner: ubuntu-24.04, target: x86_64-unknown-linux-musl }
-          - { runner: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl }
-          - { runner: macos-15-intel, target: x86_64-apple-darwin }
           - { runner: macos-15, target: aarch64-apple-darwin }
           - { runner: windows-2025, target: x86_64-pc-windows-msvc }
           - { runner: windows-11-arm, target: aarch64-pc-windows-msvc }
@@ -88,9 +85,6 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
-      - name: Install musl linker
-        if: contains(matrix.target, 'musl')
-        run: sudo apt-get update && sudo apt-get install -y musl-tools
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
         with:
           workspaces: packages/workflow-script
@@ -100,8 +94,6 @@ jobs:
         working-directory: packages/workflow-script
         env:
           WORKFLOW_TARGET: ${{ matrix.target }}
-          CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER: musl-gcc
-          CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER: musl-gcc
         run: |
           rustup toolchain install stable --profile minimal
           rustup target add --toolchain stable "$WORKFLOW_TARGET"
@@ -138,20 +130,18 @@ jobs:
           pattern: workflow-interpreter-*
           path: workflow-artifacts
           merge-multiple: true
-      - name: Build all CLI targets with embedded web UI
+      - name: Build CLI/TUI targets for npm
         working-directory: packages/apexo
         env:
           NODE_OPTIONS: --max-old-space-size=6144
         run: bun run build --skip-install
-      - name: Prepare CLI archives and npm packages
+      - name: Prepare npm packages
         working-directory: packages/apexo
         run: bun script/package-release.ts
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: cli-release
           path: |
-            packages/apexo/dist/*.zip
-            packages/apexo/dist/*.tar.gz
             packages/apexo/dist/npm/*.tgz
             packages/apexo/dist/npm/manifest.json
           if-no-files-found: error
@@ -163,7 +153,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, macos-15-intel, windows-2025, windows-11-arm]
+        runner: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, windows-2025, windows-11-arm]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
     env:
@@ -177,21 +167,14 @@ jobs:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: cli-release
-          path: packages/apexo/dist
+          path: packages/apexo/dist/npm
       - name: Install packed npm CLI and verify version
         shell: bash
         run: node packages/apexo/script/smoke-release.mjs
-      - name: Verify release metadata and checksum preparation
+      - name: Verify npm manifest
         if: runner.os == 'Linux' && runner.arch == 'X64'
         shell: bash
-        env:
-          RELEASE_TAG: v${{ needs.version.outputs.version }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          mkdir -p artifacts
-          mv "$GITHUB_WORKSPACE/packages/apexo/dist" artifacts/cli
-          bash script/publish-artifacts --prepare-only
-          test -s artifacts/SHA256SUMS
+        run: jq -e --arg version "$APEXO_VERSION" '.version == $version and (.packages | length) == 6' packages/apexo/dist/npm/manifest.json > /dev/null
 
   desktop:
     needs: [version, workflow-interpreter]
@@ -199,14 +182,17 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { runner: macos-15, platform: mac, target: aarch64-apple-darwin }
-          - { runner: ubuntu-24.04, platform: linux, target: x86_64-unknown-linux-gnu }
-          - { runner: windows-2025, platform: win, target: x86_64-pc-windows-msvc }
+          - { runner: macos-15, platform: mac, arch: arm64, target: aarch64-apple-darwin }
+          - { runner: ubuntu-24.04, platform: linux, arch: x64, target: x86_64-unknown-linux-gnu }
+          - { runner: ubuntu-24.04-arm, platform: linux, arch: arm64, target: aarch64-unknown-linux-gnu }
+          - { runner: windows-2025, platform: win, arch: x64, target: x86_64-pc-windows-msvc }
+          - { runner: windows-11-arm, platform: win, arch: arm64, target: aarch64-pc-windows-msvc }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     env:
       APEXO_VERSION: ${{ needs.version.outputs.version }}
       APEXO_CHANNEL: prod
+      APEXO_NPM_PACKAGE: ${{ vars.NPM_PACKAGE || 'apexo-code' }}
       APEXO_UNSIGNED: "1"
       NODE_OPTIONS: --max-old-space-size=6144
       CSC_IDENTITY_AUTO_DISCOVERY: "false"
@@ -229,10 +215,22 @@ jobs:
         run: bun run build
       - name: Package Desktop
         working-directory: packages/desktop
-        run: bun run package:${{ matrix.platform }} --publish never
+        run: bun run package:${{ matrix.platform }} --${{ matrix.arch }} --publish never
+      - name: Verify release metadata and checksum preparation
+        if: runner.os == 'Linux' && runner.arch == 'X64'
+        shell: bash
+        env:
+          RELEASE_TAG: v${{ needs.version.outputs.version }}
+          GH_REPO: ${{ github.repository }}
+          APEXO_NPM_PACKAGE: ${{ vars.NPM_PACKAGE || 'apexo-code' }}
+        run: |
+          mkdir -p artifacts/desktop
+          cp packages/desktop/dist/*.AppImage packages/desktop/dist/*.deb packages/desktop/dist/*.rpm artifacts/desktop/
+          bash script/publish-artifacts --prepare-only
+          test -s artifacts/SHA256SUMS
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: desktop-${{ matrix.platform }}
+          name: desktop-${{ matrix.platform }}-${{ matrix.arch }}
           path: |
             packages/desktop/dist/*.dmg
             packages/desktop/dist/*.zip
@@ -254,18 +252,15 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
       RELEASE_TAG: ${{ github.ref_name }}
+      APEXO_NPM_PACKAGE: ${{ vars.NPM_PACKAGE || 'apexo-code' }}
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          name: cli-release
-          path: artifacts/cli
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           pattern: desktop-*
           path: artifacts/desktop
           merge-multiple: true
-      - name: Create release and upload verified artifacts
+      - name: Create release and upload verified desktop artifacts
         shell: bash
         run: bash script/publish-artifacts
 
@@ -284,7 +279,7 @@ jobs:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: cli-release
-          path: packages/apexo/dist
+          path: packages/apexo/dist/npm
       - name: Configure optional npm token
         shell: bash
         run: |

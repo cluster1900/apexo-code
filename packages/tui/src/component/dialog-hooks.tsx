@@ -8,7 +8,7 @@ export function DialogHooks(props: { sessionID: string }) {
   const sdk = useSDK()
   const theme = useTheme()
   const dialog = useDialog()
-  const api = async () => ((await sdk.transport()).kind === "native" ? sdk.client.v2.hooks : sdk.client.hooks)
+  const api = async () => sdk.client.v2.hooks
   createEffect(() => dialog.setSize("large"))
   return (
     <HooksBrowser

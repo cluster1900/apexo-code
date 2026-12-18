@@ -7,26 +7,6 @@ import { permissionAlwaysLines } from "../../src/cli/cmd/run/permission.shared"
 import { Event } from "@apexo/schema/event"
 import { SessionID } from "@apexo/schema/session-id"
 
-for (const status of [401, 403, 500]) {
-  test(`protocol selection preserves HTTP ${status} without native fallback`, async () => {
-    const requests: string[] = []
-    const server = Bun.serve({
-      port: 0,
-      fetch(request) {
-        requests.push(new URL(request.url).pathname)
-        return new Response("unavailable", { status })
-      },
-    })
-    try {
-      const client = createApexoClient({ baseUrl: server.url.href })
-      await expect(sessionTransport(client)(new AbortController().signal)).rejects.toThrow("Could not determine")
-      expect(requests).toEqual(["/global/health"])
-    } finally {
-      await server.stop(true)
-    }
-  })
-}
-
 test("native selection stays native after missing Session and refuses a missing creation directory", async () => {
   const requests: string[] = []
   const server = Bun.serve({
@@ -34,7 +14,6 @@ test("native selection stays native after missing Session and refuses a missing 
     fetch(request) {
       const path = new URL(request.url).pathname
       requests.push(path)
-      if (path === "/api/health") return Response.json({ healthy: true, version: "test" })
       return new Response("missing", { status: 404 })
     },
   })
@@ -42,11 +21,10 @@ test("native selection stays native after missing Session and refuses a missing 
     const client = createApexoClient({ baseUrl: server.url.href })
     const transport = await sessionTransport(client)(new AbortController().signal)
     expect(transport.kind).toBe("native")
-    if (transport.kind !== "native") throw new Error("Expected native transport")
     await expect(transport.get(SessionID.create())).rejects.toBeDefined()
     await expect(transport.create()).rejects.toThrow("directory is required")
-    expect(requests).toHaveLength(3)
-    expect(requests[2]).toStartWith("/api/session/")
+    expect(requests).toHaveLength(1)
+    expect(requests[0]).toStartWith("/api/session/")
   } finally {
     await server.stop(true)
   }
@@ -150,8 +128,8 @@ for (const direction of ["owner", "call"] as const) {
   })
 }
 
-for (const mode of ["native", "compatibility"] as const) {
-  test(`explicit ${mode} choice is cached and never probes or changes after a failed operation`, async () => {
+for (const mode of ["native", "auto"] as const) {
+  test(`${mode} selection returns cached native transport without health probes`, async () => {
     const requests: string[] = []
     const server = Bun.serve({
       port: 0,
@@ -164,95 +142,14 @@ for (const mode of ["native", "compatibility"] as const) {
       const client = createApexoClient({ baseUrl: server.url.href })
       const select = sessionTransport(client, undefined, mode, undefined, SessionID.create())
       const owner = new AbortController()
-      const first = await select(owner.signal)
-      expect(first.kind).toBe(mode)
+      const [first, second] = await Promise.all([select(owner.signal), select(owner.signal)])
+      expect(first.kind).toBe("native")
+      expect(second).toBe(first)
       expect(requests).toEqual([])
       const id = SessionID.create()
-      await expect(
-        first.kind === "native" ? first.get(id) : first.client.session.get({ sessionID: id }, { throwOnError: true }),
-      ).rejects.toBeDefined()
+      await expect(first.get(id)).rejects.toBeDefined()
       expect(await select(owner.signal)).toBe(first)
-      expect(requests).toEqual([mode === "native" ? `/api/session/${id}` : `/session/${id}`])
-    } finally {
-      await server.stop(true)
-    }
-  })
-}
-
-test("auto still selects compatibility on a mixed server and shares the selection", async () => {
-  const requests: string[] = []
-  const server = Bun.serve({
-    port: 0,
-    fetch(request) {
-      requests.push(new URL(request.url).pathname)
-      return Response.json({ healthy: true, version: "test" })
-    },
-  })
-  try {
-    const client = createApexoClient({ baseUrl: server.url.href })
-    const select = sessionTransport(client)
-    const signal = new AbortController().signal
-    const [first, second] = await Promise.all([select(signal), select(signal)])
-    expect(first.kind).toBe("compatibility")
-    expect(second).toBe(first)
-    expect(requests).toEqual(["/global/health"])
-  } finally {
-    await server.stop(true)
-  }
-})
-
-for (const origin of ["native", "legacy", "missing"] as const) {
-  test(`mixed-host auto selection uses canonical history for an existing ${origin} Session`, async () => {
-    const requests: string[] = []
-    const sessionID = SessionID.create()
-    const server = Bun.serve({
-      port: 0,
-      fetch(request) {
-        const url = new URL(request.url)
-        requests.push(url.pathname)
-        if (url.pathname === "/global/health") return Response.json({ healthy: true, version: "test" })
-        expect(url.searchParams.get("limit")).toBe("1")
-        if (origin === "missing") return new Response("missing", { status: 404 })
-        return Response.json({ data: origin === "native" ? [{ type: "session.next.prompt.admitted" }] : [] })
-      },
-    })
-    try {
-      const select = sessionTransport(
-        createApexoClient({ baseUrl: server.url.href }),
-        undefined,
-        "auto",
-        undefined,
-        sessionID,
-      )
-      const signal = new AbortController().signal
-      const [first, second] = await Promise.all([select(signal), select(signal)])
-      expect(first.kind).toBe(origin === "native" ? "native" : "compatibility")
-      expect(second).toBe(first)
-      expect(requests).toEqual(["/global/health", `/api/session/${sessionID}/history`])
-    } finally {
-      await server.stop(true)
-    }
-  })
-}
-
-for (const status of [401, 403, 500]) {
-  test(`mixed-host Session history HTTP ${status} cannot silently select compatibility`, async () => {
-    const server = Bun.serve({
-      port: 0,
-      fetch(request) {
-        if (new URL(request.url).pathname === "/global/health") return Response.json({ healthy: true, version: "test" })
-        return new Response("unavailable", { status })
-      },
-    })
-    try {
-      const select = sessionTransport(
-        createApexoClient({ baseUrl: server.url.href }),
-        undefined,
-        "auto",
-        undefined,
-        SessionID.create(),
-      )
-      await expect(select(new AbortController().signal)).rejects.toBeDefined()
+      expect(requests).toEqual([`/api/session/${id}`])
     } finally {
       await server.stop(true)
     }

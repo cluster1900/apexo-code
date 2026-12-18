@@ -12,21 +12,13 @@
     "bench:test": "bun run script/bench-test-suite.ts",
     "profile:test": "bun run script/profile-test-files.ts",
     "build": "bun run script/build.ts",
-    "dev": "bun run ./src/index.ts",
-    "dev:temporary": "bun run ./src/temporary.ts"
+    "dev": "bun run ./src/index.ts"
   },
   "bin": {
     "apexo": "./bin/apexo"
   },
   "exports": {
     "./*": "./src/*.ts"
-  },
-  "imports": {
-    "#db": {
-      "bun": "./src/storage/db.bun.ts",
-      "node": "./src/storage/db.node.ts",
-      "default": "./src/storage/db.bun.ts"
-    }
   },
   "devDependencies": {
     "@babel/core": "7.28.4",

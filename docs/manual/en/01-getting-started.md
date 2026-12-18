@@ -65,6 +65,8 @@ The Desktop App includes everything it needs built in—you do **not** need to i
 | **Linux (Fedora / RHEL x64)** | `apexo-desktop-linux-x86_64.rpm` | Run `sudo dnf install ./apexo-desktop-linux-x86_64.rpm` |
 | **Linux (Portable x64)** | `apexo-desktop-linux-x86_64.AppImage` | Right-click → Properties → Allow executing (or `chmod +x`), then open |
 
+For Windows and Linux ARM64, see the [complete installer list](../../installation.md#install-desktop).
+
 > [!NOTE]
 > **First-time security popups on macOS and Windows are normal.**
 > Current macOS Desktop builds use an ad-hoc signature (not Apple notarized), and Windows builds do not yet have a paid publisher certificate.
@@ -72,28 +74,12 @@ The Desktop App includes everything it needs built in—you do **not** need to i
 > - **Windows:** If Windows SmartScreen appears, click **More info → Run anyway** after verifying the download source.
 > - Want extra peace of mind? You can verify your file's SHA-256 checksum against the `SHA256SUMS` file in the same release (see the [detailed installation guide](../../installation.md)).
 
-**Updating Desktop later:** The Desktop App does not auto-update yet. To upgrade later, check **Help → Check for Updates...** and download/install the newer version from GitHub Releases (your saved sessions and settings are preserved).
+Desktop checks for updates automatically. To check manually, choose **Help → Check for Updates...**.
 
 ---
 
 ### Option B: Install the Terminal UI (TUI / CLI)
 
-Choose **one** of these three methods:
-
-#### Method 1: Quick Install Script (macOS & Linux — no Node.js required)
-Open your **Terminal** app and paste:
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/cluster1900/apexo-code/main/install | bash
-```
-
-Close and reopen your terminal, then check that it works:
-
-```bash
-apexo --version
-```
-
-#### Method 2: Install via npm (macOS, Linux & Windows)
 If you have [Node.js 22 or newer](https://nodejs.org/) installed:
 
 ```bash
@@ -104,10 +90,7 @@ apexo --version
 > [!WARNING]
 > Do **not** add `--omit=optional` when running `npm install -g apexo-code` — Apexo uses optional dependencies to download the right binary for your operating system and CPU.
 
-#### Method 3: Standalone Download (No Node.js, works on Windows too)
-Download the matching `apexo-<os>-<arch>` archive from [GitHub Releases](https://github.com/cluster1900/apexo-code/releases/latest) (for example, `apexo-windows-x64.zip` or `apexo-darwin-arm64.zip`), extract it, and keep **both** executables (`apexo` and `apexo-workflow-script`) together in the same folder added to your `PATH`.
-
-For full platform tables, PowerShell commands, `PATH` troubleshooting, and building from source, see the [detailed installation guide](../../installation.md).
+See the [installation guide](../../installation.md) for the full platform list and help with your `PATH`.
 
 ---
 

@@ -11,7 +11,19 @@
 //     → stream.ts bridges to footer API
 //       → footer.ts queues commits and patches the footer view
 //         → OpenTUI split-footer renderer writes to terminal
-import type { ApexoClient, PermissionRequest, QuestionRequest, ToolPart } from "@apexo/sdk/v2"
+import type {
+  Agent,
+  ApexoClient,
+  Command,
+  FilePartInput,
+  AgentPartInput,
+  SubtaskPartInput,
+  TextPartInput,
+  PermissionRequest,
+  Provider,
+  QuestionRequest,
+  ToolPart,
+} from "@apexo/sdk/v2"
 import type { TuiConfig } from "@apexo/tui/config"
 
 export type RunFilePart = {
@@ -21,20 +33,21 @@ export type RunFilePart = {
   mime: string
 }
 
-type PromptModel = Parameters<ApexoClient["session"]["prompt"]>[0]["model"]
-type PromptInput = Parameters<ApexoClient["session"]["prompt"]>[0]
+type PromptModel = {
+  providerID: string
+  modelID: string
+}
 
-export type RunPromptPart = NonNullable<PromptInput["parts"]>[number]
+export type RunPromptPart = TextPartInput | FilePartInput | AgentPartInput | SubtaskPartInput
 
-export type RunCommand = NonNullable<Awaited<ReturnType<ApexoClient["command"]["list"]>>["data"]>[number]
+export type RunCommand = Command
 
-type LegacyProvider = NonNullable<Awaited<ReturnType<ApexoClient["provider"]["list"]>>["data"]>["all"][number]
 export type RunProvider =
-  | LegacyProvider
+  | Provider
   | {
       id: string
       name: string
-      models: Record<string, Pick<LegacyProvider["models"][string], "id" | "name" | "status" | "variants" | "limit">>
+      models: Record<string, Pick<Provider["models"][string], "id" | "name" | "status" | "variants" | "limit">>
     }
 
 export type RunPrompt = {
@@ -55,12 +68,15 @@ export type FooterQueuedPrompt = {
   prompt: RunPrompt
 }
 
-type LegacyAgent = NonNullable<Awaited<ReturnType<ApexoClient["app"]["agents"]>>["data"]>[number]
-export type RunAgent = LegacyAgent | Pick<LegacyAgent, "name" | "description" | "mode" | "hidden" | "color" | "model">
+export type RunAgent = Agent | Pick<Agent, "name" | "description" | "mode" | "hidden" | "color" | "model">
 
-type RunResourceMap = NonNullable<Awaited<ReturnType<ApexoClient["experimental"]["resource"]["list"]>>["data"]>
-
-export type RunResource = RunResourceMap[string]
+export type RunResource = {
+  name: string
+  uri: string
+  description?: string
+  mimeType?: string
+  client: string
+}
 
 export type RunInput = {
   native?: import("@apexo/tui/transport/native-session").NativeSessionTransport
@@ -338,11 +354,23 @@ export type FooterEvent =
       state: FooterSubagentState
     }
 
-export type PermissionReply = Parameters<ApexoClient["permission"]["reply"]>[0] & { sessionID?: string }
+export type PermissionReply = {
+  requestID: string
+  reply: "once" | "always" | "reject"
+  message?: string
+  sessionID?: string
+}
 
-export type QuestionReply = Parameters<ApexoClient["question"]["reply"]>[0] & { sessionID?: string }
+export type QuestionReply = {
+  requestID: string
+  answers?: Array<Array<string>>
+  sessionID?: string
+}
 
-export type QuestionReject = Parameters<ApexoClient["question"]["reject"]>[0] & { sessionID?: string }
+export type QuestionReject = {
+  requestID: string
+  sessionID?: string
+}
 
 export type RunTuiConfig = Pick<TuiConfig.Resolved, "keybinds" | "leader_timeout" | "diff_style" | "status_line">
 

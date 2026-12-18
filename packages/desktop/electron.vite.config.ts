@@ -35,6 +35,7 @@ export default defineConfig({
   main: {
     define: {
       "import.meta.env.APEXO_CHANNEL": JSON.stringify(channel),
+      "import.meta.env.APEXO_NPM_PACKAGE": JSON.stringify(process.env.APEXO_NPM_PACKAGE ?? "apexo-code"),
     },
     build: {
       rollupOptions: {

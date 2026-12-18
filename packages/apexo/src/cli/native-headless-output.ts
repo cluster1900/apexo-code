@@ -112,7 +112,7 @@ export function nativeHeadlessOutput(input: {
         for (const part of item.parts) {
           const key = `${item.info.id}:${part.id}`
           if (part.type === "text" || part.type === "reasoning") {
-            if (part.type === "reasoning" && !input.thinking && input.format !== "streaming-json") continue
+            if (part.type === "reasoning" && !input.thinking && input.format === "default") continue
             if (input.format === "streaming-json") {
               const previous = lengths.get(key) ?? 0
               if (part.text.length > previous)

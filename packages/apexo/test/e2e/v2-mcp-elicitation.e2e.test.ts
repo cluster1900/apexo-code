@@ -1,6 +1,6 @@
 import { expect } from "bun:test"
 import path from "node:path"
-import { Config, ConfigProvider, Effect, Layer, Schema } from "effect"
+import { ConfigProvider, Effect, Layer, Schema } from "effect"
 import { NodeHttpServer, NodeServices } from "@effect/platform-node"
 import { HttpClient, HttpClientRequest, HttpRouter, HttpServer } from "effect/unstable/http"
 import { layerWebSocketConstructorGlobal } from "effect/unstable/socket/Socket"
@@ -8,7 +8,6 @@ import { Session } from "@apexo/schema/session"
 import { SessionMessage } from "@apexo/schema/session-message"
 import { McpTools } from "@apexo/core/mcp-tools"
 import { createRoutes } from "@apexo/server/routes"
-import { HttpApiApp } from "@/server/routes/instance/httpapi/server"
 import { Apexo } from "../../../client/src/effect"
 import { TestInstance } from "../fixture/fixture"
 import { TestLLMServer } from "../lib/llm-server"
@@ -19,16 +18,9 @@ const post = (url: string, body: unknown) =>
 const sessionResponse = Schema.Struct({ data: Session.Info })
 const messagesResponse = Schema.Struct({ data: Schema.Array(SessionMessage.Message) })
 const native = HttpRouter.serve(createRoutes(), { disableListenLog: true, disableLogger: true })
-const compatibility: Layer.Layer<never, Config.ConfigError, HttpServer.HttpServer> = HttpRouter.serve(
-  HttpApiApp.routes,
-  {
-    disableListenLog: true,
-    disableLogger: true,
-  },
-)
 
-for (const mixed of [false, true]) {
-  const host = (mixed ? compatibility : native).pipe(
+{
+  const host = native.pipe(
     Layer.provide(HttpServer.layerServices),
     Layer.provide(layerWebSocketConstructorGlobal),
     Layer.provideMerge(NodeHttpServer.layerTest),
@@ -36,7 +28,7 @@ for (const mixed of [false, true]) {
     Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ APEXO_RUNTIME_PROFILE: "grok-build" }))),
   )
   testEffect(Layer.mergeAll(host, TestLLMServer.layer)).instance(
-    `${mixed ? "mixed" : "native"} HTTP discovers nested forms without frontend child metadata and replies only to the owner`,
+    "native HTTP discovers nested forms without frontend child metadata and replies only to the owner",
     () =>
       Effect.gen(function* () {
         const instance = yield* TestInstance

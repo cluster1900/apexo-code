@@ -36,33 +36,18 @@ export function mcpActions(
           return id ? { client, sessionID: id, active: () => sessionID() === id } : undefined
         }
       : undefined,
-    authStart: async (server, signal) => {
-      if ((await protocol(signal)) !== "v2") throw new Error("Native authentication is unavailable")
-      return (await client.v2.mcp.authStart({ server, location: { directory } }, { signal, throwOnError: true })).data
-    },
-    authCancel: async (server, flowID, signal) => {
-      if ((await protocol(signal)) !== "v2") throw new Error("Native authentication is unavailable")
-      return client.v2.mcp.authCancel({ server, flowID, location: { directory } }, { signal, throwOnError: true })
-    },
-    inspect: async (signal) => {
-      const native = (await protocol(signal)) === "v2"
-      const servers = native
-        ? (await client.v2.mcp.status({ location: { directory } }, { signal, throwOnError: true })).data
-        : (await client.mcp.status({ directory }, { signal, throwOnError: true })).data
-      return { native, servers }
-    },
+    authStart: async (server, signal) =>
+      (await client.v2.mcp.authStart({ server, location: { directory } }, { signal, throwOnError: true })).data,
+    authCancel: async (server, flowID, signal) =>
+      client.v2.mcp.authCancel({ server, flowID, location: { directory } }, { signal, throwOnError: true }),
+    inspect: async (signal) => ({
+      native: true,
+      servers: (await client.v2.mcp.status({ location: { directory } }, { signal, throwOnError: true })).data,
+    }),
     manage: async (server, action, signal) => {
-      if ((await protocol(signal)) === "v2") {
-        if (action === "authenticate")
-          return client.v2.mcp.authStart({ server, location: { directory } }, { signal, throwOnError: true })
-        return client.v2.mcp[action]({ server, location: { directory } }, { signal, throwOnError: true })
-      }
-      if (action === "resetPreference") throw new Error("Saved connection choices are only managed by native MCP.")
       if (action === "authenticate")
-        return client.mcp.auth.authenticate({ name: server, directory }, { signal, throwOnError: true })
-      if (action === "disconnect")
-        return client.mcp.disconnect({ name: server, directory }, { signal, throwOnError: true })
-      return client.mcp.connect({ name: server, directory }, { signal, throwOnError: true })
+        return client.v2.mcp.authStart({ server, location: { directory } }, { signal, throwOnError: true })
+      return client.v2.mcp[action]({ server, location: { directory } }, { signal, throwOnError: true })
     },
   }
 }

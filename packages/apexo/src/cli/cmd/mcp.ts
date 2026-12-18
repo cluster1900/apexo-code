@@ -1,97 +1,89 @@
 import { cmd } from "./cmd"
 import { McpServeCommand } from "./mcp-serve"
-import { ConfigV1 } from "@apexo/core/v1/config/config"
 import { CliError, effectCmd, fail } from "../effect-cmd"
-import { Cause } from "effect"
-import { Client } from "@modelcontextprotocol/sdk/client/index.js"
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js"
-import { UnauthorizedError } from "@modelcontextprotocol/sdk/client/auth.js"
-import { LATEST_PROTOCOL_VERSION } from "@modelcontextprotocol/sdk/types.js"
+import { Cause, Effect } from "effect"
 import * as prompts from "@clack/prompts"
 import { UI } from "../ui"
-import { MCP } from "../../mcp"
-import { McpAuth } from "../../mcp/auth"
-import { McpOAuthProvider } from "../../mcp/oauth-provider"
-import { Config } from "@/config/config"
-import { ConfigMCPV1 } from "@apexo/core/v1/config/mcp"
-import { InstanceRef } from "@/effect/instance-ref"
-import { InstallationVersion } from "@apexo/core/installation/version"
-import path from "path"
+import { Config } from "@apexo/core/config"
+import type { ConfigMCP } from "@apexo/core/config/mcp"
+import { Location } from "@apexo/core/location"
+import { MCP } from "@apexo/core/mcp"
+import { McpOAuth } from "@apexo/core/mcp-oauth"
+import { McpOAuthStore } from "@apexo/core/mcp-oauth-store"
 import { Global } from "@apexo/core/global"
-import { modify, applyEdits, parse } from "jsonc-parser"
-import { Filesystem } from "@/util/filesystem"
-import { Effect } from "effect"
 import { LEGACY_APP_DIR_NAME, LEGACY_CONFIG_DIR, LEGACY_CONFIG_NAME } from "@apexo/core/legacy-compat"
+import { rm } from "node:fs/promises"
+import path from "path"
+import { ConfigStore } from "@apexo/core/config-store"
+import { Filesystem } from "@/util/filesystem"
 
-function getAuthStatusIcon(status: MCP.AuthStatus): string {
-  switch (status) {
-    case "authenticated":
-      return "✓"
-    case "expired":
-      return "⚠"
-    case "not_authenticated":
-      return "✗"
+type McpServerConfig = typeof ConfigMCP.Server.Type
+
+function configuredServers(entries: readonly Config.Entry[]) {
+  const servers: Record<string, McpServerConfig> = {}
+  for (const entry of entries) {
+    if (entry.type !== "document") continue
+    for (const [name, cfg] of Object.entries(entry.info.mcp?.servers ?? {})) {
+      servers[name] = cfg
+    }
   }
+  return Object.entries(servers)
 }
 
-function getAuthStatusText(status: MCP.AuthStatus): string {
-  switch (status) {
-    case "authenticated":
-      return "authenticated"
-    case "expired":
-      return "expired"
-    case "not_authenticated":
-      return "not authenticated"
+function isRemoteOAuth(server: McpServerConfig): server is ConfigMCP.Remote {
+  return server.type === "remote" && server.oauth !== false
+}
+
+function getAuthStatusIcon(status: "authenticated" | "expired" | "not_authenticated"): string {
+  if (status === "authenticated") return "✓"
+  if (status === "expired") return "⚠"
+  return "✗"
+}
+
+function getAuthStatusText(status: "authenticated" | "expired" | "not_authenticated"): string {
+  if (status === "authenticated") return "authenticated"
+  if (status === "expired") return "expired"
+  return "not authenticated"
+}
+
+async function resolveConfigPath(baseDir: string, global = false) {
+  const legacy = [`${LEGACY_CONFIG_NAME}.json`, `${LEGACY_CONFIG_NAME}.jsonc`]
+  const candidates = [
+    path.join(baseDir, "apexo.json"),
+    path.join(baseDir, "apexo.jsonc"),
+    ...legacy.map((file) => path.join(baseDir, file)),
+  ]
+
+  if (!global) {
+    candidates.push(
+      path.join(baseDir, ".apexo", "apexo.json"),
+      path.join(baseDir, ".apexo", "apexo.jsonc"),
+      ...legacy.map((file) => path.join(baseDir, LEGACY_CONFIG_DIR, file)),
+    )
   }
+
+  for (const candidate of candidates) {
+    if (await Filesystem.exists(candidate)) {
+      return candidate
+    }
+  }
+
+  return global && path.basename(baseDir) === LEGACY_APP_DIR_NAME ? candidates[2]! : candidates[0]!
 }
 
-type McpEntry = NonNullable<ConfigV1.Info["mcp"]>[string]
-
-type McpConfigured = ConfigMCPV1.Info
-function isMcpConfigured(config: McpEntry): config is McpConfigured {
-  return typeof config === "object" && config !== null && "type" in config
+async function addMcpToConfig(name: string, mcpConfig: Record<string, unknown>, configPath: string) {
+  const text = (await Filesystem.exists(configPath)) ? await Filesystem.readText(configPath) : "{}\n"
+  await Filesystem.write(configPath, ConfigStore.patchConfig(text, { mcp: { [name]: mcpConfig } }))
+  return configPath
 }
 
-type McpRemote = Extract<McpConfigured, { type: "remote" }>
-function isMcpRemote(config: McpEntry): config is McpRemote {
-  return isMcpConfigured(config) && config.type === "remote"
-}
-
-function configuredServers(config: ConfigV1.Info) {
-  return Object.entries(config.mcp ?? {}).filter((entry): entry is [string, McpConfigured] => isMcpConfigured(entry[1]))
-}
-
-function oauthServers(config: ConfigV1.Info) {
-  return configuredServers(config).filter(
-    (entry): entry is [string, McpRemote] => isMcpRemote(entry[1]) && entry[1].oauth !== false,
-  )
-}
-
-function listState() {
-  return Effect.gen(function* () {
-    const cfg = yield* Config.Service
-    const mcp = yield* MCP.Service
-    const config = yield* cfg.get()
-    const statuses = yield* mcp.status()
-    const stored = yield* Effect.all(
-      Object.fromEntries(configuredServers(config).map(([name]) => [name, mcp.hasStoredTokens(name)])),
-      { concurrency: "unbounded" },
-    )
-    return { config, statuses, stored }
-  })
-}
-
-function authState() {
-  return Effect.gen(function* () {
-    const cfg = yield* Config.Service
-    const mcp = yield* MCP.Service
-    const config = yield* cfg.get()
-    const auth = yield* Effect.all(
-      Object.fromEntries(oauthServers(config).map(([name]) => [name, mcp.getAuthStatus(name)])),
-      { concurrency: "unbounded" },
-    )
-    return { config, auth }
-  })
+async function removeMcpFromConfig(name: string, configPath: string) {
+  if (!(await Filesystem.exists(configPath))) return false
+  const text = await Filesystem.readText(configPath)
+  const next = ConfigStore.patchConfig(text, { mcp: { [name]: null } })
+  if (next === text) return false
+  await Filesystem.write(configPath, next)
+  return true
 }
 
 export const McpCommand = cmd({
@@ -118,8 +110,10 @@ export const McpListCommand = effectCmd({
     UI.empty()
     prompts.intro("MCP Servers")
 
-    const { config, statuses, stored } = yield* listState()
-    const servers = configuredServers(config)
+    const cfgSvc = yield* Config.Service
+    const mcp = yield* MCP.Service
+    const servers = configuredServers(yield* cfgSvc.entries())
+    const statuses = yield* mcp.status
 
     if (servers.length === 0) {
       prompts.log.warn("No MCP servers configured")
@@ -129,36 +123,29 @@ export const McpListCommand = effectCmd({
 
     for (const [name, serverConfig] of servers) {
       const status = statuses[name]
-      const hasOAuth = isMcpRemote(serverConfig) && !!serverConfig.oauth
-      const hasStoredTokens = stored[name]
-
-      let statusIcon: string
-      let statusText: string
+      let statusIcon = "○"
+      let statusText = "not initialized"
       let hint = ""
 
-      if (!status) {
-        statusIcon = "○"
-        statusText = "not initialized"
-      } else if (status.status === "connected") {
-        statusIcon = "✓"
-        statusText = "connected"
-        if (hasOAuth && hasStoredTokens) {
-          hint = " (OAuth)"
+      if (status) {
+        if (status.status === "connected") {
+          statusIcon = "✓"
+          statusText = "connected"
+          if (status.authentication?.credentials === "available") hint = " (OAuth)"
+        } else if (status.status === "disabled") {
+          statusIcon = "○"
+          statusText = "disabled"
+        } else if (status.status === "needs_auth") {
+          statusIcon = "⚠"
+          statusText = "needs authentication"
+        } else if (status.status === "failed") {
+          statusIcon = "✗"
+          statusText = "failed"
+          hint = "\n    " + status.error
+        } else {
+          statusIcon = "○"
+          statusText = status.status
         }
-      } else if (status.status === "disabled") {
-        statusIcon = "○"
-        statusText = "disabled"
-      } else if (status.status === "needs_auth") {
-        statusIcon = "⚠"
-        statusText = "needs authentication"
-      } else if (status.status === "needs_client_registration") {
-        statusIcon = "✗"
-        statusText = "needs client registration"
-        hint = "\n    " + status.error
-      } else {
-        statusIcon = "✗"
-        statusText = "failed"
-        hint = "\n    " + status.error
       }
 
       const typeHint = serverConfig.type === "remote" ? serverConfig.url : serverConfig.command.join(" ")
@@ -185,20 +172,14 @@ export const McpAuthCommand = effectCmd({
     UI.empty()
     prompts.intro("MCP OAuth Authentication")
 
-    const { config, auth } = yield* authState()
-    const mcpServers = config.mcp ?? {}
-    const servers = oauthServers(config)
+    const cfgSvc = yield* Config.Service
+    const mcp = yield* MCP.Service
+    const allServers = configuredServers(yield* cfgSvc.entries())
+    const oauthList = allServers.filter((entry): entry is [string, ConfigMCP.Remote] => isRemoteOAuth(entry[1]))
+    const statuses = yield* mcp.status
 
-    if (servers.length === 0) {
+    if (oauthList.length === 0) {
       prompts.log.warn("No OAuth-capable MCP servers configured")
-      prompts.log.info("Remote MCP servers support OAuth by default. Add a remote server in apexo.json:")
-      prompts.log.info(`
-  "mcp": {
-    "my-server": {
-      "type": "remote",
-      "url": "https://example.com/mcp"
-    }
-  }`)
       prompts.outro("Done")
       return
     }
@@ -208,104 +189,69 @@ export const McpAuthCommand = effectCmd({
       if (!process.stdin.isTTY || !process.stdout.isTTY) {
         return yield* fail("MCP server name is required in non-interactive mode.")
       }
-      // Build options with auth status
-      const options = servers.map(([name, cfg]) => {
-        const authStatus = auth[name]
-        const icon = getAuthStatusIcon(authStatus)
-        const statusText = getAuthStatusText(authStatus)
-        const url = cfg.url
+      const options = oauthList.map(([name, cfg]) => {
+        const stored = statuses[name]?.authentication?.credentials === "available"
+        const authStatus = stored ? "authenticated" : "not_authenticated"
         return {
-          label: `${icon} ${name} (${statusText})`,
+          label: `${getAuthStatusIcon(authStatus)} ${name} (${getAuthStatusText(authStatus)})`,
           value: name,
-          hint: url,
+          hint: cfg.url,
         }
       })
-
       const selected = yield* Effect.promise(() =>
         prompts.select({
           message: "Select MCP server to authenticate",
           options,
         }),
       )
-      if (prompts.isCancel(selected)) throw new UI.CancelledError()
+      if (prompts.isCancel(selected)) return yield* Effect.die(new UI.CancelledError())
       serverName = selected
     }
 
-    const serverConfig = mcpServers[serverName]
-    if (!serverConfig) {
-      prompts.log.error(`MCP server not found: ${serverName}`)
-      prompts.outro("Done")
-      return
-    }
-
-    if (!isMcpRemote(serverConfig) || serverConfig.oauth === false) {
+    const match = oauthList.find(([name]) => name === serverName)
+    if (!match) {
       prompts.log.error(`MCP server ${serverName} is not an OAuth-capable remote server`)
       prompts.outro("Done")
       return
     }
 
-    // Check if already authenticated
-    const authStatus = auth[serverName] ?? (yield* MCP.Service.use((mcp) => mcp.getAuthStatus(serverName)))
-    if (authStatus === "authenticated") {
-      const confirm = yield* Effect.promise(() =>
-        prompts.confirm({
-          message: `${serverName} already has valid credentials. Re-authenticate?`,
-        }),
-      )
-      if (prompts.isCancel(confirm) || !confirm) {
-        prompts.outro("Cancelled")
-        return
-      }
-    } else if (authStatus === "expired") {
-      prompts.log.warn(`${serverName} has expired credentials. Re-authenticating...`)
-    }
-
     const spinner = prompts.spinner()
     spinner.start("Starting OAuth flow...")
-
-    yield* MCP.Service.use((mcp) =>
-      mcp.authenticate(serverName, (url) => {
-        spinner.stop("Authorize in your browser:")
-        prompts.log.info(url)
-        spinner.start("Waiting for authorization...")
-      }),
-    ).pipe(
-      Effect.tap((status) =>
-        Effect.sync(() => {
-          if (status.status === "connected") {
-            spinner.stop("Authentication successful!")
-          } else if (status.status === "needs_client_registration") {
-            spinner.stop("Authentication failed", 1)
-            prompts.log.error(status.error)
-            prompts.log.info("Add clientId to your MCP server config:")
-            prompts.log.info(`
-  "mcp": {
-    "${serverName}": {
-      "type": "remote",
-      "url": "${serverConfig.url}",
-      "oauth": {
-        "clientId": "your-client-id",
-        "clientSecret": "your-client-secret"
-      }
-    }
-  }`)
-          } else if (status.status === "failed") {
-            spinner.stop("Authentication failed", 1)
-            prompts.log.error(status.error)
-          } else {
-            spinner.stop("Unexpected status: " + status.status, 1)
-          }
-        }),
-      ),
+    const started = yield* mcp.authStart(serverName).pipe(
       Effect.catchCause((cause) =>
         Effect.sync(() => {
           spinner.stop("Authentication failed", 1)
           const error = Cause.squash(cause)
           prompts.log.error(error instanceof Error ? error.message : String(error))
+          return undefined
         }),
       ),
     )
-
+    if (!started) {
+      prompts.outro("Done")
+      return
+    }
+    spinner.stop("Authorize in your browser:")
+    prompts.log.info(started.authorizationUrl)
+    spinner.start("Waiting for authorization...")
+    const deadline = Date.now() + 300_000
+    while (Date.now() < deadline) {
+      yield* Effect.sleep("500 millis")
+      const next = (yield* mcp.status)[serverName]
+      if (next?.status === "connected") {
+        spinner.stop("Authentication successful!")
+        prompts.outro("Done")
+        return
+      }
+      if (next?.authentication?.flow?.phase === "failed") {
+        spinner.stop("Authentication failed", 1)
+        if (next.authentication.flow.error) prompts.log.error(next.authentication.flow.error)
+        prompts.outro("Done")
+        return
+      }
+    }
+    yield* mcp.authCancel(serverName, started.id).pipe(Effect.catch(() => Effect.void))
+    spinner.stop("Authentication timed out", 1)
     prompts.outro("Done")
   }),
 })
@@ -318,8 +264,12 @@ export const McpAuthListCommand = effectCmd({
     UI.empty()
     prompts.intro("MCP OAuth Status")
 
-    const { config, auth } = yield* authState()
-    const servers = oauthServers(config)
+    const cfgSvc = yield* Config.Service
+    const mcp = yield* MCP.Service
+    const servers = configuredServers(yield* cfgSvc.entries()).filter((entry): entry is [string, ConfigMCP.Remote] =>
+      isRemoteOAuth(entry[1]),
+    )
+    const statuses = yield* mcp.status
 
     if (servers.length === 0) {
       prompts.log.warn("No OAuth-capable MCP servers configured")
@@ -328,12 +278,11 @@ export const McpAuthListCommand = effectCmd({
     }
 
     for (const [name, serverConfig] of servers) {
-      const authStatus = auth[name]
-      const icon = getAuthStatusIcon(authStatus)
-      const statusText = getAuthStatusText(authStatus)
-      const url = serverConfig.url
-
-      prompts.log.info(`${icon} ${name} ${UI.Style.TEXT_DIM}${statusText}\n    ${UI.Style.TEXT_DIM}${url}`)
+      const authStatus =
+        statuses[name]?.authentication?.credentials === "available" ? "authenticated" : "not_authenticated"
+      prompts.log.info(
+        `${getAuthStatusIcon(authStatus)} ${name} ${UI.Style.TEXT_DIM}${getAuthStatusText(authStatus)}\n    ${UI.Style.TEXT_DIM}${serverConfig.url}`,
+      )
     }
 
     prompts.outro(`${servers.length} OAuth-capable server(s)`)
@@ -352,20 +301,15 @@ export const McpLogoutCommand = effectCmd({
     UI.empty()
     prompts.intro("MCP OAuth Logout")
 
-    const config = yield* Config.Service.use((cfg) => cfg.get())
-    const configuredNames = new Set(Object.keys(config.mcp ?? {}))
-    const rawCredentials = yield* McpAuth.Service.use((auth) => auth.all())
-    for (const [name, entry] of Object.entries(rawCredentials)) {
-      if (!configuredNames.has(name) && !entry.tokens) {
-        yield* MCP.Service.use((mcp) => mcp.removeAuth(name))
-        delete rawCredentials[name]
-      }
-    }
-    const credentials = rawCredentials
-    const serverNames = Object.keys(credentials)
+    const cfgSvc = yield* Config.Service
+    const location = yield* Location.Service
+    const global = yield* Global.Service
+    const servers = configuredServers(yield* cfgSvc.entries()).filter((entry): entry is [string, ConfigMCP.Remote] =>
+      isRemoteOAuth(entry[1]),
+    )
 
-    if (serverNames.length === 0) {
-      prompts.log.warn("No MCP OAuth credentials stored")
+    if (servers.length === 0) {
+      prompts.log.warn("No OAuth-capable MCP servers configured")
       prompts.outro("Done")
       return
     }
@@ -378,108 +322,30 @@ export const McpLogoutCommand = effectCmd({
       const selected = yield* Effect.promise(() =>
         prompts.select({
           message: "Select MCP server to logout",
-          options: serverNames.map((name) => {
-            const entry = credentials[name]
-            const hasTokens = !!entry.tokens
-            const hasClient = !!entry.clientInfo
-            let hint = ""
-            if (hasTokens && hasClient) hint = "tokens + client"
-            else if (hasTokens) hint = "tokens"
-            else if (hasClient) hint = "client registration"
-            return {
-              label: name,
-              value: name,
-              hint,
-            }
-          }),
+          options: servers.map(([name, cfg]) => ({ label: name, value: name, hint: cfg.url })),
         }),
       )
-      if (prompts.isCancel(selected)) throw new UI.CancelledError()
+      if (prompts.isCancel(selected)) return yield* Effect.die(new UI.CancelledError())
       serverName = selected
     }
 
-    if (!credentials[serverName]) {
-      prompts.log.error(`No credentials found for: ${serverName}`)
+    const match = servers.find(([name]) => name === serverName)
+    if (!match) {
+      prompts.log.error(`No OAuth server found for: ${serverName}`)
       prompts.outro("Done")
       return
     }
 
-    yield* MCP.Service.use((mcp) => mcp.removeAuth(serverName))
+    const identity = McpOAuth.identity(
+      { directory: location.directory, workspaceID: location.workspaceID },
+      match[0],
+      match[1],
+    )
+    yield* Effect.promise(() => rm(McpOAuthStore.file(global.data, identity), { force: true }))
     prompts.log.success(`Removed OAuth credentials for ${serverName}`)
     prompts.outro("Done")
   }),
 })
-
-async function resolveConfigPath(baseDir: string, global = false) {
-  // Check for existing config files (prefer .jsonc over .json, check .apexo/ subdirectory too)
-  // Apexo names first, then the legacy names from legacy-compat.ts.
-  const legacy = [`${LEGACY_CONFIG_NAME}.json`, `${LEGACY_CONFIG_NAME}.jsonc`]
-  const candidates = [
-    path.join(baseDir, "apexo.json"),
-    path.join(baseDir, "apexo.jsonc"),
-    ...legacy.map((file) => path.join(baseDir, file)),
-  ]
-
-  if (!global) {
-    candidates.push(
-      path.join(baseDir, ".apexo", "apexo.json"),
-      path.join(baseDir, ".apexo", "apexo.jsonc"),
-      ...legacy.map((file) => path.join(baseDir, LEGACY_CONFIG_DIR, file)),
-    )
-  }
-
-  for (const candidate of candidates) {
-    if (await Filesystem.exists(candidate)) {
-      return candidate
-    }
-  }
-
-  // Default to apexo.json if none exist (the legacy file name inside a legacy global config directory)
-  return global && path.basename(baseDir) === LEGACY_APP_DIR_NAME ? candidates[2] : candidates[0]
-}
-
-async function addMcpToConfig(name: string, mcpConfig: ConfigMCPV1.Info, configPath: string) {
-  let text = "{}"
-  if (await Filesystem.exists(configPath)) {
-    const existing = await Filesystem.readText(configPath)
-    if (existing.trim()) text = existing
-  }
-
-  // Use jsonc-parser to modify while preserving comments
-  const edits = modify(text, ["mcp", name], mcpConfig, {
-    formattingOptions: { tabSize: 2, insertSpaces: true },
-  })
-  const result = applyEdits(text, edits)
-
-  await Filesystem.write(configPath, result)
-
-  return configPath
-}
-
-async function removeMcpFromConfig(name: string, configPath: string) {
-  if (!(await Filesystem.exists(configPath))) return false
-  const text = await Filesystem.readText(configPath)
-  if (!text.trim()) return false
-  const parsed = parse(text, [], { allowTrailingComma: true })
-  if (
-    !parsed ||
-    typeof parsed !== "object" ||
-    !("mcp" in parsed) ||
-    !parsed.mcp ||
-    typeof parsed.mcp !== "object" ||
-    !(name in parsed.mcp)
-  ) {
-    return false
-  }
-  const edits = modify(text, ["mcp", name], undefined, {
-    formattingOptions: { tabSize: 2, insertSpaces: true },
-  })
-  if (edits.length === 0) return false
-  const next = applyEdits(text, edits)
-  if (next === text) return false
-  await Filesystem.write(configPath, next)
-  return true
-}
 
 export const McpRemoveCommand = effectCmd({
   command: "remove <name>",
@@ -492,15 +358,12 @@ export const McpRemoveCommand = effectCmd({
       demandOption: true,
     }),
   handler: Effect.fn("Cli.mcp.remove")(function* (args) {
-    const maybeCtx = yield* InstanceRef
-    if (!maybeCtx) return yield* Effect.die("InstanceRef not provided")
-    const ctx = maybeCtx
+    const location = yield* Location.Service
     const [projectConfigPath, globalConfigPath] = yield* Effect.promise(() =>
-      Promise.all([resolveConfigPath(ctx.worktree), resolveConfigPath(Global.Path.config, true)]),
+      Promise.all([resolveConfigPath(location.project.directory), resolveConfigPath(Global.Path.config, true)]),
     )
     const removedProject = yield* Effect.promise(() => removeMcpFromConfig(args.name, projectConfigPath))
     const removedGlobal = yield* Effect.promise(() => removeMcpFromConfig(args.name, globalConfigPath))
-    yield* MCP.Service.use((mcp) => mcp.removeAuth(args.name)).pipe(Effect.catch(() => Effect.void))
     if (!removedProject && !removedGlobal) {
       return yield* fail(`MCP server not found: ${args.name}`)
     }
@@ -533,9 +396,7 @@ export const McpAddCommand = effectCmd({
         array: true,
       }),
   handler: Effect.fn("Cli.mcp.add")(function* (args) {
-    const maybeCtx = yield* InstanceRef
-    if (!maybeCtx) return yield* Effect.die("InstanceRef not provided")
-    const ctx = maybeCtx
+    const location = yield* Location.Service
     yield* Effect.tryPromise({
       try: async () => {
         const command = args["--"] ?? []
@@ -566,7 +427,7 @@ export const McpAddCommand = effectCmd({
             )
           const environment = entries(args.env ?? [], "environment variable")
           const headers = entries(args.header ?? [], "HTTP header")
-          const mcpConfig: ConfigMCPV1.Info = args.url
+          const mcpConfig = args.url
             ? {
                 type: "remote",
                 url: args.url,
@@ -593,30 +454,18 @@ export const McpAddCommand = effectCmd({
         UI.empty()
         prompts.intro("Add MCP server")
 
-        const project = ctx.project
-
-        // Resolve config paths eagerly for hints
         const [projectConfigPath, globalConfigPath] = await Promise.all([
-          resolveConfigPath(ctx.worktree),
+          resolveConfigPath(location.project.directory),
           resolveConfigPath(Global.Path.config, true),
         ])
 
-        // Determine scope
         let configPath = globalConfigPath
-        if (project.vcs === "git") {
+        if (location.vcs?.type === "git") {
           const scopeResult = await prompts.select({
             message: "Location",
             options: [
-              {
-                label: "Current project",
-                value: projectConfigPath,
-                hint: projectConfigPath,
-              },
-              {
-                label: "Global",
-                value: globalConfigPath,
-                hint: globalConfigPath,
-              },
+              { label: "Current project", value: projectConfigPath, hint: projectConfigPath },
+              { label: "Global", value: globalConfigPath, hint: globalConfigPath },
             ],
           })
           if (prompts.isCancel(scopeResult)) throw new UI.CancelledError()
@@ -632,115 +481,73 @@ export const McpAddCommand = effectCmd({
         const type = await prompts.select({
           message: "Select MCP server type",
           options: [
-            {
-              label: "Local",
-              value: "local",
-              hint: "Run a local command",
-            },
-            {
-              label: "Remote",
-              value: "remote",
-              hint: "Connect to a remote URL",
-            },
+            { label: "Local", value: "local", hint: "Run a local command" },
+            { label: "Remote", value: "remote", hint: "Connect to a remote URL" },
           ],
         })
         if (prompts.isCancel(type)) throw new UI.CancelledError()
 
         if (type === "local") {
-          const command = await prompts.text({
+          const cmdText = await prompts.text({
             message: "Enter command to run",
             placeholder: "e.g., npx -y @modelcontextprotocol/server-filesystem",
             validate: (x) => (x && x.length > 0 ? undefined : "Required"),
           })
-          if (prompts.isCancel(command)) throw new UI.CancelledError()
-
-          const mcpConfig: ConfigMCPV1.Info = {
-            type: "local",
-            command: command.split(" "),
-          }
-
-          await addMcpToConfig(name, mcpConfig, configPath)
+          if (prompts.isCancel(cmdText)) throw new UI.CancelledError()
+          await addMcpToConfig(name, { type: "local", command: cmdText.split(" ") }, configPath)
           prompts.log.success(`MCP server "${name}" added to ${configPath}`)
           prompts.outro("MCP server added successfully")
           return
         }
 
-        if (type === "remote") {
-          const url = await prompts.text({
-            message: "Enter MCP server URL",
-            placeholder: "e.g., https://example.com/mcp",
-            validate: (x) => {
-              if (!x) return "Required"
-              if (x.length === 0) return "Required"
-              const isValid = URL.canParse(x)
-              return isValid ? undefined : "Invalid URL"
-            },
-          })
-          if (prompts.isCancel(url)) throw new UI.CancelledError()
+        const url = await prompts.text({
+          message: "Enter MCP server URL",
+          placeholder: "e.g., https://example.com/mcp",
+          validate: (x) => {
+            if (!x) return "Required"
+            return URL.canParse(x) ? undefined : "Invalid URL"
+          },
+        })
+        if (prompts.isCancel(url)) throw new UI.CancelledError()
 
-          const useOAuth = await prompts.confirm({
-            message: "Does this server require OAuth authentication?",
+        const useOAuth = await prompts.confirm({
+          message: "Does this server require OAuth authentication?",
+          initialValue: false,
+        })
+        if (prompts.isCancel(useOAuth)) throw new UI.CancelledError()
+
+        const mcpConfig: Record<string, unknown> = { type: "remote", url }
+        if (useOAuth) {
+          const hasClientId = await prompts.confirm({
+            message: "Do you have a pre-registered client ID?",
             initialValue: false,
           })
-          if (prompts.isCancel(useOAuth)) throw new UI.CancelledError()
-
-          let mcpConfig: ConfigMCPV1.Info
-
-          if (useOAuth) {
-            const hasClientId = await prompts.confirm({
-              message: "Do you have a pre-registered client ID?",
+          if (prompts.isCancel(hasClientId)) throw new UI.CancelledError()
+          if (hasClientId) {
+            const clientId = await prompts.text({
+              message: "Enter client ID",
+              validate: (x) => (x && x.length > 0 ? undefined : "Required"),
+            })
+            if (prompts.isCancel(clientId)) throw new UI.CancelledError()
+            const hasSecret = await prompts.confirm({
+              message: "Do you have a client secret?",
               initialValue: false,
             })
-            if (prompts.isCancel(hasClientId)) throw new UI.CancelledError()
-
-            if (hasClientId) {
-              const clientId = await prompts.text({
-                message: "Enter client ID",
-                validate: (x) => (x && x.length > 0 ? undefined : "Required"),
-              })
-              if (prompts.isCancel(clientId)) throw new UI.CancelledError()
-
-              const hasSecret = await prompts.confirm({
-                message: "Do you have a client secret?",
-                initialValue: false,
-              })
-              if (prompts.isCancel(hasSecret)) throw new UI.CancelledError()
-
-              let clientSecret: string | undefined
-              if (hasSecret) {
-                const secret = await prompts.password({
-                  message: "Enter client secret",
-                })
-                if (prompts.isCancel(secret)) throw new UI.CancelledError()
-                clientSecret = secret
-              }
-
-              mcpConfig = {
-                type: "remote",
-                url,
-                oauth: {
-                  clientId,
-                  ...(clientSecret && { clientSecret }),
-                },
-              }
-            } else {
-              mcpConfig = {
-                type: "remote",
-                url,
-                oauth: {},
-              }
+            if (prompts.isCancel(hasSecret)) throw new UI.CancelledError()
+            let clientSecret: string | undefined
+            if (hasSecret) {
+              const secret = await prompts.password({ message: "Enter client secret" })
+              if (prompts.isCancel(secret)) throw new UI.CancelledError()
+              clientSecret = secret
             }
+            mcpConfig.oauth = { clientId, ...(clientSecret ? { clientSecret } : {}) }
           } else {
-            mcpConfig = {
-              type: "remote",
-              url,
-            }
+            mcpConfig.oauth = {}
           }
-
-          await addMcpToConfig(name, mcpConfig, configPath)
-          prompts.log.success(`MCP server "${name}" added to ${configPath}`)
         }
 
+        await addMcpToConfig(name, mcpConfig, configPath)
+        prompts.log.success(`MCP server "${name}" added to ${configPath}`)
         prompts.outro("MCP server added successfully")
       },
       catch: (err) => {
@@ -766,177 +573,45 @@ export const McpDebugCommand = effectCmd({
       demandOption: true,
     }),
   handler: Effect.fn("Cli.mcp.debug")(function* (args) {
-    const config = yield* Config.Service.use((cfg) => cfg.get())
+    UI.empty()
+    prompts.intro("MCP OAuth Debug")
+
+    const cfgSvc = yield* Config.Service
     const mcp = yield* MCP.Service
-    const auth = yield* McpAuth.Service
-    const serverConfig = config.mcp?.[args.name]
-    const authInfo =
-      serverConfig && isMcpRemote(serverConfig) && serverConfig.oauth !== false
-        ? yield* Effect.all({
-            authStatus: mcp.getAuthStatus(args.name),
-            entry: auth.get(args.name),
-          })
-        : undefined
-    yield* Effect.promise(async () => {
-      UI.empty()
-      prompts.intro("MCP OAuth Debug")
+    const servers = Object.fromEntries(configuredServers(yield* cfgSvc.entries()))
+    const serverConfig = servers[args.name]
 
-      const serverName = args.name
+    if (!serverConfig) {
+      prompts.log.error(`MCP server not found: ${args.name}`)
+      prompts.outro("Done")
+      process.exitCode = 1
+      return
+    }
+    if (serverConfig.type !== "remote") {
+      prompts.log.error(`MCP server ${args.name} is not a remote server`)
+      prompts.outro("Done")
+      process.exitCode = 1
+      return
+    }
+    if (serverConfig.oauth === false) {
+      prompts.log.warn(`MCP server ${args.name} has OAuth explicitly disabled`)
+      prompts.outro("Done")
+      return
+    }
 
-      if (!serverConfig) {
-        prompts.log.error(`MCP server not found: ${serverName}`)
-        prompts.outro("Done")
-        process.exitCode = 1
-        return
+    const status = (yield* mcp.status)[args.name]
+    prompts.log.info(`Server: ${args.name}`)
+    prompts.log.info(`URL: ${serverConfig.url}`)
+    prompts.log.info(`Status: ${status?.status ?? "unknown"}`)
+    if (status?.authentication) {
+      prompts.log.info(`Stored OAuth credentials: ${status.authentication.credentials === "available" ? "yes" : "no"}`)
+      if (status.authentication.flow) {
+        prompts.log.info(`Auth flow: ${status.authentication.flow.phase}`)
       }
-
-      if (!isMcpRemote(serverConfig)) {
-        prompts.log.error(`MCP server ${serverName} is not a remote server`)
-        prompts.outro("Done")
-        process.exitCode = 1
-        return
-      }
-
-      if (serverConfig.oauth === false) {
-        prompts.log.warn(`MCP server ${serverName} has OAuth explicitly disabled`)
-        prompts.outro("Done")
-        return
-      }
-
-      prompts.log.info(`Server: ${serverName}`)
-      prompts.log.info(`URL: ${serverConfig.url}`)
-
-      const { authStatus, entry } = authInfo!
-      prompts.log.info(`Auth status: ${getAuthStatusIcon(authStatus)} ${getAuthStatusText(authStatus)}`)
-
-      if (entry?.tokens) {
-        prompts.log.info(
-          `  Access token: ${entry.tokens.accessToken.length > 8 ? `${entry.tokens.accessToken.slice(0, 4)}***${entry.tokens.accessToken.slice(-4)}` : "***"}`,
-        )
-        if (entry.tokens.expiresAt) {
-          const expiresDate = new Date(entry.tokens.expiresAt * 1000)
-          const isExpired = entry.tokens.expiresAt < Date.now() / 1000
-          prompts.log.info(`  Expires: ${expiresDate.toISOString()} ${isExpired ? "(EXPIRED)" : ""}`)
-        }
-        if (entry.tokens.refreshToken) {
-          prompts.log.info(`  Refresh token: present`)
-        }
-      }
-      if (entry?.clientInfo) {
-        prompts.log.info(`  Client ID: ${entry.clientInfo.clientId}`)
-        if (entry.clientInfo.clientSecretExpiresAt) {
-          const expiresDate = new Date(entry.clientInfo.clientSecretExpiresAt * 1000)
-          prompts.log.info(`  Client secret expires: ${expiresDate.toISOString()}`)
-        }
-      }
-
-      const spinner = prompts.spinner()
-      spinner.start("Testing connection...")
-
-      // Test basic HTTP connectivity first
-      try {
-        const response = await fetch(serverConfig.url, {
-          method: "POST",
-          headers: {
-            ...serverConfig.headers,
-            "Content-Type": "application/json",
-            Accept: "application/json, text/event-stream",
-          },
-          body: JSON.stringify({
-            jsonrpc: "2.0",
-            method: "initialize",
-            params: {
-              protocolVersion: LATEST_PROTOCOL_VERSION,
-              capabilities: {},
-              clientInfo: { name: "apexo-debug", version: InstallationVersion },
-            },
-            id: 1,
-          }),
-        })
-
-        spinner.stop(`HTTP response: ${response.status} ${response.statusText}`)
-
-        // Check for WWW-Authenticate header
-        const wwwAuth = response.headers.get("www-authenticate")
-        if (wwwAuth) {
-          prompts.log.info(`WWW-Authenticate: ${wwwAuth}`)
-        }
-
-        if (response.status === 401) {
-          prompts.log.info("Initial unauthenticated check returned 401, so this server requires OAuth")
-
-          // Try to discover OAuth metadata
-          const oauthConfig = typeof serverConfig.oauth === "object" ? serverConfig.oauth : undefined
-          const authProvider = new McpOAuthProvider(
-            serverName,
-            serverConfig.url,
-            {
-              clientId: oauthConfig?.clientId,
-              clientSecret: oauthConfig?.clientSecret,
-              scope: oauthConfig?.scope,
-              redirectUri: oauthConfig?.redirectUri,
-            },
-            {
-              onRedirect: async () => {},
-            },
-            auth,
-          )
-
-          prompts.log.info("Testing OAuth flow (without completing authorization)...")
-
-          // Try creating transport with auth provider to trigger discovery
-          const transport = new StreamableHTTPClientTransport(new URL(serverConfig.url), {
-            authProvider,
-            requestInit: serverConfig.headers ? { headers: serverConfig.headers } : undefined,
-          })
-
-          try {
-            const client = new Client({
-              name: "apexo-debug",
-              version: InstallationVersion,
-            })
-            await client.connect(transport)
-            prompts.log.success("Connection successful (already authenticated)")
-            await client.close()
-          } catch (error) {
-            if (error instanceof UnauthorizedError) {
-              prompts.log.info(`OAuth flow triggered: ${error.message}`)
-
-              // Check if dynamic registration would be attempted
-              const clientInfo = await authProvider.clientInformation()
-              if (clientInfo) {
-                prompts.log.info(`Client ID available: ${clientInfo.client_id}`)
-              } else {
-                prompts.log.info("No client ID - dynamic registration will be attempted")
-              }
-            } else {
-              prompts.log.error(`Connection error: ${error instanceof Error ? error.message : String(error)}`)
-            }
-          }
-        } else if (response.status >= 200 && response.status < 300) {
-          prompts.log.success("Server responded successfully (no auth required or already authenticated)")
-          const body = await response.text()
-          try {
-            const json = JSON.parse(body)
-            if (json.result?.serverInfo) {
-              prompts.log.info(`Server info: ${JSON.stringify(json.result.serverInfo)}`)
-            }
-          } catch {
-            // Not JSON, ignore
-          }
-        } else {
-          prompts.log.warn(`Unexpected status: ${response.status}`)
-          const body = await response.text().catch(() => "")
-          if (body) {
-            prompts.log.info(`Response body: ${body.substring(0, 500)}`)
-          }
-        }
-      } catch (error) {
-        spinner.stop("Connection failed", 1)
-        prompts.log.error(`Error: ${error instanceof Error ? error.message : String(error)}`)
-      }
-
-      prompts.outro("Debug complete")
-    })
+    }
+    if (status?.status === "failed" && status.error) {
+      prompts.log.error(status.error)
+    }
+    prompts.outro("Done")
   }),
 })

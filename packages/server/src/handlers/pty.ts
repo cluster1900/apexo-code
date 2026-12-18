@@ -1,4 +1,5 @@
 import { Pty } from "@apexo/core/pty"
+import { Shell } from "@apexo/core/shell"
 import { PtyProtocol } from "@apexo/core/pty/protocol"
 import { PtyTicket } from "@apexo/core/pty/ticket"
 import { Location } from "@apexo/core/location"
@@ -16,6 +17,7 @@ import {
 } from "@apexo/protocol/groups/pty"
 import { response } from "../location"
 import { PtyEnvironment } from "../pty-environment"
+import { WebSocketTracker } from "../websocket-tracker"
 
 const ticketScope = Effect.gen(function* () {
   const location = yield* Location.Service
@@ -32,7 +34,14 @@ export const PtyHandler = HttpApiBuilder.group(Api, "server.pty", (handlers) =>
       .handle(
         "pty.list",
         Effect.fn(function* () {
-          return yield* response((yield* Pty.Service).list())
+          const pty = yield* Pty.Service
+          return yield* response(pty.list())
+        }),
+      )
+      .handle(
+        "pty.shells",
+        Effect.fn(function* () {
+          return yield* response(Effect.promise(() => Shell.list()))
         }),
       )
       .handle(
@@ -173,9 +182,14 @@ export const PtyHandler = HttpApiBuilder.group(Api, "server.pty", (handlers) =>
                 Effect.catch(() => Effect.void),
               )
 
+          const registered = yield* WebSocketTracker.register(write(WebSocketTracker.SERVER_CLOSING_EVENT()))
+          if (!registered) {
+            yield* closeAccepted(WebSocketTracker.SERVER_CLOSING_EVENT())
+            return HttpServerResponse.empty()
+          }
+
           // Outbound frames flow through one queue drained by a single writer so replay, live
           // output, and the close frame keep their order.
-          // TODO: Integrate graceful-shutdown socket tracking before clients migrate to this route.
           const outbox = yield* Queue.unbounded<string | Uint8Array | Socket.CloseEvent>()
           const attachment = yield* pty
             .attach(ctx.params.ptyID, {

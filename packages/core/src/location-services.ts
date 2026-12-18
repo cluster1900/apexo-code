@@ -31,6 +31,7 @@ import { McpElicitation } from "./mcp-elicitation"
 import { LSP } from "./lsp"
 import { Policy } from "./policy"
 import { ProjectCopy } from "./project/copy"
+import { ProjectCopyName } from "./project/copy-name"
 import { Pty } from "./pty"
 import { QuestionV2 } from "./question"
 import { Reference } from "./reference"
@@ -44,6 +45,8 @@ import { SessionTodo } from "./session/todo"
 import { SkillV2 } from "./skill"
 import { SkillGuidance } from "./skill/guidance"
 import { Snapshot } from "./snapshot"
+import { Vcs } from "./vcs"
+import { WorktreeV2 } from "./worktree"
 import { SystemContextBuiltIns } from "./system-context/builtins"
 import { SystemContextRegistry } from "./system-context/registry"
 import { BuiltInTools } from "./tool/builtins"
@@ -74,6 +77,7 @@ export const locationServices = LayerNode.group([
   LSP.node,
   ProjectCopy.node,
   ProjectCopy.refreshNode,
+  ProjectCopyName.node,
   FileSystemSearch.node,
   FileSystem.node,
   Watcher.node,
@@ -105,6 +109,8 @@ export const locationServices = LayerNode.group([
   SessionRunnerModel.node,
   WorkflowSources.node,
   Snapshot.node,
+  Vcs.node,
+  WorktreeV2.node,
   SessionRunnerLLM.node,
 ])
 

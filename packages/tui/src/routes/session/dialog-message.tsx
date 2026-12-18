@@ -30,9 +30,10 @@ export function DialogMessage(props: {
             const msg = message()
             if (!msg) return
 
-            void sdk.client.session.revert({
+            void sdk.client.v2.session.revert.stage({
               sessionID: props.sessionID,
               messageID: msg.id,
+              files: true,
             })
 
             if (props.setPrompt) {

@@ -1,60 +1,9 @@
 import { afterEach, describe, expect, mock, spyOn, test } from "bun:test"
-import { ApexoClient, type Provider } from "@apexo/sdk/v2"
 import type { Resolved } from "@apexo/tui/config"
 import { TuiConfig } from "@/config/tui"
-import { resolveDiffStyle, resolveModelInfo, resolveRunTuiConfig } from "@/cli/cmd/run/runtime.boot"
+import { resolveDiffStyle, resolveNativeModelInfo, resolveRunTuiConfig } from "@/cli/cmd/run/runtime.boot"
 import { createTuiResolvedConfig } from "../../fixture/tui-runtime"
-
-function model(id: string, providerID: string, context: number, variants?: Record<string, Record<string, never>>) {
-  return {
-    id,
-    providerID,
-    api: {
-      id: providerID,
-      url: `https://${providerID}.test`,
-      npm: `@ai-sdk/${providerID}`,
-    },
-    name: id,
-    capabilities: {
-      temperature: true,
-      reasoning: true,
-      attachment: true,
-      toolcall: true,
-      input: {
-        text: true,
-        audio: false,
-        image: false,
-        video: false,
-        pdf: false,
-      },
-      output: {
-        text: true,
-        audio: false,
-        image: false,
-        video: false,
-        pdf: false,
-      },
-      interleaved: false,
-    },
-    cost: {
-      input: 0,
-      output: 0,
-      cache: {
-        read: 0,
-        write: 0,
-      },
-    },
-    limit: {
-      context,
-      output: 8192,
-    },
-    status: "active" as const,
-    options: {},
-    headers: {},
-    release_date: "2026-01-01",
-    variants,
-  }
-}
+import type { RunInput } from "@/cli/cmd/run/types"
 
 function config(input?: {
   leader?: string
@@ -160,123 +109,62 @@ describe("run runtime boot", () => {
     await expect(resolveDiffStyle()).resolves.toBe("auto")
   })
 
-  test("prefers configured providers for model selector data", async () => {
-    const sdk = new ApexoClient()
-    const data: {
-      all: Provider[]
-      default: Record<string, string>
-      connected: string[]
-    } = {
-      all: [
+  test("builds native model selector data from catalog", async () => {
+    const native = {
+      catalog: async () => ({
+        providers: [
+          { id: "openai", name: "OpenAI", disabled: false },
+          { id: "disabled-provider", name: "Disabled", disabled: true },
+        ],
+        models: [
+          {
+            id: "gpt-5",
+            providerID: "openai",
+            name: "GPT-5",
+            enabled: true,
+            status: "active",
+            limit: { context: 128000, output: 8192 },
+            variants: [
+              { id: "high", body: {} },
+              { id: "minimal", body: {} },
+            ],
+          },
+          {
+            id: "hidden-model",
+            providerID: "openai",
+            name: "Hidden",
+            enabled: false,
+            status: "active",
+            limit: { context: 64000, output: 4096 },
+            variants: [],
+          },
+        ],
+      }),
+    } as unknown as NonNullable<RunInput["native"]>
+
+    await expect(resolveNativeModelInfo(native, { providerID: "openai", modelID: "gpt-5" })).resolves.toEqual({
+      providers: [
         {
           id: "openai",
           name: "OpenAI",
-          source: "api",
-          env: [],
-          options: {},
           models: {
-            "gpt-5": model("gpt-5", "openai", 128000, {
-              high: {},
-              minimal: {},
-            }),
-          },
-        },
-        {
-          id: "anthropic",
-          name: "Anthropic",
-          source: "api",
-          env: [],
-          options: {},
-          models: {
-            sonnet: model("sonnet", "anthropic", 200000),
+            "gpt-5": {
+              id: "gpt-5",
+              name: "GPT-5",
+              status: "active",
+              limit: { context: 128000, output: 8192 },
+              variants: {
+                high: {},
+                minimal: {},
+              },
+            },
           },
         },
       ],
-      default: {},
-      connected: [],
-    }
-    const configured = {
-      providers: [data.all[0]!],
-      default: {},
-    }
-    const list = spyOn(sdk.provider, "list").mockImplementation(() =>
-      Promise.resolve({
-        data,
-        error: undefined,
-        request: new Request("https://apexo.test"),
-        response: new Response(),
-      }),
-    )
-    spyOn(sdk.config, "providers").mockImplementation(() =>
-      Promise.resolve({
-        data: configured,
-        error: undefined,
-        request: new Request("https://apexo.test"),
-        response: new Response(),
-      }),
-    )
-
-    await expect(resolveModelInfo(sdk, "/workspace", { providerID: "openai", modelID: "gpt-5" })).resolves.toEqual({
-      providers: configured.providers,
       variants: ["high", "minimal"],
       limits: {
         "openai/gpt-5": 128000,
-      },
-    })
-    expect(list).not.toHaveBeenCalled()
-  })
-
-  test("falls back to provider list when configured providers are unavailable", async () => {
-    const sdk = new ApexoClient()
-    const data: {
-      all: Provider[]
-      default: Record<string, string>
-      connected: string[]
-    } = {
-      all: [
-        {
-          id: "openai",
-          name: "OpenAI",
-          source: "api",
-          env: [],
-          options: {},
-          models: {
-            "gpt-5": model("gpt-5", "openai", 128000, {
-              high: {},
-              minimal: {},
-            }),
-          },
-        },
-        {
-          id: "anthropic",
-          name: "Anthropic",
-          source: "api",
-          env: [],
-          options: {},
-          models: {
-            sonnet: model("sonnet", "anthropic", 200000),
-          },
-        },
-      ],
-      default: {},
-      connected: [],
-    }
-    spyOn(sdk.config, "providers").mockRejectedValue(new Error("boom"))
-    spyOn(sdk.provider, "list").mockImplementation(() =>
-      Promise.resolve({
-        data,
-        error: undefined,
-        request: new Request("https://apexo.test"),
-        response: new Response(),
-      }),
-    )
-
-    await expect(resolveModelInfo(sdk, "/workspace", { providerID: "openai", modelID: "gpt-5" })).resolves.toEqual({
-      providers: data.all,
-      variants: ["high", "minimal"],
-      limits: {
-        "openai/gpt-5": 128000,
-        "anthropic/sonnet": 200000,
+        "openai/hidden-model": 64000,
       },
     })
   })

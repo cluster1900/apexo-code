@@ -42,7 +42,8 @@ import { DialogThemeList } from "./dialog-theme-list"
 import { DialogModel } from "./dialog-model"
 import { DialogAgent } from "./dialog-agent"
 import { DialogProvider as DialogProviderList } from "./dialog-provider"
-import { DialogSessionList, createDialogSessionListQuery } from "./dialog-session-list"
+import { DialogSessionList } from "./dialog-session-list"
+import { terminalSession } from "../transport/native-catalog"
 
 /**
  * Grok Build slash commands (docs/user-guide/04-slash-commands.md) that had no Apexo counterpart.
@@ -150,8 +151,11 @@ export function useGrokCommands() {
     const session = sync.session.get(id)
     if (!session) return
     const file = `.apexo/plans/${session.time.created}-${session.slug}.md`
-    const result = await sdk.client.file.read({ path: file }).catch(() => undefined)
-    let content = result?.data?.type === "text" ? result.data.content : ""
+    const query = sdk.directory ? `?location[directory]=${encodeURIComponent(sdk.directory)}` : ""
+    let content = await sdk
+      .fetch(`${sdk.url.replace(/\/+$/, "")}/api/fs/read/${file}${query}`)
+      .then((res) => (res.ok ? res.text() : ""))
+      .catch(() => "")
     if (!content.trim()) {
       const messages = sync.data.message[id] ?? []
       const planAssistant = [...messages]
@@ -250,7 +254,8 @@ export function useGrokCommands() {
     paths: "Rule paths (~/.claude/rules)",
   }
   const importClaude = async () => {
-    const result = await sdk.client.config.claudeImport.preview()
+    const location = sdk.directory ? { directory: sdk.directory } : undefined
+    const result = await sdk.client.v2.config.claudeImportPreview(location ? { location } : undefined)
     const preview = result.data
     if (!preview) return toast.show({ variant: "error", message: "Failed to read Claude settings" })
     const available = preview.sections.filter((section) => Number(section.count) > 0)
@@ -284,7 +289,10 @@ export function useGrokCommands() {
               return show(option.value)
             }
             if (!chosen.size) return toast.show({ variant: "info", message: "Select at least one section" })
-            const applied = await sdk.client.config.claudeImport.apply({ sections: [...chosen] })
+            const applied = await sdk.client.v2.config.claudeImportApply({
+              ...(location ? { location } : {}),
+              sections: [...chosen],
+            })
             if (!applied.data) return toast.show({ variant: "error", message: "Claude settings import failed" })
             dialog.clear()
             toast.show({
@@ -308,8 +316,8 @@ export function useGrokCommands() {
         message="Delete this session's history? Running work in it is stopped first."
         label="Delete"
         onConfirm={async () => {
-          await sdk.client.session.abort({ sessionID: id }).catch(() => undefined)
-          const result = await sdk.client.session.delete({ sessionID: id })
+          await sdk.interrupt(id).catch(() => undefined)
+          const result = await sdk.client.v2.session.remove({ sessionID: id })
           if (result.error) return toast.show({ variant: "error", message: "Failed to delete session" })
           route.navigate({ type: "home" })
         }}
@@ -397,10 +405,22 @@ export function useGrokCommands() {
         title="Log out of provider"
         options={providers.map((provider) => ({ title: provider.name, value: provider.id }))}
         onSelect={async (option) => {
-          const result = await sdk.client.auth.remove({ providerID: option.value })
+          const location = sdk.directory ? { directory: sdk.directory } : undefined
+          const ok = await sdk.client.v2.integration
+            .get({ integrationID: option.value, location })
+            .then(async (res) => {
+              const ids = (res.data?.data?.connections ?? []).flatMap((c) => (c.type === "credential" ? [c.id] : []))
+              await Promise.all(
+                ids.map((credentialID) =>
+                  sdk.client.v2.credential.remove({ credentialID, location }, { throwOnError: true }),
+                ),
+              )
+              return true
+            })
+            .catch(() => false)
           dialog.clear()
-          if (result.error) return toast.show({ variant: "error", message: "Failed to remove credentials" })
-          await sdk.client.instance.dispose().catch(() => undefined)
+          if (!ok) return toast.show({ variant: "error", message: "Failed to remove credentials" })
+          await sdk.client.v2.location.dispose({ location }).catch(() => undefined)
           toast.show({ variant: "info", message: `Logged out of ${option.title}` })
         }}
       />
@@ -424,7 +444,7 @@ export function useGrokCommands() {
     const usage = contextUsage((sync.data.message[id] ?? []) as Parameters<typeof contextUsage>[0], size)
     if (usage && usage.used > size) {
       toast.show({ variant: "info", message: `Context window set to ${contextWindowLabel(size)}; compacting to fit` })
-      void sdk.client.session.summarize({ sessionID: id, providerID: current.providerID, modelID: current.modelID })
+      void sdk.client.v2.session.compact({ sessionID: id })
       return
     }
     toast.show({ variant: "info", message: `Context window set to ${contextWindowLabel(size)}` })
@@ -460,10 +480,12 @@ export function useGrokCommands() {
     const byID = /^\S+$/u.test(query) ? await sdk.sessionInfo(query).catch(() => undefined) : undefined
     const listed = byID
       ? []
-      : await sdk.client.session.list(createDialogSessionListQuery({ filter: sync.session.query() })).then(
-          (result) => result.data ?? [],
-          () => [],
-        )
+      : await sdk.client.v2.session
+          .list({ directory: sdk.directory, limit: 100, order: "desc" })
+          .then(
+            (result) => (result.data?.data ?? []).map(terminalSession).filter((item) => !item.parentID),
+            () => [],
+          )
     const candidates = [...listed, ...sync.data.session.filter((item) => !item.parentID)]
     // The server list and the synced list overlap; a duplicate would make an exact title look ambiguous.
     const found =
@@ -488,7 +510,7 @@ export function useGrokCommands() {
   const rename = async (title: string) => {
     const id = requireSession()
     if (!id) return
-    const result = await sdk.client.session.update({ sessionID: id, title }).catch(() => undefined)
+    const result = await sdk.client.v2.session.update({ sessionID: id, title }).catch(() => undefined)
     if (!result || result.error) return toast.show({ variant: "error", message: "Failed to rename the session" })
     toast.show({ variant: "info", message: `Session renamed to "${title}"` })
   }
@@ -531,7 +553,7 @@ export function useGrokCommands() {
   const feedback = async (message: string) => {
     const id = requireSession()
     if (!id) return
-    const api = (await sdk.transport()).kind === "native" ? sdk.client.v2.feedback : sdk.client.feedback
+    const api = sdk.client.v2.feedback
     const title = message.split("\n")[0]!.slice(0, 80)
     const saved = await api
       .save({ sessionID: id, feedbackSave: { title, details: message, type: "bug" } }, { throwOnError: true })

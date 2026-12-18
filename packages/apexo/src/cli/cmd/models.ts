@@ -1,9 +1,10 @@
 import { EOL } from "os"
 import { Effect } from "effect"
+import { Catalog } from "@apexo/core/catalog"
 import { ModelsDev } from "@apexo/core/models-dev"
+import { ProviderV2 } from "@apexo/core/provider"
 import { effectCmd, fail } from "../effect-cmd"
 import { UI } from "../ui"
-import { ProviderV2 } from "@apexo/core/provider"
 
 export const ModelsCommand = effectCmd({
   command: "models [provider]",
@@ -24,22 +25,30 @@ export const ModelsCommand = effectCmd({
         type: "boolean",
       }),
   handler: Effect.fn("Cli.models")(function* (args) {
-    const { Provider } = yield* Effect.promise(() => import("@/provider/provider"))
     if (args.refresh) {
-      yield* ModelsDev.Service.use((s) => s.refresh(true))
+      const modelsDev = yield* ModelsDev.Service
+      yield* modelsDev.refresh(true)
       UI.println(UI.Style.TEXT_SUCCESS_BOLD + "Models cache refreshed" + UI.Style.TEXT_NORMAL)
     }
 
-    const provider = yield* Provider.Service
-    const providers = yield* provider.list()
+    const catalog = yield* Catalog.Service
+    const providers = yield* catalog.provider.available()
+    const models = yield* catalog.model.available()
+    const byProvider = new Map<string, typeof models>()
+    for (const provider of providers) {
+      byProvider.set(provider.id, [])
+    }
+    for (const model of models) {
+      const list = byProvider.get(model.providerID)
+      if (list) list.push(model)
+    }
 
     const print = (providerID: ProviderV2.ID, verbose?: boolean) => {
-      const p = providers[providerID]
-      const sorted = Object.entries(p.models)
-        .filter(([, model]) => model.status !== "deprecated")
-        .sort(([a], [b]) => a.localeCompare(b))
-      for (const [modelID, model] of sorted) {
-        process.stdout.write(`${providerID}/${modelID}`)
+      const list = (byProvider.get(providerID) ?? [])
+        .filter((model) => model.status !== "deprecated")
+        .toSorted((a, b) => a.id.localeCompare(b.id))
+      for (const model of list) {
+        process.stdout.write(`${providerID}/${model.id}`)
         process.stdout.write(EOL)
         if (verbose) {
           process.stdout.write(JSON.stringify(model, null, 2))
@@ -50,13 +59,12 @@ export const ModelsCommand = effectCmd({
 
     if (args.provider) {
       const providerID = ProviderV2.ID.make(args.provider)
-      if (!providers[providerID]) return yield* fail(`Provider not found: ${args.provider}`)
+      if (!byProvider.has(providerID)) return yield* fail(`Provider not found: ${args.provider}`)
       print(providerID, args.verbose)
       return
     }
 
-    const ids = Object.keys(providers).sort((a, b) => a.localeCompare(b))
-
+    const ids = [...byProvider.keys()].toSorted((a, b) => a.localeCompare(b))
     for (const providerID of ids) print(ProviderV2.ID.make(providerID), args.verbose)
   }),
 })

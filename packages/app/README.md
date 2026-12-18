@@ -1,6 +1,6 @@
 # Apexo app (`packages/app`)
 
-The SolidJS web UI used by `apexo web` and the Apexo desktop app. The default theme is Grove.
+The SolidJS interface for the Apexo desktop app. The default theme is Grove.
 
 ## Development
 

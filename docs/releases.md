@@ -10,20 +10,20 @@ an explicit version for a build without publishing.
 
 ## Outputs
 
-- CLI archives for macOS, Linux (glibc and musl), and Windows on x64 and arm64,
-  including x64 baseline builds for CPUs without AVX2. Each archive contains both
-  `apexo` and the first-party workflow interpreter.
-- The `apexo-code` npm launcher and twelve optional platform packages. Their
+- **Desktop installers (GitHub Release):** macOS Apple Silicon (`arm64` DMG/ZIP),
+  Windows (`x64` and `arm64` NSIS EXE), and Linux (`x64` and `arm64` AppImage/DEB/RPM),
+  along with `SHA256SUMS`.
+- **TUI / CLI (npm):** the `apexo-code` npm launcher and five optional platform packages
+  (`darwin-arm64`, `windows-x64`, `windows-arm64`, `linux-x64`, `linux-arm64`). Each
+  platform package contains both `apexo` and the first-party workflow interpreter. Their
   versions come from the tag, independently of development workspace versions.
   Consumers need Node.js 22 or newer, without a separate Bun installation.
-- Desktop: macOS arm64 DMG/ZIP, Linux x64 AppImage/DEB/RPM, and Windows x64 NSIS.
-  CLI support for an architecture does not imply a Desktop installer for it.
-- A GitHub Release containing the CLI archives, npm tarballs, Desktop installers,
-  an npm package manifest, and SHA256 checksums. Build-only runs retain these as Actions artifacts.
 
-The release job waits for all six native CLI npm installation smoke tests and
-all three Desktop packaging jobs. It verifies `--version` through the installed
-launcher, including x64 baseline selection, before publishing artifacts.
+The current CLI builds require glibc on Linux and AVX2 on x64. For Intel Macs, musl Linux, or older x64 CPUs without AVX2, use the matching CLI archive from [v1.3.7](https://github.com/cluster1900/apexo-code/releases/tag/v1.3.7). Keep both executables together. New releases distribute the CLI through npm.
+
+The release job waits for all five native CLI npm installation smoke tests and
+all five Desktop packaging jobs. It verifies `--version` through the installed
+launcher before publishing artifacts.
 
 The current automated Desktop builds use `APEXO_UNSIGNED=1`: macOS receives an
 ad-hoc signature without notarization, and Windows receives no publisher
@@ -40,9 +40,8 @@ name, set the repository Actions variable `NPM_PACKAGE`; its platform packages
 use the same name followed by the platform suffix.
 
 For the first publication, use `npm login` with an account that can publish the
-chosen package names. Download the workflow artifacts into `packages/apexo/dist`, or download
-`npm-manifest.json` and all thirteen `.tgz` files from the GitHub Release into
-`packages/apexo/dist/npm`, renaming `npm-manifest.json` to `manifest.json`.
+chosen package names. Download the `cli-release` workflow artifact into
+`packages/apexo/dist/npm` (containing `manifest.json` and all six `.tgz` files).
 Publish the exact tested tarballs with:
 
 ```bash
@@ -59,7 +58,7 @@ manifest, then check a fresh installation before announcing npm availability.
 Do not rebuild or change a version to work around this processing delay.
 
 For subsequent automatic publishing, configure an npm trusted publisher for
-**each of the thirteen packages**, using:
+**each of the six packages**, using:
 
 - GitHub owner: `cluster1900`
 - Repository: `apexo-code`
@@ -113,8 +112,8 @@ GitHub Actions `unit (linux)` and `typecheck` checks before any release build.
 
 ## Recover an upload after a successful build
 
-If a tagged run passed the CLI build, all six CLI installation checks, and all
-three Desktop jobs, but failed during GitHub upload, run **recover release** from
+If a tagged run passed the CLI build, all five CLI installation checks, and all
+five Desktop jobs, but failed during GitHub upload, run **recover release** from
 Actions using the `main` branch. Supply the existing tag and original release
 run ID. For the first release these are `v1.0.0` and `40268896523`.
 
@@ -125,8 +124,7 @@ gh workflow run recover-release.yml --ref main -f tag=v1.0.0 -f run_id=402688965
 ```
 
 Recovery requires the tag to belong to main, its required CI checks to pass,
-and the original tag workflow's ten CLI/Desktop build and installation jobs to
-succeed. It publishes those exact retained artifacts with the current upload
+and the original tag workflow's eleven CLI/Desktop build and installation jobs to
+succeed. It publishes those exact retained Desktop artifacts with the current upload
 helper. It does not rebuild binaries or change the existing tag. Artifacts are
-retained for fourteen days. After GitHub publication, first-time npm publishers
-can download the attached npm manifest/tarballs and follow the npm setup above.
+retained for fourteen days.

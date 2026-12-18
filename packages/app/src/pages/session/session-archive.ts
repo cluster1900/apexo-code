@@ -53,8 +53,8 @@ export function useSessionArchive() {
     const homeSessions = serverSync().homeSessions
     const syncCtx = sync()
 
-    await client.session
-      .update({ sessionID, directory: dir, time: { archived: Date.now() } })
+    await client.v2.session
+      .update({ sessionID, archived: Date.now() }, { throwOnError: true })
       .then(() => {
         syncCtx.set(
           produce((draft) => {
@@ -73,10 +73,16 @@ export function useSessionArchive() {
             {
               label: language.t("common.undo"),
               onClick: () => {
-                void client.session
-                  .update({ sessionID, directory: dir, time: { archived: 0 } })
+                void client.v2.session
+                  .update({ sessionID, archived: 0 }, { throwOnError: true })
                   .then(() => {
                     homeSessions.restore(snapshot)
+                  })
+                  .catch((err) => {
+                    showToast({
+                      title: language.t("common.requestFailed"),
+                      description: errorMessage(err, language.t("common.requestFailed")),
+                    })
                   })
               },
             },

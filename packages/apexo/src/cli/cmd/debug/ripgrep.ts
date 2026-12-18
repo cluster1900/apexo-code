@@ -1,9 +1,9 @@
 import { EOL } from "os"
 import { Effect } from "effect"
+import { Location } from "@apexo/core/location"
 import { Ripgrep } from "@apexo/core/ripgrep"
 import { effectCmd } from "../../effect-cmd"
 import { cmd } from "../cmd"
-import { InstanceRef } from "@/effect/instance-ref"
 
 export const RipgrepCommand = cmd({
   command: "rg",
@@ -30,12 +30,11 @@ const FilesCommand = effectCmd({
         description: "Limit number of results",
       }),
   handler: Effect.fn("Cli.debug.rg.files")(function* (args) {
-    const ctx = yield* InstanceRef
-    if (!ctx) return
+    const location = yield* Location.Service
     const ripgrep = yield* Ripgrep.Service
     const files = yield* ripgrep
       .glob({
-        cwd: ctx.directory,
+        cwd: location.directory,
         pattern: args.glob ?? "**/*",
         limit: args.limit ?? 10_000,
       })
@@ -63,14 +62,13 @@ const SearchCommand = effectCmd({
         description: "Limit number of results",
       }),
   handler: Effect.fn("Cli.debug.rg.search")(function* (args) {
-    const ctx = yield* InstanceRef
-    if (!ctx) return
+    const location = yield* Location.Service
     const ripgrep = yield* Ripgrep.Service
     const results = yield* ripgrep
       .grep({
-        cwd: ctx.directory,
+        cwd: location.directory,
         pattern: args.pattern,
-        include: args.glob?.[0],
+        include: typeof args.glob?.[0] === "string" ? args.glob[0] : undefined,
         limit: args.limit ?? 10_000,
       })
       .pipe(Effect.orDie)

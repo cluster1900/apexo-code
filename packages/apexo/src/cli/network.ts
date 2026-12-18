@@ -1,7 +1,7 @@
 import type { Argv, InferredOptionTypes } from "yargs"
-import { ConfigV1 } from "@apexo/core/v1/config/config"
-import type { Config } from "@/config/config"
+import { ConfigStore } from "@apexo/core/config-store"
 import { Effect } from "effect"
+import { isRecord } from "@/util/record"
 
 const options = {
   port: {
@@ -34,6 +34,16 @@ const options = {
 
 export type NetworkOptions = InferredOptionTypes<typeof options>
 
+type ServerNetworkConfig = {
+  server?: {
+    mdns?: boolean
+    mdnsDomain?: string
+    port?: number
+    hostname?: string
+    cors?: string[]
+  }
+}
+
 export function withNetworkOptions<T>(yargs: Argv<T>) {
   return yargs.options(options)
 }
@@ -53,13 +63,29 @@ function networkArgs() {
   return process.argv.slice(2, separator === -1 ? undefined : separator)
 }
 
+function parseServerConfig(raw: Record<string, unknown>): ServerNetworkConfig {
+  if (!isRecord(raw.server)) return {}
+  const server = raw.server
+  return {
+    server: {
+      ...(typeof server.mdns === "boolean" ? { mdns: server.mdns } : {}),
+      ...(typeof server.mdnsDomain === "string" ? { mdnsDomain: server.mdnsDomain } : {}),
+      ...(typeof server.port === "number" ? { port: server.port } : {}),
+      ...(typeof server.hostname === "string" ? { hostname: server.hostname } : {}),
+      ...(Array.isArray(server.cors)
+        ? { cors: server.cors.filter((item): item is string => typeof item === "string") }
+        : {}),
+    },
+  }
+}
+
 export const resolveNetworkOptions = Effect.fn("Cli.resolveNetworkOptions")(function* (args: NetworkOptions) {
-  const { Config } = yield* Effect.promise(() => import("@/config/config"))
-  const config = yield* Config.Service.use((cfg) => cfg.getGlobal())
-  return resolveNetworkOptionsNoConfig(args, config)
+  const store = yield* ConfigStore.Service
+  const raw = yield* store.getGlobal().pipe(Effect.catch(() => Effect.succeed<Record<string, unknown>>({})))
+  return resolveNetworkOptionsNoConfig(args, parseServerConfig(raw))
 })
 
-export function resolveNetworkOptionsNoConfig(args: NetworkOptions, config?: ConfigV1.Info) {
+export function resolveNetworkOptionsNoConfig(args: NetworkOptions, config?: ServerNetworkConfig) {
   const portExplicitlySet = hasArg("--port")
   const hostnameExplicitlySet = hasArg("--hostname")
   const mdnsExplicitlySet = hasBooleanArg("--mdns")

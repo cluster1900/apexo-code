@@ -1,16 +1,16 @@
 import { Flag } from "@apexo/core/flag/flag"
-import { ConfigV1 } from "@apexo/core/v1/config/config"
-import { SessionV1 } from "@apexo/core/v1/session"
+import { Location } from "@apexo/core/location"
+import { LocationServiceMap } from "@apexo/core/location-service-map"
+import { AbsolutePath } from "@apexo/core/schema"
+import { SessionV2 } from "@apexo/core/session"
+import { WorktreeV2 } from "@apexo/core/worktree"
+import type { ConfigV1 } from "@apexo/core/v1/config/config"
 import { Cause, Duration, Effect, Layer, Scope } from "effect"
 import { TestLLMServer } from "../../lib/llm-server"
-
-import { MessageID, PartID } from "../../../src/session/schema"
 import { call, callAuthProbe, disposeApps } from "./backend"
 import { original, resetExerciseDatabase } from "./environment"
 import { runtime } from "./runtime"
 import type { ActiveScenario, Options, ProjectOptions, Result, Scenario, ScenarioContext, SeededContext } from "./types"
-import { ProviderV2 } from "@apexo/core/provider"
-import { ModelV2 } from "@apexo/core/model"
 
 export function runScenario(options: Options) {
   return (scenario: Scenario) => {
@@ -93,33 +93,17 @@ function withContext<A, E>(
         const scope = yield* Scope.Scope
         const app = yield* Layer.buildWithMemoMap(modules.AppLayer, modules.memoMap, scope)
         yield* trace(options, scenario, `${label} runtime done`)
-        const path = context.dir?.path
-        const instance = path
-          ? yield* trace(options, scenario, `${label} instance load start`).pipe(
-              Effect.andThen(
-                modules.InstanceStore.Service.use((store) => store.load({ directory: path })).pipe(
-                  Effect.provide(app),
-                  Effect.catchCause((cause) =>
-                    Effect.sleep("100 millis").pipe(
-                      Effect.andThen(
-                        modules.InstanceStore.Service.use((store) => store.load({ directory: path })).pipe(
-                          Effect.provide(app),
-                        ),
-                      ),
-                      Effect.catchCause(() => Effect.failCause(cause)),
-                    ),
-                  ),
-                ),
-              ),
-              Effect.tap(() => trace(options, scenario, `${label} instance load done`)),
-            )
-          : undefined
-        const run = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-          effect.pipe(Effect.provideService(modules.InstanceRef, instance), Effect.provide(app))
         const directory = () => {
           if (!context.dir?.path) throw new Error("scenario needs a project directory")
           return context.dir.path
         }
+        const locationRef = () => Location.Ref.make({ directory: AbsolutePath.make(directory()) })
+        const runApp = <A, E, R>(effect: Effect.Effect<A, E, R>) => effect.pipe(Effect.provide(app))
+        const runLocation = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+          Effect.gen(function* () {
+            const locations = yield* LocationServiceMap.Service
+            return yield* effect.pipe(Effect.provide(locations.get(locationRef())))
+          }).pipe(Effect.provide(app))
         const llm = () => {
           if (!context.llm) throw new Error("scenario needs fake LLM")
           return context.llm
@@ -135,55 +119,26 @@ function withContext<A, E>(
               return Bun.write(`${directory()}/${name}`, content)
             }).pipe(Effect.asVoid),
           session: (input) =>
-            run(modules.Session.Service.use((svc) => svc.create({ title: input?.title, parentID: input?.parentID }))),
+            runApp(
+              SessionV2.Service.use((svc) =>
+                svc.create({
+                  location: { directory: AbsolutePath.make(directory()) },
+                  title: input?.title,
+                  parentID: input?.parentID,
+                }),
+              ),
+            ).pipe(Effect.orDie),
           sessionGet: (sessionID) =>
-            run(modules.Session.Service.use((svc) => svc.get(sessionID))).pipe(
+            runApp(SessionV2.Service.use((svc) => svc.get(sessionID))).pipe(
               Effect.catchCause(() => Effect.succeed(undefined)),
             ),
-          project: () =>
-            Effect.sync(() => {
-              if (!instance) throw new Error("scenario needs a project directory")
-              return instance.project
-            }),
-          message: (sessionID, input) =>
-            Effect.gen(function* () {
-              const info: SessionV1.User = {
-                id: MessageID.ascending(),
-                sessionID,
-                role: "user",
-                time: { created: Date.now() },
-                agent: "build",
-                model: {
-                  providerID: ProviderV2.ID.make("test"),
-                  modelID: ModelV2.ID.make("test"),
-                },
-              }
-              const part: SessionV1.TextPart = {
-                id: PartID.ascending(),
-                sessionID,
-                messageID: info.id,
-                type: "text",
-                text: input?.text ?? "hello",
-              }
-              yield* run(
-                modules.Session.Service.use((svc) =>
-                  Effect.gen(function* () {
-                    yield* svc.updateMessage(info)
-                    yield* svc.updatePart(part)
-                  }),
-                ),
-              )
-              return { info, part }
-            }),
-          messages: (sessionID) =>
-            run(modules.Session.Service.use((svc) => svc.messages({ sessionID }).pipe(Effect.orDie))),
-          todos: (sessionID, todos) => run(modules.Todo.Service.use((svc) => svc.update({ sessionID, todos }))),
-          worktree: (input) => run(modules.Worktree.Service.use((svc) => svc.create(input).pipe(Effect.orDie))),
-          worktreeRemove: (directory) =>
-            run(modules.Worktree.Service.use((svc) => svc.remove({ directory })).pipe(Effect.ignore)),
+          project: () => runLocation(Location.Service.use((loc) => Effect.succeed(loc.project))).pipe(Effect.orDie),
+          worktree: (input) =>
+            runLocation(WorktreeV2.Service.use((svc) => svc.create(input))).pipe(Effect.orDie),
+          worktreeRemove: (dir) =>
+            runLocation(WorktreeV2.Service.use((svc) => svc.remove({ directory: dir }))).pipe(Effect.ignore),
           llmText: (value) => Effect.suspend(() => llm().text(value)),
           llmWait: (count) => Effect.suspend(() => llm().wait(count)),
-          tuiRequest: (request) => Effect.sync(() => modules.Tui.submitTuiRequest(request)),
         }
         yield* trace(options, scenario, `${label} seed start`)
         const state = yield* scenario.seed(base)

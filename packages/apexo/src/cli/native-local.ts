@@ -1,6 +1,7 @@
 import path from "node:path"
 import { realpath, stat } from "node:fs/promises"
 import { createApexoClient } from "@apexo/sdk/v2/client"
+import { truthy } from "@apexo/core/flag/flag"
 import { runNativeInteractive } from "./native-interactive"
 import { readPipedStdin, resolveInteractiveStdin } from "./cmd/run/runtime.stdin"
 import { validateSessionPermissionOptions } from "./run-output-options"
@@ -81,7 +82,8 @@ export function validateNativeLocal(input: NativeLocalOptions) {
 }
 
 export async function nativeLocalDirectory(directory?: string) {
-  const resolved = await realpath(path.resolve(process.env.PWD ?? process.cwd(), directory ?? "."))
+  const base = directory ? (process.env.PWD ?? process.cwd()) : process.cwd()
+  const resolved = await realpath(path.resolve(base, directory ?? "."))
   if (!(await stat(resolved)).isDirectory()) throw new Error("Native local startup requires a directory")
   return resolved
 }
@@ -195,6 +197,7 @@ export async function runNativeLocalMini(input: NativeLocalOptions) {
       return await runNativeHeadless({
         sdk: createApexoClient({ baseUrl: "http://apexo.local", fetch: host.fetch, directory }),
         directory,
+        explicitDirectory: input.dir ? directory : undefined,
         session: input.session,
         continue: input.continue,
         fork: input.fork,
@@ -249,9 +252,11 @@ export async function runNativeLocalMini(input: NativeLocalOptions) {
   }
   process.once("SIGTERM", terminate)
   try {
-    const { Effect } = await import("effect")
-    const { RuntimeFlags } = await import("@/effect/runtime-flags")
-    const flags = await Effect.runPromise(RuntimeFlags.Service.pipe(Effect.provide(RuntimeFlags.Service.layer)))
+    const backgroundSubagents =
+      process.env.APEXO_RUNTIME_PROFILE === "grok-build" ||
+      (process.env.APEXO_EXPERIMENTAL_BACKGROUND_SUBAGENTS === undefined
+        ? truthy("APEXO_EXPERIMENTAL")
+        : truthy("APEXO_EXPERIMENTAL_BACKGROUND_SUBAGENTS"))
     return await runNativeInteractive({
       sdk: createApexoClient({ baseUrl: "http://apexo.local", fetch: host.fetch, directory }),
       directory,
@@ -265,7 +270,7 @@ export async function runNativeLocalMini(input: NativeLocalOptions) {
       files: [],
       initialInput,
       thinking: input.thinking ?? false,
-      backgroundSubagents: flags.experimentalBackgroundSubagents,
+      backgroundSubagents,
       replay: input.replay,
       replayLimit: input["replay-limit"],
       sandbox: input.sandbox,

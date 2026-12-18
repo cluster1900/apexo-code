@@ -1,13 +1,12 @@
 import { afterAll, afterEach, describe, expect, test } from "bun:test"
 import { EventV2 } from "@apexo/core/event"
 import { Location } from "@apexo/core/location"
-import { Context, Schema } from "effect"
-import { HttpApiApp } from "../../src/server/routes/instance/httpapi/server"
+import { Schema } from "effect"
+import { Server } from "../../src/server/server"
 import { resetDatabase } from "../fixture/db"
 import { disposeAllInstances, tmpdir } from "../fixture/fixture"
 import { mkdir } from "node:fs/promises"
 
-const context = Context.empty() as Context.Context<unknown>
 const previousDisableWatcher = process.env.APEXO_EXPERIMENTAL_DISABLE_FILEWATCHER
 process.env.APEXO_EXPERIMENTAL_DISABLE_FILEWATCHER = "true"
 
@@ -19,12 +18,11 @@ afterAll(() => {
 function request(route: string, directory: string, init: RequestInit = {}) {
   const headers = new Headers(init.headers)
   headers.set("x-apexo-directory", directory)
-  return HttpApiApp.webHandler().handler(
+  return Server.Default().app.fetch(
     new Request(`http://localhost${route}`, {
       ...init,
       headers,
     }),
-    context,
   )
 }
 
@@ -136,7 +134,11 @@ describe("v2 location HttpApi", () => {
     expect(connected.type).toBe("server.connected")
     expect(connected.location).toBeUndefined()
 
-    const created = await request("/session", publisher.path, { method: "POST" })
+    const created = await request("/api/session", publisher.path, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ location: { directory: publisher.path } }),
+    })
     expect(created.status).toBe(200)
     expect(await readEventType(reader, "session.created")).toMatchObject({
       type: "session.created",

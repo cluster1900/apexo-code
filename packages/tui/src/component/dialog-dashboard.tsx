@@ -165,8 +165,8 @@ export function DialogDashboard(props: { queue: ReturnType<typeof createPromptQu
     if (effect.type === "stop")
       return sdk.interrupt(effect.id).catch((error) => toast.show({ message: errorMessage(error), variant: "error" }))
     if (effect.type === "delete")
-      return sdk.client.session
-        .delete({ sessionID: effect.id }, { throwOnError: true })
+      return sdk.client.v2.session
+        .remove({ sessionID: effect.id }, { throwOnError: true })
         .then(() => toast.show({ message: "Session deleted", variant: "info" }))
         .catch((error) => toast.show({ message: errorMessage(error), variant: "error" }))
     if (effect.type === "permission")
@@ -191,9 +191,16 @@ export function DialogDashboard(props: { queue: ReturnType<typeof createPromptQu
     const model = local.model.current()
     const agent = local.agent.current()
     if (!model || !agent) return toast.show({ message: "Select a model before dispatching", variant: "error" })
-    const created = await sdk.client.session
-      .create({ agent: agent.name, model: { providerID: model.providerID, id: model.modelID } }, { throwOnError: true })
-      .then((result) => result.data)
+    const created = await sdk.client.v2.session
+      .create(
+        {
+          location: { directory: sdk.directory ?? sync.path.directory },
+          agent: agent.name,
+          model: { providerID: model.providerID, id: model.modelID },
+        },
+        { throwOnError: true },
+      )
+      .then((result) => result.data.data)
       .catch((error) => {
         toast.show({ message: errorMessage(error), variant: "error" })
         return undefined
@@ -244,7 +251,7 @@ export function DialogDashboard(props: { queue: ReturnType<typeof createPromptQu
       queue.push(draft)
       return toast.show({ message: "Reply queued", variant: "info" })
     }
-    void deliverPrompt(sdk.client.session, sync.data.command, draft).catch((error) =>
+    void deliverPrompt(sdk.client.v2.session, sync.data.command, draft).catch((error) =>
       toast.show({ title: "Failed to send prompt", message: errorMessage(error), variant: "error" }),
     )
   }

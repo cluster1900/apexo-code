@@ -1,3 +1,4 @@
+import path from "node:path"
 import type { ApexoClient } from "@apexo/sdk/v2/client"
 import { Schema } from "effect"
 import { SessionMessage } from "@apexo/schema/session-message"
@@ -49,6 +50,7 @@ export function validateNativeInputID(input: {
 export async function runNativeHeadless(input: {
   sdk: ApexoClient
   directory?: string
+  explicitDirectory?: string
   session?: string
   continue?: boolean
   fork?: boolean
@@ -113,6 +115,16 @@ export async function runNativeHeadless(input: {
         ? (await transport.list(undefined, AbortSignal.timeout(10000))).data.find((item) => !item.parentID)
         : undefined
     if ((input.continue || input.fork) && !existing) throw new Error("No native Session is available to continue")
+    if (
+      input.fork &&
+      existing &&
+      input.explicitDirectory &&
+      path.resolve(input.explicitDirectory) !== path.resolve(existing.location.directory)
+    ) {
+      throw new Error(
+        `Session ${existing.id} belongs to ${existing.location.directory}, not ${input.explicitDirectory}. Retry with --dir ${existing.location.directory}.`,
+      )
+    }
     const catalog = await transport.catalog(AbortSignal.timeout(10000))
     const agent =
       input.agent ?? existing?.agent ?? catalog.agents.find((item) => item.mode !== "subagent" && !item.hidden)?.id
@@ -142,6 +154,7 @@ export async function runNativeHeadless(input: {
         : existing
       : await transport.create(
           {
+            location: { directory: input.directory ?? catalog.location.directory },
             agent,
             model: selected,
             ...(input.sandbox && input.sandbox !== "off" ? { commandSandbox: input.sandbox } : {}),

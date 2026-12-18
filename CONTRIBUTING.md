@@ -84,13 +84,11 @@ During development, `bun dev` is the local equivalent of the built `apexo` comma
 # Development (from project root)
 bun dev --help           # Show all available commands
 bun dev serve            # Start headless API server
-bun dev web              # Start server + open web interface
 bun dev <directory>      # Start TUI in specific directory
 
 # Production
 apexo --help          # Show all available commands
 apexo serve           # Start headless API server
-apexo web             # Start server + open web interface
 apexo <directory>     # Start TUI in specific directory
 ```
 

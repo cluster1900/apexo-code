@@ -31,6 +31,9 @@ import { useServerSDK } from "@/context/server-sdk"
 import { useSync } from "@/context/sync"
 import { useProviders } from "@/hooks/use-providers"
 import { authTokenFromCredentials } from "@/utils/server"
+import { readFileContent } from "@/utils/file-read"
+import { removeProviderCredentials } from "@/utils/provider-auth"
+import { normalizeSessionInfo } from "@/utils/session"
 import { showToast } from "@/utils/toast"
 import { multiline, setMultiline } from "@apexo/session-ui/v2/prompt-input/multiline"
 import { setVimMode, vimMode } from "@/utils/vim-mode"
@@ -208,10 +211,8 @@ export function useGrokCommands(sessionID: Accessor<string | undefined>) {
     const session = id ? sync().session.get(id) : undefined
     if (!session) return
     const path = `.apexo/plans/${session.time.created}-${session.slug}.md`
-    const result = await sdk()
-      .client.file.read({ path })
-      .catch(() => undefined)
-    const content = result?.data?.type === "text" ? result.data.content : ""
+    const result = await readFileContent(serverSDK().api, { path, directory: sdk().directory }).catch(() => undefined)
+    const content = result?.type === "text" ? result.content : ""
     if (!content.trim()) return text(language.t("grok.plan.view"), [language.t("grok.plan.empty")])
     text(`${language.t("grok.plan.view")} · ${path}`, [
       content.length > 20_000 ? content.slice(0, 20_000) + "\n…" : content,
@@ -239,7 +240,7 @@ export function useGrokCommands(sessionID: Accessor<string | undefined>) {
     const usage = contextUsage(sync().data.message[id] ?? [], size)
     if (usage && usage.used > size) {
       info(language.t("grok.contextWindow.compacting", { size: label }))
-      void sdk().client.session.summarize({ sessionID: id, providerID: current.providerID, modelID: current.modelID })
+      void sdk().client.v2.session.compact({ sessionID: id })
       return
     }
     info(language.t("grok.contextWindow.set", { size: label }))
@@ -269,7 +270,8 @@ export function useGrokCommands(sessionID: Accessor<string | undefined>) {
   // /import-claude: Grok Build's Claude settings import modal. Toggle sections, then import into the global config.
   const sectionTitle = (id: string) => language.t(`grok.importClaude.section.${id}` as never)
   const importClaude = async () => {
-    const preview = (await sdk().client.config.claudeImport.preview()).data
+    const location = sdk().directory ? { directory: sdk().directory } : undefined
+    const preview = (await sdk().client.v2.config.claudeImportPreview(location ? { location } : undefined)).data
     if (!preview) return info(language.t("grok.importClaude.failed"))
     const available = preview.sections.filter((section) => Number(section.count) > 0)
     if (!preview.found || !available.length) return info(language.t("grok.importClaude.none"))
@@ -294,7 +296,8 @@ export function useGrokCommands(sessionID: Accessor<string | undefined>) {
             }
             if (!chosen.size) return info(language.t("grok.importClaude.empty"))
             const result = (
-              await sdk().client.config.claudeImport.apply({
+              await sdk().client.v2.config.claudeImportApply({
+                ...(location ? { location } : {}),
                 sections: [...chosen] as ("permissions" | "env" | "mcp" | "hooks" | "paths")[],
               })
             ).data
@@ -320,7 +323,7 @@ export function useGrokCommands(sessionID: Accessor<string | undefined>) {
     const session = id ? sync().session.get(id) : undefined
     if (!id || !session) return info(language.t("grok.auto.noSession"))
     const listed = await sdk()
-      .client.project.directories({ projectID: session.projectID })
+      .client.v2.project.directories({ projectID: session.projectID })
       .then((result) => result.data ?? [])
       .catch(() => [])
     const targets = listed.filter((item) => item.directory !== session.directory)
@@ -329,7 +332,10 @@ export function useGrokCommands(sessionID: Accessor<string | undefined>) {
     const createWorktree = async () => {
       const context = [session.title].filter(Boolean).join("\n") || undefined
       const named = await sdk()
-        .client.experimental.projectCopy.generateName({ projectID: session.projectID, context }, { throwOnError: true })
+        .client.v2.projectCopy.generateName(
+          { projectID: session.projectID, location: { directory: session.directory }, context },
+          { throwOnError: true },
+        )
         .then((result) => result.data)
       if (!named?.directory) throw new Error("server did not return a worktree location")
       const created = await sdk().client.v2.projectCopy.create(
@@ -344,7 +350,7 @@ export function useGrokCommands(sessionID: Accessor<string | undefined>) {
       )
       const directory = created.data?.directory
       if (!directory) throw new Error("No project copy directory returned")
-      await sdk().client.path.get({ directory }, { throwOnError: true })
+      await sdk().client.v2.location.path({ location: { directory } }, { throwOnError: true })
       return directory
     }
     dialog.show(() => (
@@ -366,16 +372,13 @@ export function useGrokCommands(sessionID: Accessor<string | undefined>) {
             target.value = created
           }
           const status = await sdk()
-            .client.vcs.status({ directory: session.directory })
-            .then((result) => result.data ?? [])
+            .client.v2.vcs.status({ location: { directory: session.directory } })
+            .then((result) => result.data?.data ?? [])
             .catch(() => [])
           const go = async (moveChanges: boolean) => {
             dialog.close()
             const moved = await sdk()
-              .client.experimental.controlPlane.moveSession(
-                { sessionID: id, destination: { directory: target.value }, moveChanges },
-                { throwOnError: true },
-              )
+              .client.v2.session.move({ sessionID: id, directory: target.value, moveChanges }, { throwOnError: true })
               .then(() => true)
               .catch((error: unknown) => {
                 showToast({ title: language.t("grok.move.failed"), description: String(error) })
@@ -383,17 +386,12 @@ export function useGrokCommands(sessionID: Accessor<string | undefined>) {
               })
             if (!moved) return
             await sdk()
-              .client.session.promptAsync({
+              .client.v2.session.prompt({
                 sessionID: id,
-                directory: target.value,
-                noReply: true,
-                parts: [
-                  {
-                    type: "text",
-                    text: `<system-reminder>The user has changed the current working directory to "${target.value}". This is still the same project but at a possibly new location; take this into account when working with any files from now on.</system-reminder>`,
-                    synthetic: true,
-                  },
-                ],
+                resume: false,
+                prompt: {
+                  text: `<system-reminder>The user has changed the current working directory to "${target.value}". This is still the same project but at a possibly new location; take this into account when working with any files from now on.</system-reminder>`,
+                },
               })
               .catch(() => undefined)
             // Session routes are keyed by server + session id, so the open view follows the moved session as-is.
@@ -496,10 +494,8 @@ export function useGrokCommands(sessionID: Accessor<string | undefined>) {
 
   const doctor = async () => {
     const health = await sdk()
-      .client.global.health()
-      .then((result) =>
-        result.data ? `${language.t("grok.doctor.ok")} · ${result.data.version}` : language.t("grok.doctor.down"),
-      )
+      .client.v2.health.get()
+      .then((result) => (result.data ? language.t("grok.doctor.ok") : language.t("grok.doctor.down")))
       .catch(() => language.t("grok.doctor.down"))
     const notifications =
       typeof Notification === "undefined" ? language.t("grok.doctor.unsupported") : Notification.permission
@@ -519,10 +515,12 @@ export function useGrokCommands(sessionID: Accessor<string | undefined>) {
         title={language.t("grok.logout")}
         items={connected.map((provider) => ({ title: provider.name, value: provider.id }))}
         onSelect={async (item) => {
-          const result = await sdk().client.auth.remove({ providerID: item.value })
-          if (result.error) return info(language.t("grok.logout.failed"))
+          const ok = await removeProviderCredentials(sdk().client, item.value)
+            .then(() => true)
+            .catch(() => false)
+          if (!ok) return info(language.t("grok.logout.failed"))
           await sdk()
-            .client.instance.dispose()
+            .client.v2.location.dispose({ location: sdk().directory ? { directory: sdk().directory } : undefined })
             .catch(() => undefined)
           info(language.t("grok.logout.done", { provider: item.title }))
         }}
@@ -532,8 +530,8 @@ export function useGrokCommands(sessionID: Accessor<string | undefined>) {
 
   const resume = async (query = "") => {
     const fetched = await sdk()
-      .client.session.list({ directory: sdk().directory, roots: true })
-      .then((result) => result.data ?? [])
+      .client.v2.session.list({ directory: sdk().directory, limit: 100, order: "desc" })
+      .then((result) => (result.data?.data ?? []).map(normalizeSessionInfo))
       .catch(() => [])
     const byID = new Map(
       [...fetched, ...sync().data.session]
@@ -579,7 +577,7 @@ export function useGrokCommands(sessionID: Accessor<string | undefined>) {
       headers["Content-Type"] = "application/json"
     }
     const fetcher = platform.fetch ?? fetch
-    const response = await fetcher(`${http.url}/local-qwen`, {
+    const response = await fetcher(`${http.url}/api/local-qwen`, {
       method,
       headers,
       body: method === "POST" ? JSON.stringify({ action }) : undefined,
@@ -622,7 +620,7 @@ export function useGrokCommands(sessionID: Accessor<string | undefined>) {
       if (!result) return
       if (action !== "status") {
         await sdk()
-          .client.instance.dispose()
+          .client.v2.location.dispose({ location: sdk().directory ? { directory: sdk().directory } : undefined })
           .catch(() => undefined)
       }
       const plain = result.report.replace(/^###\s+/gm, "").replace(/\*\*/g, "").replace(/`/g, "")

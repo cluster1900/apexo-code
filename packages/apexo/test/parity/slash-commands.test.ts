@@ -20,6 +20,8 @@ const cliOnly: Record<string, string> = {
 const desktopOnly: Record<string, string> = {
   open: "opens files in Desktop editor tabs",
   terminal: "toggles the embedded Desktop terminal panel",
+  workspace: "toggles git worktree workspaces in the Desktop sidebar",
+  workspaces: "alias of workspace in the Desktop sidebar",
 }
 
 async function scan(dir: string, patterns: RegExp[]) {
@@ -47,10 +49,9 @@ async function surfaces() {
     /slashAliases:\s*\[([^\]]*)\]/g,
   ])
   // Server commands (grok-build profile) are listed by the server and offered on both surfaces.
-  const server = await Bun.file(path.join(packages, "apexo/src/command/index.ts")).text()
-  const block = server.slice(server.indexOf('runtimeProfile === "grok-build"'))
+  const server = await Bun.file(path.join(packages, "core/src/plugin/command.ts")).text()
   for (const name of ["imagine", "imagine-video", "loop", "memory", "remember", "flush", "dream"]) {
-    if (!new RegExp(`(^|\\s|")${name}"?:|name: "${name}"`, "m").test(block)) continue
+    if (!new RegExp(`(^|\\s|")${name}"?:|draft\\.update\\("${name}"`, "m").test(server)) continue
     cli.add(name)
     desktop.add(name)
   }

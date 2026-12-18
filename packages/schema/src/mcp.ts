@@ -59,3 +59,25 @@ export const StatusMap = Schema.Record(Schema.String, Status).annotate({
   identifier: "McpStatusMap",
 })
 export type StatusMap = typeof StatusMap.Type
+
+export const Resource = Schema.Struct({
+  server: Schema.String,
+  name: Schema.String,
+  uri: Schema.String,
+  description: optional(Schema.String),
+  mimeType: optional(Schema.String),
+}).annotate({ identifier: "Mcp.Resource" })
+export interface Resource extends Schema.Schema.Type<typeof Resource> {}
+
+export const ResourceCatalogError = Schema.Struct({
+  server: Schema.String,
+  code: Schema.String,
+  message: Schema.String,
+}).annotate({ identifier: "Mcp.ResourceCatalogError" })
+export interface ResourceCatalogError extends Schema.Schema.Type<typeof ResourceCatalogError> {}
+
+export const ResourceCatalog = Schema.Struct({
+  resources: Schema.Array(Resource),
+  errors: Schema.Array(ResourceCatalogError),
+}).annotate({ identifier: "Mcp.ResourceCatalog" })
+export interface ResourceCatalog extends Schema.Schema.Type<typeof ResourceCatalog> {}

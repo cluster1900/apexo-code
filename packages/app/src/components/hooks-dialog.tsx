@@ -8,7 +8,7 @@ import { useSDK } from "@/context/sdk"
 
 export function HooksDialog(props: { sessionID: string }) {
   const sdk = useSDK()()
-  const api = sdk.protocol.then((protocol) => (protocol === "v2" ? sdk.client.v2.hooks : sdk.client.hooks))
+  const api = Promise.resolve(sdk.client.v2.hooks)
   const language = useLanguage()
   const lifetime = new AbortController()
   const [state, setState] = createStore({

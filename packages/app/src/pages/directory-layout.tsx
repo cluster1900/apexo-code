@@ -73,7 +73,6 @@ export function DirectoryDataProvider(
           onSessionHref={href}
           onReadMedia={async (file, signal) => {
             const sdk = serverSDK()
-            if ((await sdk.protocol) !== "v2") throw new Error("Native media reader unavailable")
             return readNativeMedia({
               server: sdk.server.http,
               directory,

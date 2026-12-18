@@ -143,12 +143,17 @@ test("session import uses selected server auth, encoded directory and platform t
       data,
     })
     expect(imported).toEqual(data.info)
-    expect(calls).toEqual(["http://selected-server/session"])
+    expect(calls).toEqual(["http://selected-server/api/session/import"])
     expect(requests).toEqual([
       {
         authorization: `Basic ${btoa("custom:import-password")}`,
         directory: encodeURIComponent("/project/中文 space"),
-        body: { title: data.info.title, info: data.info, messages: data.messages },
+        body: {
+          location: { directory: "/project/中文 space" },
+          title: data.info.title,
+          info: data.info,
+          messages: data.messages,
+        },
       },
     ])
   } finally {

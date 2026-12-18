@@ -1,11 +1,11 @@
-import { createEffect, createMemo, createSignal, For, on, Show } from "solid-js"
+import { createEffect, createMemo, For, on, Show } from "solid-js"
 import { createStore } from "solid-js/store"
 import { Button } from "@apexo/ui/button"
 import { useDialog } from "@apexo/ui/context/dialog"
 import { Dialog } from "@apexo/ui/dialog"
 import { useLanguage } from "@/context/language"
 import { useSync } from "@/context/sync"
-import { useSDK } from "@/context/sdk"
+import { showToast } from "@/utils/toast"
 import { useServerSync } from "@/context/server-sync"
 import { NativeMcpAuthentication } from "./native-mcp-authentication"
 import { useMcpManager } from "@/context/mcp"
@@ -20,20 +20,26 @@ const labels = {
 
 export function NativeMcpManager(props: { allowManageConfig?: boolean } = {}) {
   const sync = useSync()
-  const sdk = useSDK()
   const serverSync = useServerSync()
   const language = useLanguage()
   const dialog = useDialog()
   const manager = useMcpManager()
-  const [runtimeStatus, setRuntimeStatus] = createSignal<Record<string, ReturnType<typeof sync>["data"]["mcp"][string]>>(
-    {},
-  )
-  const [localConfigMcp, setLocalConfigMcp] = createSignal<NonNullable<ReturnType<typeof serverSync>["data"]["config"]["mcp"]>>(
-    {},
-  )
-  const effectiveConfigMcp = () => ({
-    ...(serverSync().data.config.mcp ?? {}),
-    ...localConfigMcp(),
+  const effectiveConfigMcp = createMemo(() => {
+    const mcp = serverSync().data.config.mcp ?? {}
+    const servers: unknown = mcp.servers
+    if (!servers || typeof servers !== "object" || ("type" in servers && typeof servers.type === "string")) return mcp
+    const saved: typeof mcp = {}
+    for (const [name, server] of Object.entries(servers as Record<string, unknown>)) {
+      if (!server || typeof server !== "object" || !("type" in server)) continue
+      const enabled = !("disabled" in server && server.disabled === true)
+      if (server.type === "local" && "command" in server && Array.isArray(server.command)) {
+        saved[name] = { type: "local", command: server.command, enabled }
+      }
+      if (server.type === "remote" && "url" in server && typeof server.url === "string") {
+        saved[name] = { type: "remote", url: server.url, enabled }
+      }
+    }
+    return saved
   })
   const [state, setState] = createStore({
     search: "",
@@ -44,7 +50,6 @@ export function NativeMcpManager(props: { allowManageConfig?: boolean } = {}) {
     target: "",
     saving: false,
     addError: "",
-    deletedNames: [] as string[],
     confirmDelete: "",
   })
   const startAdd = () => {
@@ -61,12 +66,7 @@ export function NativeMcpManager(props: { allowManageConfig?: boolean } = {}) {
   const startEdit = (name: string) => {
     const cfg = effectiveConfigMcp()[name]
     const type = cfg && "type" in cfg ? cfg.type : "local"
-    const target =
-      cfg && "type" in cfg
-        ? cfg.type === "local"
-          ? cfg.command.join(" ")
-          : cfg.url
-        : ""
+    const target = cfg && "type" in cfg ? (cfg.type === "local" ? cfg.command.join(" ") : cfg.url) : ""
     setState({
       adding: true,
       editingName: name,
@@ -78,24 +78,17 @@ export function NativeMcpManager(props: { allowManageConfig?: boolean } = {}) {
     })
   }
   const deleteServer = async (name: string) => {
-    const nextMcp = { ...effectiveConfigMcp() }
-    delete nextMcp[name]
     setState("confirmDelete", "")
-    setState("deletedNames", (prev) => [...prev.filter((item) => item !== name), name])
-    setLocalConfigMcp((prev) => {
-      const next = { ...prev }
-      delete next[name]
-      return next
-    })
-    setRuntimeStatus((prev) => {
-      const next = { ...prev }
-      delete next[name]
-      return next
-    })
-    await serverSync()
-      .updateConfig({ mcp: nextMcp })
-      .catch(() => undefined)
-    manager.refresh.mutate()
+    try {
+      await serverSync().updateConfig({ mcp: { [name]: null } })
+      manager.refresh.mutate()
+    } catch (error) {
+      showToast({
+        variant: "error",
+        title: language.t("common.requestFailed"),
+        description: error instanceof Error ? error.message : undefined,
+      })
+    }
   }
   const promptDeleteServer = (name: string) => {
     setState("confirmDelete", name)
@@ -135,65 +128,18 @@ export function NativeMcpManager(props: { allowManageConfig?: boolean } = {}) {
     const target = state.target.trim()
     if (!name || !target) return
     setState({ saving: true, addError: "" })
+    const original = state.editingName
+    const defaults = original ? {} : { enabled: true, timeout: 5000 }
     const config =
       state.type === "local"
-        ? { type: "local" as const, command: target.split(/\s+/).filter(Boolean), enabled: true, timeout: 5000 }
-        : { type: "remote" as const, url: target, enabled: true, timeout: 5000 }
+        ? { type: "local", command: target.split(/\s+/).filter(Boolean), ...defaults }
+        : { type: "remote", url: target, ...defaults }
     try {
-      const nextMcp = { ...effectiveConfigMcp() }
-      if (state.editingName && state.editingName !== name) {
-        delete nextMcp[state.editingName]
-      }
-      nextMcp[name] = config
-      setLocalConfigMcp(nextMcp)
-      setRuntimeStatus((prev) => ({
-        ...prev,
-        [name]: { status: "pending" },
-      }))
-      setState({
-        adding: false,
-        editingName: "",
-        name: "",
-        target: "",
-        saving: false,
-        addError: "",
-        deletedNames: state.deletedNames
-          .filter((item) => item !== name)
-          .concat(state.editingName && state.editingName !== name ? [state.editingName] : []),
+      await serverSync().updateConfig({
+        mcp: { ...(original && original !== name ? { [original]: null } : {}), [name]: config },
       })
-      const addRes = await Promise.race([
-        sdk()
-          .client.mcp.add({ name, config })
-          .catch(() => ({ data: undefined })),
-        new Promise<{ data: undefined }>((resolve) => setTimeout(() => resolve({ data: undefined }), 5500)),
-      ])
-      let nextStatus: ReturnType<typeof sync>["data"]["mcp"][string] = {
-        status: "failed",
-        error: language.t("common.requestFailed"),
-      }
-      if (addRes.data && typeof addRes.data === "object") {
-        const entries = addRes.data as Record<string, ReturnType<typeof sync>["data"]["mcp"][string]>
-        if (name in entries && entries[name]) {
-          nextStatus = entries[name]
-        }
-        setRuntimeStatus((prev) => ({
-          ...prev,
-          ...(name in entries ? entries : { [name]: nextStatus }),
-        }))
-      } else {
-        setRuntimeStatus((prev) => ({
-          ...prev,
-          [name]: nextStatus,
-        }))
-      }
-      void serverSync()
-        .updateConfig({
-          mcp: nextMcp,
-        })
-        .then(() => {
-          if (nextStatus.status === "connected") manager.refresh.mutate()
-        })
-        .catch(() => undefined)
+      setState({ adding: false, editingName: "", name: "", target: "", saving: false, addError: "" })
+      manager.refresh.mutate()
     } catch (err) {
       setState({
         saving: false,
@@ -207,7 +153,6 @@ export function NativeMcpManager(props: { allowManageConfig?: boolean } = {}) {
   const statusMap = createMemo(() => {
     const merged: Record<string, ReturnType<typeof sync>["data"]["mcp"][string]> = {
       ...(sync().data.mcp ?? {}),
-      ...runtimeStatus(),
     }
     if (canManageConfig()) {
       for (const [name, cfg] of Object.entries(effectiveConfigMcp())) {
@@ -221,9 +166,6 @@ export function NativeMcpManager(props: { allowManageConfig?: boolean } = {}) {
                 : { status: "failed", error: language.t("common.requestFailed") }
         }
       }
-    }
-    for (const deleted of state.deletedNames) {
-      delete merged[deleted]
     }
     return merged
   })
@@ -345,24 +287,14 @@ export function NativeMcpManager(props: { allowManageConfig?: boolean } = {}) {
               {language.t("mcp.preference.reset")}
             </Button>
           </Show>
-          <Show when={canManageConfig()}>
-            <Button
-              size="small"
-              variant="ghost"
-              data-action="edit"
-              onClick={() => startEdit(name)}
-            >
+          <Show when={canManageConfig() && effectiveConfigMcp()[name]}>
+            <Button size="small" variant="ghost" data-action="edit" onClick={() => startEdit(name)}>
               {language.t("common.edit")}
             </Button>
             <Show
               when={state.confirmDelete === name}
               fallback={
-                <Button
-                  size="small"
-                  variant="ghost"
-                  data-action="delete"
-                  onClick={() => promptDeleteServer(name)}
-                >
+                <Button size="small" variant="ghost" data-action="delete" onClick={() => promptDeleteServer(name)}>
                   {language.t("common.delete")}
                 </Button>
               }
@@ -391,105 +323,102 @@ export function NativeMcpManager(props: { allowManageConfig?: boolean } = {}) {
   }
 
   return (
-    <div data-component="native-mcp-manager" class={props.allowManageConfig ? "flex flex-col" : "flex flex-col gap-3 p-3"}>
+    <div
+      data-component="native-mcp-manager"
+      class={props.allowManageConfig ? "flex flex-col" : "flex flex-col gap-3 p-3"}
+    >
       <Show when={props.allowManageConfig}>
         <div class="settings-v2-tab-header">
           <h2 class="settings-v2-tab-title">{language.t("settings.mcp.title")}</h2>
         </div>
       </Show>
       <div class={props.allowManageConfig ? "settings-v2-tab-body flex flex-col gap-3" : "flex flex-col gap-3"}>
-      <p class="text-12-regular text-text-weak">{language.t("mcp.runtime.hint")}</p>
-      <div class="flex items-center gap-2">
-        <input
-          class="min-w-0 flex-1 rounded-md border border-border-base px-2 py-1 text-12-regular"
-          aria-label={language.t("common.search.placeholder")}
-          placeholder={language.t("common.search.placeholder")}
-          value={state.search}
-          onInput={(event) => setState("search", event.currentTarget.value)}
-        />
-        <Button size="small" variant="ghost" disabled={loading() || manager.refresh.isPending} onClick={() => manager.refresh.mutate()}>
-          {language.t("mcp.runtime.refresh")}
-        </Button>
-        <Show when={props.allowManageConfig && !state.adding}>
+        <p class="text-12-regular text-text-weak">{language.t("mcp.runtime.hint")}</p>
+        <div class="flex items-center gap-2">
+          <input
+            class="min-w-0 flex-1 rounded-md border border-border-base px-2 py-1 text-12-regular"
+            aria-label={language.t("common.search.placeholder")}
+            placeholder={language.t("common.search.placeholder")}
+            value={state.search}
+            onInput={(event) => setState("search", event.currentTarget.value)}
+          />
           <Button
             size="small"
-            variant="secondary"
-            data-action="mcp-add-toggle"
-            onClick={() => startAdd()}
+            variant="ghost"
+            disabled={loading() || manager.refresh.isPending}
+            onClick={() => manager.refresh.mutate()}
           >
-            {`+ ${language.t("settings.mcp.title")}`}
+            {language.t("mcp.runtime.refresh")}
           </Button>
-        </Show>
-      </div>
-      <Show when={props.allowManageConfig && state.adding}>
-        <form class="flex flex-col gap-2 rounded-md border border-border-base p-3" onSubmit={addServer}>
-          <div class="flex gap-2">
-            <input
-              class="min-w-0 flex-1 rounded-md border border-border-base bg-background-base px-2 py-1 text-12-regular"
-              placeholder={language.t("mcp.native.namePlaceholder")}
-              value={state.name}
-              onInput={(event) => setState("name", event.currentTarget.value)}
-            />
-            <select
-              class="rounded-md border border-border-base bg-background-base px-2 py-1 text-12-regular"
-              value={state.type}
-              onChange={(event) => setState("type", event.currentTarget.value as "local" | "remote")}
-            >
-              <option value="local">{language.t("mcp.native.type.local")}</option>
-              <option value="remote">{language.t("mcp.native.type.remote")}</option>
-            </select>
-          </div>
-          <input
-            class="rounded-md border border-border-base bg-background-base px-2 py-1 text-12-regular"
-            placeholder={
-              state.type === "local"
-                ? "npx -y @modelcontextprotocol/server-filesystem ."
-                : "https://example.com/mcp"
-            }
-            value={state.target}
-            onInput={(event) => setState("target", event.currentTarget.value)}
-          />
-          <Show when={state.addError}>
-            <p role="alert" class="text-11-regular text-text-danger-base">
-              {state.addError}
-            </p>
+          <Show when={props.allowManageConfig && !state.adding}>
+            <Button size="small" variant="secondary" data-action="mcp-add-toggle" onClick={() => startAdd()}>
+              {`+ ${language.t("settings.mcp.title")}`}
+            </Button>
           </Show>
-          <div class="flex justify-end gap-2">
-            <Button
-              type="button"
-              size="small"
-              variant="ghost"
-              disabled={state.saving}
-              onClick={() => setState({ adding: false, editingName: "", addError: "" })}
-            >
-              {language.t("common.cancel")}
-            </Button>
-            <Button
-              type="submit"
-              size="small"
-              disabled={state.saving || !state.name.trim() || !state.target.trim()}
-            >
-              {language.t("common.save")}
-            </Button>
-          </div>
-        </form>
-      </Show>
-      <Show when={failed()}>
-        <p role="alert" class="text-12-regular text-text-danger-base">
-          {language.t("common.requestFailed")}
-        </p>
-      </Show>
-      <Show when={loading() && items().length === 0}>
-        <p role="status" class="text-12-regular text-text-weak">
-          {language.t("common.loading")}
-        </p>
-      </Show>
-      <Show when={!failed() && !loading() && items().length === 0}>
-        <p class="text-12-regular text-text-weak">{language.t("dialog.mcp.empty")}</p>
-      </Show>
-      <div class="flex flex-col gap-3">
-        <For each={items()}>{(name) => <Row name={name} status={statusMap()[name]} />}</For>
-      </div>
+        </div>
+        <Show when={props.allowManageConfig && state.adding}>
+          <form class="flex flex-col gap-2 rounded-md border border-border-base p-3" onSubmit={addServer}>
+            <div class="flex gap-2">
+              <input
+                class="min-w-0 flex-1 rounded-md border border-border-base bg-background-base px-2 py-1 text-12-regular"
+                placeholder={language.t("mcp.native.namePlaceholder")}
+                value={state.name}
+                onInput={(event) => setState("name", event.currentTarget.value)}
+              />
+              <select
+                class="rounded-md border border-border-base bg-background-base px-2 py-1 text-12-regular"
+                value={state.type}
+                onChange={(event) => setState("type", event.currentTarget.value as "local" | "remote")}
+              >
+                <option value="local">{language.t("mcp.native.type.local")}</option>
+                <option value="remote">{language.t("mcp.native.type.remote")}</option>
+              </select>
+            </div>
+            <input
+              class="rounded-md border border-border-base bg-background-base px-2 py-1 text-12-regular"
+              placeholder={
+                state.type === "local" ? "npx -y @modelcontextprotocol/server-filesystem ." : "https://example.com/mcp"
+              }
+              value={state.target}
+              onInput={(event) => setState("target", event.currentTarget.value)}
+            />
+            <Show when={state.addError}>
+              <p role="alert" class="text-11-regular text-text-danger-base">
+                {state.addError}
+              </p>
+            </Show>
+            <div class="flex justify-end gap-2">
+              <Button
+                type="button"
+                size="small"
+                variant="ghost"
+                disabled={state.saving}
+                onClick={() => setState({ adding: false, editingName: "", addError: "" })}
+              >
+                {language.t("common.cancel")}
+              </Button>
+              <Button type="submit" size="small" disabled={state.saving || !state.name.trim() || !state.target.trim()}>
+                {language.t("common.save")}
+              </Button>
+            </div>
+          </form>
+        </Show>
+        <Show when={failed()}>
+          <p role="alert" class="text-12-regular text-text-danger-base">
+            {language.t("common.requestFailed")}
+          </p>
+        </Show>
+        <Show when={loading() && items().length === 0}>
+          <p role="status" class="text-12-regular text-text-weak">
+            {language.t("common.loading")}
+          </p>
+        </Show>
+        <Show when={!failed() && !loading() && items().length === 0}>
+          <p class="text-12-regular text-text-weak">{language.t("dialog.mcp.empty")}</p>
+        </Show>
+        <div class="flex flex-col gap-3">
+          <For each={items()}>{(name) => <Row name={name} status={statusMap()[name]} />}</For>
+        </div>
       </div>
     </div>
   )

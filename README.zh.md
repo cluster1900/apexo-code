@@ -1,7 +1,7 @@
 <p align="center">
   <img src="docs/assets/apexo-wordmark.png" alt="Apexo" width="420">
 </p>
-<p align="center"><b>开源的通用编程智能体（General-Purpose Coding Agent）</b>，同时支持终端（TUI）、浏览器（Web）与桌面端（Desktop）。</p>
+<p align="center"><b>开源的通用编程智能体（General-Purpose Coding Agent）</b>，提供终端（TUI）与桌面端（Desktop）双端体验。</p>
 <p align="center">
   <a href="https://cluster1900.github.io/apexo-code/">项目主页 (Website)</a> |
   <a href="docs/manual/README.zh.md">使用手册</a> |
@@ -14,7 +14,7 @@
 
 ## Apexo 是什么？
 
-Apexo 是一个**开源的通用编程智能体**，基于统一的本地智能体运行时，同时提供终端界面（TUI）、Web 界面和 Electron 桌面应用。
+Apexo 是一个**开源的通用编程智能体**，基于统一的本地智能体运行时，同时提供终端界面（TUI）和 Electron 桌面应用。
 
 Apexo 并非绑定单一模型厂商的简单外壳，而是拥有深度演进的自研智能体架构——包括持久化会话引擎、自主目标执行（`/goal`）、多会话工作流（`/workflow`）、后台任务与子智能体编排（`/tasks`）、跨会话持久记忆（`/memory`）、原生命令沙盒（`/sandbox`）、生命周期钩子（`/hooks`）以及旁路快速提问（`/btw`）——并对各大主流模型生态提供一等公民级的原生支持：
 
@@ -22,8 +22,8 @@ Apexo 并非绑定单一模型厂商的简单外壳，而是拥有深度演进�
 - **xAI Grok 与 Grok Build 工作流体验：** 支持使用 xAI 账号（SuperGrok 或 X Premium）通过 OAuth 设备码流程免密登录，或使用 `XAI_API_KEY`；原生支持 `grok-4.7`、`grok-4.6`、`grok-4.20`、`grok-build-0.1` 等模型与完整工具链。
 - **通用多提供商与 OpenAI 兼容生态：** 原生支持 OpenAI、Anthropic（Claude）、MiniMax、DeepSeek、Qwen 以及任意自建/第三方 OpenAI 兼容服务（vLLM、Ollama、LM Studio 等），自动提取 `<think>` 推理标签并支持增量流式输出与工具调用。
 - **纯本地运行，无中间商订阅，无广告：** 没有托管模型网关、强制账号后台、会话上传或推销内容。所有能力均在本地运行，直接连接你所配置的模型提供商。
-- **一套本地服务，三端一致体验：** 终端、Web 与桌面端共享同一个本地服务端、实时事件流和同一份持久化会话历史。
-- **Grove 主题：** TUI、Web 与桌面端的默认暖黑绿配色主题，同时保留全部经典与自定义主题支持。
+- **一套本地服务，双端一致体验：** 终端与桌面端共享同一个本地服务端、实时事件流和同一份持久化会话历史。
+- **Grove 主题：** TUI 与桌面端的默认暖黑绿配色主题，同时保留全部经典与自定义主题支持。
 
 ### 登录与鉴权设计
 
@@ -69,16 +69,15 @@ npm install -g apexo-code
 apexo --version
 ```
 
-CLI 独立压缩包和 Desktop 安装包均可在
-[GitHub Releases](https://github.com/cluster1900/apexo-code/releases) 下载，不要求使用 npm。
+Desktop 安装包可在
+[GitHub Releases](https://github.com/cluster1900/apexo-code/releases) 下载，TUI / CLI 默认通过 npm 安装：
 
 - 使用 npm 需要 Node.js 22 或更新版本；不需要另装 Bun 或 Rust。固定版本可执行 `npm install -g apexo-code@1.0.0`。
-- 直接下载 CLI 时，Apple Silicon 选择 `darwin-arm64`，Intel Mac 选择 `darwin-x64`；普通 Linux 选择 `linux-x64` 或 `linux-arm64`，Alpine 选择带 `musl` 的版本；Windows 选择 `windows-x64` 或 `windows-arm64`。
-- x64 CPU 不支持 AVX2 时选择带 `baseline` 的版本。解压后将 `apexo` 和 `apexo-workflow-script` 放在同一目录（Windows 文件名带 `.exe`），并把该目录加入 PATH。
-- Desktop 提供 macOS Apple Silicon 的 DMG/ZIP、Linux x64 的 AppImage/DEB/RPM，以及 Windows x64 的 EXE 安装程序。
+- 支持 5 个目标平台：macOS Apple Silicon（`arm64`）、Windows（`x64`、`arm64`）以及 Linux（`x64`、`arm64`）。
+- Desktop 提供 macOS `arm64` 的 DMG/ZIP、Windows `x64`/`arm64` 的 EXE 安装程序，以及 Linux `x64`/`arm64` 的 AppImage/DEB/RPM。
 - 首次打开可能需要通过系统的安全确认：当前 macOS 包使用临时签名且未公证，Windows 包没有发布者证书。请核对发布来源，并使用同一 Release 的 `SHA256SUMS` 验证下载文件。
 
-完整步骤见[详细安装指南](docs/installation.md)，包括无需 npm 的安装命令、Windows PowerShell 操作、PATH 配置、校验、更新和卸载。
+完整步骤见[详细安装指南](docs/installation.md)，包括 npm 配置、Desktop 安装、校验、更新和卸载。
 
 ### 从源码构建
 
@@ -88,7 +87,7 @@ CLI 独立压缩包和 Desktop 安装包均可在
 git clone https://github.com/cluster1900/apexo-code.git apexo && cd apexo
 bun install
 
-# 为当前机器构建单个原生二进制（内嵌 Web UI）
+# 为当前机器构建单个原生 TUI / CLI 二进制
 bun run --cwd packages/apexo build --single
 
 # 产物位于 packages/apexo/dist/apexo-<os>-<arch>/bin/apexo
@@ -99,13 +98,7 @@ export PATH="$HOME/.local/bin:$PATH"
 apexo --version
 ```
 
-推送 `vX.Y.Z` 标签会触发 `.github/workflows/release.yml`，构建所有平台并把压缩包附加到
-[GitHub Releases](https://github.com/cluster1900/apexo-code/releases)。发布之后，也可以用安装脚本获取
-（`--version X.Y.Z` 指定版本）：
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/cluster1900/apexo-code/main/install | bash
-```
+推送 `vX.Y.Z` 标签会触发 `.github/workflows/release.yml`，为上述 5 个目标平台构建并验证 npm CLI 包与 Desktop 安装包，将 Desktop 安装包发布到 [GitHub Releases](https://github.com/cluster1900/apexo-code/releases)，并将 TUI / CLI 发布到 npm。
 
 不构建、直接从源码运行：
 
@@ -122,9 +115,7 @@ apexo auth login                # 登录：支持 Google Antigravity、xAI Grok�
 apexo auth list                 # 查看已配置的凭据
 apexo models                    # 列出所有已配置提供商的可用模型
 apexo run "解释一下这个仓库"     # 一次性、非交互运行
-apexo web                       # 启动本地服务并打开 Web 界面
-apexo serve                     # 无界面服务（供桌面端、编辑器、脚本使用）
-apexo acp                       # 作为 ACP 智能体运行，供 Zed 等编辑器接入
+apexo serve                     # 无界面服务（供桌面端与脚本使用）
 ```
 
 在 TUI 与桌面端输入框中：`/connect` 打开提供商连接对话框，`/models` 切换模型，`/themes` 切换主题，`ctrl+p`（macOS 上为 `cmd+k` / `cmd+p`）打开命令面板；以 `!` 开头的输入会作为 shell 命令执行。

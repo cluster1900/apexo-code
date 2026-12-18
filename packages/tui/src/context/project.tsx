@@ -37,58 +37,42 @@ export const { use: useProject, provider: ProjectProvider } = createSimpleContex
 
     async function sync() {
       const selected = await sdk.transport()
-      if (selected.kind === "native") {
-        const catalog = await selected.catalog()
-        batch(() => {
-          setStore("instance", "path", {
-            ...defaultPath,
-            directory: catalog.location.directory,
-            worktree: catalog.project.directory,
-          })
-          setStore("project", {
-            id: catalog.project.id,
-            worktree: catalog.project.directory,
-            mainDir: catalog.project.directory,
-          })
-        })
-        return
-      }
-      const workspace = store.workspace.current
-      const [instancePath, project] = await Promise.all([
-        sdk.client.path.get({ workspace }),
-        sdk.client.project.current({ workspace }),
+      const [catalog, locationPath] = await Promise.all([
+        selected.catalog(),
+        sdk.client.v2.location
+          .path({ location: sdk.directory ? { directory: sdk.directory } : undefined })
+          .then((res) => res.data)
+          .catch(() => undefined),
       ])
-      const directories = project.data?.id
-        ? await sdk.client.project.directories({ projectID: project.data.id, workspace })
+      const directories = catalog.project.id
+        ? await sdk.client.v2.project
+            .directories({ projectID: catalog.project.id })
+            .then((res) => res.data)
+            .catch(() => undefined)
         : undefined
       batch(() => {
-        setStore("instance", "path", reconcile(instancePath.data || defaultPath))
-        setStore("project", "id", project.data?.id)
-        setStore("project", "worktree", project.data?.worktree)
-        setStore("project", "mainDir", directories?.data?.findLast((item) => item.strategy === undefined)?.directory)
+        setStore(
+          "instance",
+          "path",
+          reconcile(
+            locationPath ?? {
+              ...defaultPath,
+              directory: catalog.location.directory,
+              worktree: catalog.project.directory,
+            },
+          ),
+        )
+        setStore("project", {
+          id: catalog.project.id,
+          worktree: catalog.project.directory,
+          mainDir: directories?.findLast((item) => item.strategy === undefined)?.directory ?? catalog.project.directory,
+        })
       })
     }
 
     async function syncWorkspace() {
-      const listed = await sdk.client.experimental.workspace.list().catch(() => undefined)
-      if (!listed?.data) return
-      const status = await sdk.client.experimental.workspace.status().catch(() => undefined)
-      const next = Object.fromEntries((status?.data ?? []).map((item) => [item.workspaceID, item.status]))
-
-      batch(() => {
-        setStore("workspace", "list", reconcile(listed.data))
-        setStore("workspace", "status", reconcile(next))
-        if (!listed.data.some((item) => item.id === store.workspace.current)) {
-          setStore("workspace", "current", undefined)
-        }
-      })
+      // Explicit remote workspace identity is reserved for future placement semantics.
     }
-
-    sdk.event.on("event", (event) => {
-      if (event.payload.type === "workspace.status") {
-        setStore("workspace", "status", event.payload.properties.workspaceID, event.payload.properties.status)
-      }
-    })
 
     return {
       data: store,

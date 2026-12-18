@@ -3,6 +3,7 @@ import { existsSync } from "node:fs"
 import { join } from "node:path"
 import * as pty from "@lydell/node-pty"
 import type { WslDistroProbe, WslInstalledDistro, WslOnlineDistro, WslRuntimeCheck } from "../../preload/types"
+import { wslInstallScript, wslPackage, wslResolveScript } from "./install"
 import { wslTerminalArgs } from "./policy"
 import { nativeT } from "../native-translations"
 
@@ -265,12 +266,22 @@ export async function installWslDistro(name: string, opts?: RunWslOptions) {
 }
 
 export async function installWslApexo(version: string, distro: string, opts?: RunWslOptions) {
+  const failure = () => new Error(nativeT("desktop.wsl.error.installApexo"))
+  const machine = await runWslSh("uname -m", distro, opts)
+  const pkg = wslPackage(import.meta.env.APEXO_NPM_PACKAGE ?? "apexo-code", version, machine.stdout.trim())
+  if (machine.code !== 0 || !pkg) throw failure()
+  const timeout = AbortSignal.timeout(opts?.timeoutMs ?? DEFAULT_WSL_TIMEOUT_MS)
+  const response = await fetch(pkg.metadata, {
+    signal: opts?.signal ? AbortSignal.any([timeout, opts.signal]) : timeout,
+  })
+  if (!response.ok) throw failure()
+  const metadata = await response.json()
+  const integrity = metadata?.dist?.integrity
+  if (typeof integrity !== "string" || !/^sha512-[A-Za-z0-9+/]{86}==$/.test(integrity)) throw failure()
+  const digest = Buffer.from(integrity.slice(7), "base64").toString("hex")
   return runInteractiveCommand(
     resolveSystem32Command("wsl.exe"),
-    wslArgs(
-      ["bash", "-lc", `curl -fsSL https://raw.githubusercontent.com/cluster1900/apexo-grok/main/install | bash -s -- --version ${shellEscape(version)}`],
-      distro,
-    ),
+    wslArgs(["bash", "-lc", wslInstallScript, "apexo", pkg.tarball, digest, version], distro),
     withTimeout(opts, DEFAULT_WSL_INSTALL_TIMEOUT_MS),
     DEFAULT_WSL_INSTALL_TIMEOUT_MS,
   )
@@ -308,15 +319,7 @@ export async function probeWslDistro(name: string, opts?: RunWslOptions): Promis
 }
 
 export async function resolveWslApexo(distro: string, opts?: RunWslOptions) {
-  return firstLine(
-    (
-      await runWslSh(
-        'if [ -x "$HOME/.apexo/bin/apexo" ]; then printf "%s\\n" "$HOME/.apexo/bin/apexo"; fi',
-        distro,
-        opts,
-      )
-    ).stdout,
-  )
+  return firstLine((await runWslSh(wslResolveScript, distro, opts)).stdout)
 }
 
 export async function readWslCommandVersion(command: string, distro: string, opts?: RunWslOptions) {

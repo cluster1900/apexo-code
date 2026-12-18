@@ -1,13 +1,12 @@
 import { expect } from "bun:test"
 import path from "node:path"
-import { Config, ConfigProvider, Effect, Layer, Schema } from "effect"
+import { ConfigProvider, Effect, Layer, Schema } from "effect"
 import { NodeHttpServer, NodeServices } from "@effect/platform-node"
 import { HttpClient, HttpClientResponse, HttpClientRequest, HttpRouter, HttpServer } from "effect/unstable/http"
 import { layerWebSocketConstructorGlobal } from "effect/unstable/socket/Socket"
 import { SessionMessage } from "@apexo/core/session/message"
 import { SessionInput } from "@apexo/schema/session-input"
 import { Workflow } from "@apexo/schema/workflow"
-import { HttpApiApp } from "@/server/routes/instance/httpapi/server"
 import { createRoutes } from "@apexo/server/routes"
 import { TestInstance } from "../fixture/fixture"
 import { TestLLMServer } from "../lib/llm-server"
@@ -20,19 +19,7 @@ const native = HttpRouter.serve(createRoutes(), { disableListenLog: true, disabl
   Layer.provideMerge(NodeServices.layer),
   Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ APEXO_RUNTIME_PROFILE: "grok-build" }))),
 )
-const mixedRoutes: Layer.Layer<never, Config.ConfigError, HttpServer.HttpServer> = HttpRouter.serve(HttpApiApp.routes, {
-  disableListenLog: true,
-  disableLogger: true,
-})
-const mixed = mixedRoutes.pipe(
-  Layer.provide(HttpServer.layerServices),
-  Layer.provide(layerWebSocketConstructorGlobal),
-  Layer.provideMerge(NodeHttpServer.layerTest),
-  Layer.provideMerge(NodeServices.layer),
-  Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ APEXO_RUNTIME_PROFILE: "grok-build" }))),
-)
-const fixture = (compatibility: boolean) =>
-  testEffect(Layer.mergeAll(compatibility ? mixed : native, TestLLMServer.layer))
+const it = testEffect(Layer.mergeAll(native, TestLLMServer.layer))
 const request = (method: "POST" | "PATCH" | "DELETE", url: string, body: unknown) =>
   HttpClientRequest.make(method)(url).pipe(HttpClientRequest.bodyJson(body), Effect.flatMap(HttpClient.execute))
 const response =
@@ -45,9 +32,8 @@ const Outcome = Schema.Struct({ data: SessionInput.Execution })
 const Waited = Schema.Struct({ data: SessionInput.ExecutionWait })
 const policy = { mode: "headless", permissions: "reject" } as const
 
-for (const compatibility of [false, true])
-  fixture(compatibility).instance(
-    `headless ${compatibility ? "mixed" : "pure"} HTTP preserves passive waits, exact retry, owned cancellation and deleted incarnation`,
+it.instance(
+  "headless pure HTTP preserves passive waits, exact retry, owned cancellation and deleted incarnation",
     () =>
       Effect.gen(function* () {
         const instance = yield* TestInstance

@@ -1,9 +1,8 @@
 import { createBuiltinPlugins, type BuiltinTuiPlugin } from "@apexo/tui/builtins"
-import type { RuntimeFlags } from "@/effect/runtime-flags"
 
 export type InternalTuiPlugin = BuiltinTuiPlugin
 
-export function internalTuiPlugins(flags: Pick<RuntimeFlags.Info, "experimentalEventSystem">): InternalTuiPlugin[] {
+export function internalTuiPlugins(flags: { readonly experimentalEventSystem: boolean }): InternalTuiPlugin[] {
   return createBuiltinPlugins({
     experimentalEventSystem: flags.experimentalEventSystem,
   })

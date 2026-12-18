@@ -1,5 +1,5 @@
 import { ConfigProvider, Effect, Layer } from "effect"
-import { HttpRouter } from "effect/unstable/http"
+import { HttpRouter, HttpServer } from "effect/unstable/http"
 import { parse } from "./assertions"
 import { runtime, type Runtime } from "./runtime"
 import type { ActiveScenario, BackendApp, CallResult, CaptureMode, SeededContext } from "./types"
@@ -63,22 +63,22 @@ function app(modules: Runtime, options: CallOptions) {
   if (appCache[cacheKey]) return appCache[cacheKey]
 
   const web = HttpRouter.toWebHandler(
-    modules.HttpApiApp.routes.pipe(
-      Layer.provide(
-        ConfigProvider.layer(
-          ConfigProvider.fromUnknown({ APEXO_SERVER_PASSWORD: password, APEXO_SERVER_USERNAME: username }),
+    modules
+      .createRoutes(password !== undefined ? { username, password } : undefined)
+      .pipe(
+        Layer.provide(HttpServer.layerServices),
+        Layer.provide(
+          ConfigProvider.layer(
+            ConfigProvider.fromUnknown({ APEXO_SERVER_PASSWORD: password, APEXO_SERVER_USERNAME: username }),
+          ),
         ),
       ),
-    ),
     { disableLogger: true, memoMap: modules.memoMap },
   )
   return (appCache[cacheKey] = {
     dispose: web.dispose,
     request(input: string | URL | Request, init?: RequestInit) {
-      return web.handler(
-        input instanceof Request ? input : new Request(new URL(input, "http://localhost"), init),
-        modules.HttpApiApp.context,
-      )
+      return web.handler(input instanceof Request ? input : new Request(new URL(input, "http://localhost"), init))
     },
   })
 }

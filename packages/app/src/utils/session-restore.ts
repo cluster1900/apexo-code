@@ -18,10 +18,9 @@ export class SessionRestorationError extends Error {
 export async function restoreSession(target: RestorationTarget, signal = AbortSignal.timeout(15_000)) {
   const client = target.client
   const sessionID = target.sessionID
-  const protocol = await target.protocol.catch(() => {
+  await target.protocol.catch(() => {
     throw new SessionRestorationError()
   })
-  if (protocol !== "v2") return
   if (signal.aborted) return
   const response = await client.v2.session.restore({ sessionID }, { signal, throwOnError: false }).catch(() => {
     throw new SessionRestorationError()

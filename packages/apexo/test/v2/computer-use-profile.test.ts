@@ -4,8 +4,6 @@ import { ConfigV1 } from "@apexo/core/v1/config/config"
 import { ConfigMigrateV1 } from "@apexo/core/v1/config/migrate"
 import { Config } from "@apexo/core/config"
 import { PermissionV2 } from "@apexo/core/permission"
-import { McpCatalog } from "@/mcp/catalog"
-import { Permission } from "@/permission"
 import {
   legacyPermissionProfile,
   permissionProfile,
@@ -24,16 +22,5 @@ test("Computer Use config profiles preserve the native approval boundary", () =>
       ).toBe(tools.includes(tool) ? "ask" : "deny")
       expect(PermissionV2.evaluate(toolName(tool), "*", profile.permissions ?? []).effect).toBe("deny")
     }
-  }
-})
-
-test("Computer Use V1 config covers the compatibility Session tool names", () => {
-  const profile = Schema.decodeUnknownSync(ConfigV1.Info)(legacyPermissionProfile())
-  const global = Permission.fromConfig(profile.permission ?? {})
-  const build = Permission.fromConfig(profile.agent?.build?.permission ?? {})
-  for (const tool of [...tools, "desktop_launch", "desktop_batch", "desktop_press"]) {
-    const name = McpCatalog.toolName("computer-use:desktop", tool)
-    expect(Permission.evaluate(name, "*", global).action).toBe("deny")
-    expect(Permission.evaluate(name, "*", global, build).action).toBe(tools.includes(tool) ? "ask" : "deny")
   }
 })

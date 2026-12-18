@@ -10,6 +10,9 @@ import { PermissionReviewState } from "@apexo/core/permission/review-state"
 import { PermissionSaved } from "@apexo/core/permission/saved"
 import { CustomProviders } from "@apexo/core/provider/custom"
 import { PtyTicket } from "@apexo/core/pty/ticket"
+import { ConfigStore } from "@apexo/core/config-store"
+import { MoveSession } from "@apexo/core/control-plane/move-session"
+import { ProjectV2 } from "@apexo/core/project"
 import { ProjectCatalog } from "@apexo/core/project/catalog"
 import { SessionScheduleStore } from "@apexo/core/session/schedule-store"
 import { SessionProcessControl } from "@apexo/core/session/process-control"
@@ -33,8 +36,10 @@ import { HttpApiBuilder } from "effect/unstable/httpapi"
 import { Layer, Option } from "effect"
 import { Api } from "./api"
 import { ServerAuth } from "./auth"
+import { CorsConfig, type CorsOptions } from "./cors"
 import { handlers } from "./handlers"
 import { authorizationLayer } from "./middleware/authorization"
+import { compressionLayer } from "./middleware/compression"
 import { schemaErrorLayer } from "./middleware/schema-error"
 import { corsLayer } from "./middleware/cors"
 import { PtyEnvironment } from "./pty-environment"
@@ -45,7 +50,10 @@ const applicationServices = LayerNode.group([
   Global.node,
   AppProcess.node,
   Database.node,
+  ConfigStore.node,
+  ProjectV2.node,
   ProjectCatalog.node,
+  MoveSession.node,
   EventV2.node,
   httpClient,
   ToolOutputStore.cleanupNode,
@@ -72,22 +80,40 @@ const applicationServices = LayerNode.group([
   LocationServiceMap.node,
 ])
 
-export function createRoutes(password?: string) {
+export type CreateRoutesOptions = CorsOptions & {
+  readonly username?: string
+  readonly password?: string
+}
+
+export function createRoutes(passwordOrOptions?: string | CreateRoutesOptions) {
+  const options = typeof passwordOrOptions === "string" ? { password: passwordOrOptions } : passwordOrOptions
+  const auth =
+    options?.password !== undefined
+      ? ServerAuth.Config.configLayer({
+          username: options.username ?? "apexo",
+          password: options.password ? Option.some(options.password) : Option.none(),
+        })
+      : ServerAuth.Config.layer
+  const cors = options?.cors || options?.hostname ? { cors: options.cors, hostname: options.hostname } : undefined
+  return makeRoutes(auth, cors)
+}
+
+export function createEmbeddedRoutes(options?: CorsOptions) {
+  const cors = options?.cors || options?.hostname ? { cors: options.cors, hostname: options.hostname } : undefined
   return makeRoutes(
-    password
-      ? ServerAuth.Config.configLayer({ username: "apexo", password: Option.some(password) })
-      : ServerAuth.Config.layer,
+    ServerAuth.Config.configLayer({ username: "apexo", password: Option.none() }),
+    cors,
   )
 }
 
-export function createEmbeddedRoutes() {
-  return makeRoutes(ServerAuth.Config.configLayer({ username: "apexo", password: Option.none() }))
-}
-
-function makeRoutes<AuthError, AuthServices>(auth: Layer.Layer<ServerAuth.Config, AuthError, AuthServices>) {
+function makeRoutes<AuthError, AuthServices>(
+  auth: Layer.Layer<ServerAuth.Config, AuthError, AuthServices>,
+  cors?: CorsOptions,
+) {
   const serviceLayer = AppNodeBuilder.build(applicationServices, [[SessionExecution.node, SessionExecutionLocal.node]])
 
-  return HttpApiBuilder.layer(Api, { openapiPath: "/openapi.json" }).pipe(
+  const base = HttpApiBuilder.layer(Api, { openapiPath: "/openapi.json" }).pipe(
+    Layer.provide(compressionLayer),
     Layer.provide(corsLayer),
     Layer.provide(handlers),
     Layer.provide(sessionLocationLayer),
@@ -97,6 +123,7 @@ function makeRoutes<AuthError, AuthServices>(auth: Layer.Layer<ServerAuth.Config
     Layer.provide(auth),
     Layer.provide(serviceLayer),
   )
+  return cors ? base.pipe(Layer.provide(Layer.succeed(CorsConfig)(cors))) : base
 }
 
 export const routes = createRoutes()

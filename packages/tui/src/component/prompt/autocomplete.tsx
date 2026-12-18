@@ -390,7 +390,7 @@ export function Autocomplete(props: {
                 end: 0,
                 value: "",
               },
-              clientName: res.client,
+              clientName: res.server,
               uri: res.uri,
             },
           })

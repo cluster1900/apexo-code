@@ -1,8 +1,7 @@
 import { Effect } from "effect"
+import { Location } from "@apexo/core/location"
 import { UI } from "../ui"
 import { effectCmd, fail } from "../effect-cmd"
-import { Git } from "@/git"
-import { InstanceRef } from "@/effect/instance-ref"
 import { Process } from "@/util/process"
 
 export const PrCommand = effectCmd({
@@ -15,15 +14,12 @@ export const PrCommand = effectCmd({
       demandOption: true,
     }),
   handler: Effect.fn("Cli.pr")(function* (args) {
-    const ctx = yield* InstanceRef
-    if (!ctx) return yield* fail("Could not load instance context")
-    if (ctx.project.vcs !== "git") {
+    const location = yield* Location.Service
+    if (location.vcs?.type !== "git") {
       return yield* fail("Could not find git repository. Please run this command from a git repository.")
     }
 
-    const git = yield* Git.Service
-    const worktree = ctx.worktree
-
+    const worktree = location.project.directory
     const prNumber = args.number
     const localBranchName = `pr/${prNumber}`
     UI.println(`Fetching and checking out PR #${prNumber}...`)
@@ -57,17 +53,24 @@ export const PrCommand = effectCmd({
         const forkName = prInfo.headRepository.name
         const remoteName = forkOwner
 
-        const remotes = (yield* git.run(["remote"], { cwd: worktree })).text().trim()
+        const remotes = (yield* Effect.promise(() => Process.text(["git", "remote"], { cwd: worktree, nothrow: true })))
+          .text.trim()
         if (!remotes.split("\n").includes(remoteName)) {
-          yield* git.run(["remote", "add", remoteName, `https://github.com/${forkOwner}/${forkName}.git`], {
-            cwd: worktree,
-          })
+          yield* Effect.promise(() =>
+            Process.run(["git", "remote", "add", remoteName, `https://github.com/${forkOwner}/${forkName}.git`], {
+              cwd: worktree,
+              nothrow: true,
+            }),
+          )
           UI.println(`Added fork remote: ${remoteName}`)
         }
 
-        yield* git.run(["branch", `--set-upstream-to=${remoteName}/${prInfo.headRefName}`, localBranchName], {
-          cwd: worktree,
-        })
+        yield* Effect.promise(() =>
+          Process.run(["git", "branch", `--set-upstream-to=${remoteName}/${prInfo.headRefName}`, localBranchName], {
+            cwd: worktree,
+            nothrow: true,
+          }),
+        )
       }
     }
 
@@ -85,8 +88,6 @@ export const PrCommand = effectCmd({
           cwd: process.cwd(),
         }).exited,
     )
-    // Match legacy throw semantics — propagate as a defect so the top-level
-    // index.ts catch handles it identically (exit 1, "Unexpected error" banner).
     if (code !== 0) return yield* Effect.die(new Error(`apexo exited with code ${code}`))
   }),
 })

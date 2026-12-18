@@ -2,18 +2,16 @@ import type { Argv } from "yargs"
 import { DateTime, Effect, Schema } from "effect"
 import { cmd } from "./cmd"
 import { CliError, effectCmd, fail } from "../effect-cmd"
-import { Session } from "@/session/session"
 import { SessionV2 } from "@apexo/core/session"
+import { Location } from "@apexo/core/location"
+import { PositiveInt } from "@apexo/core/schema"
+import { SessionID } from "@apexo/schema/session-id"
 import { SessionMessage } from "@apexo/schema/session-message"
-import { MessageID, SessionID } from "../../session/schema"
-import { InstanceStore } from "@/project/instance-store"
-import { InstanceRef } from "@/effect/instance-ref"
 import { UI } from "../ui"
 import { Locale } from "@/util/locale"
 import { Flag } from "@apexo/core/flag/flag"
 import { Filesystem } from "@/util/filesystem"
 import { Process } from "@/util/process"
-import { NotFoundError } from "@/storage/storage"
 import { EOL } from "os"
 import path from "path"
 import { which } from "@apexo/core/util/which"
@@ -24,7 +22,6 @@ function pagerCmd(): string[] {
     return ["less", ...lessOptions]
   }
 
-  // user could have less installed via other options
   const lessOnPath = which("less")
   if (lessOnPath) {
     if (Filesystem.stat(lessOnPath)?.size) return [lessOnPath, ...lessOptions]
@@ -41,7 +38,6 @@ function pagerCmd(): string[] {
     if (Filesystem.stat(less)?.size) return [less, ...lessOptions]
   }
 
-  // Fall back to Windows built-in more (via cmd.exe)
   return ["cmd", "/c", "more"]
 }
 
@@ -91,48 +87,9 @@ export const SessionForkCommand = effectCmd({
             Effect.mapError(() => new CliError({ message: `Invalid message ID '${args.message}'.`, exitCode: 1 })),
           )
     const session = yield* SessionV2.Service
-    const forkLegacySession = Effect.fn("Cli.session.forkLegacy")(function* () {
-      const source = yield* session
-        .get(args.sessionID)
-        .pipe(Effect.catchTag("Session.NotFoundError", () => fail(`Session '${args.sessionID}' not found.`)))
-      const store = yield* InstanceStore.Service
-      const legacySession = yield* Session.Service
-      const ctx = yield* store.load({ directory: source.location.directory })
-      const created = yield* Effect.gen(function* () {
-        if (messageID) {
-          const msgs = yield* legacySession
-            .messages({ sessionID: args.sessionID })
-            .pipe(Effect.catchIf(NotFoundError.isInstance, () => fail(`Session '${args.sessionID}' not found.`)))
-          if (!msgs.some((msg) => String(msg.info.id) === String(messageID))) {
-            return yield* fail(`Message '${messageID}' not found in session '${args.sessionID}'.`)
-          }
-        }
-        const cutoff = messageID
-          ? MessageID.make(String(messageID))
-          : source.revert?.messageID
-            ? MessageID.make(String(source.revert.messageID))
-            : undefined
-        return yield* legacySession
-          .fork({
-            sessionID: args.sessionID,
-            messageID: cutoff,
-            title: args.title,
-          })
-          .pipe(Effect.catchIf(NotFoundError.isInstance, () => fail(`Session '${args.sessionID}' not found.`)))
-      }).pipe(Effect.provideService(InstanceRef, ctx), Effect.ensuring(store.dispose(ctx)))
-      return {
-        id: created.id,
-        title: created.title,
-        directory: created.directory,
-        agent: created.agent,
-        model: created.model,
-        created: created.time.created,
-        updated: created.time.updated,
-      }
-    })
     const forked = yield* session
       .fork({
-        sessionID: args.sessionID,
+        sessionID: SessionID.make(args.sessionID),
         messageID,
         title: args.title,
       })
@@ -153,12 +110,7 @@ export const SessionForkCommand = effectCmd({
         Effect.catchTag("Session.ManagedInputError", () =>
           fail(`Managed child session '${args.sessionID}' cannot be forked directly.`),
         ),
-        Effect.catchTag("SessionHistoryCopy.Conflict", (error) => {
-          if (error.message !== "History source uses legacy transcript storage") {
-            return fail(error.message)
-          }
-          return forkLegacySession()
-        }),
+        Effect.catchTag("SessionHistoryCopy.Conflict", (error) => fail(error.message)),
         Effect.catchTag("CommandSandbox.Failure", (error) => fail(error.message)),
       )
     if (args.format === "json") {
@@ -191,6 +143,7 @@ export const SessionForkCommand = effectCmd({
 export const SessionDeleteCommand = effectCmd({
   command: "delete <sessionID>",
   describe: "delete a session",
+  instance: false,
   builder: (yargs) =>
     yargs.positional("sessionID", {
       describe: "session ID to delete",
@@ -201,12 +154,10 @@ export const SessionDeleteCommand = effectCmd({
     if (!Schema.is(SessionID)(args.sessionID)) {
       return yield* fail(`Session '${args.sessionID}' not found.`)
     }
-    const svc = yield* Session.Service
-    const sessionID = args.sessionID
+    const svc = yield* SessionV2.Service
+    const sessionID = SessionID.make(args.sessionID)
     yield* svc.get(sessionID).pipe(Effect.catchCause(() => fail(`Session '${args.sessionID}' not found.`)))
-    yield* svc
-      .remove(sessionID)
-      .pipe(Effect.catchIf(NotFoundError.isInstance, () => fail(`Session '${args.sessionID}' not found.`)))
+    yield* svc.remove(sessionID).pipe(Effect.mapError((error) => new CliError({ message: error.message })))
     UI.println(UI.Style.TEXT_SUCCESS_BOLD + `Session ${args.sessionID} deleted` + UI.Style.TEXT_NORMAL)
   }),
 })
@@ -228,7 +179,13 @@ export const SessionListCommand = effectCmd({
         default: "table",
       }),
   handler: Effect.fn("Cli.session.list")(function* (args) {
-    const sessions = yield* Session.Service.use((svc) => svc.list({ roots: true, limit: args.maxCount }))
+    const svc = yield* SessionV2.Service
+    const location = yield* Location.Service
+    const all = yield* svc.list({
+      directory: location.directory,
+      ...(args.maxCount && args.maxCount > 0 ? { limit: PositiveInt.make(args.maxCount) } : {}),
+    })
+    const sessions = all.filter((session) => !session.parentID)
 
     if (sessions.length === 0) {
       if (args.format === "json") console.log("[]")
@@ -256,13 +213,13 @@ export const SessionListCommand = effectCmd({
         proc.stdin.end()
         await proc.exited
       })
-    } else {
-      console.log(output)
+      return
     }
+    console.log(output)
   }),
 })
 
-function formatSessionTable(sessions: Session.Info[]): string {
+function formatSessionTable(sessions: SessionV2.Info[]): string {
   const lines: string[] = []
 
   const maxIdWidth = Math.max(20, ...sessions.map((s) => s.id.length))
@@ -273,7 +230,7 @@ function formatSessionTable(sessions: Session.Info[]): string {
   lines.push("─".repeat(header.length))
   for (const session of sessions) {
     const truncatedTitle = Locale.truncate(session.title, maxTitleWidth)
-    const timeStr = Locale.todayTimeOrDateTime(session.time.updated)
+    const timeStr = Locale.todayTimeOrDateTime(DateTime.toEpochMillis(session.time.updated))
     const line = `${session.id.padEnd(maxIdWidth)}  ${truncatedTitle.padEnd(maxTitleWidth)}  ${timeStr}`
     lines.push(line)
   }
@@ -281,14 +238,14 @@ function formatSessionTable(sessions: Session.Info[]): string {
   return lines.join(EOL)
 }
 
-function formatSessionJSON(sessions: Session.Info[]): string {
+function formatSessionJSON(sessions: SessionV2.Info[]): string {
   const jsonData = sessions.map((session) => ({
     id: session.id,
     title: session.title,
-    updated: session.time.updated,
-    created: session.time.created,
+    updated: DateTime.toEpochMillis(session.time.updated),
+    created: DateTime.toEpochMillis(session.time.created),
     projectId: session.projectID,
-    directory: session.directory,
+    directory: session.location.directory,
   }))
   return JSON.stringify(jsonData, null, 2)
 }

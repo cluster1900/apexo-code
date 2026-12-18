@@ -1,3 +1,4 @@
+import { Location } from "@apexo/schema/location"
 import { Mcp } from "@apexo/schema/mcp"
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/unstable/httpapi"
@@ -23,6 +24,36 @@ export const McpGroup = HttpApiGroup.make("server.mcp").add(
         identifier: "v2.mcp.status",
         summary: "Inspect native project MCP connections",
         description: "Read active MCP connection status and tool counts without starting model work.",
+      }),
+    ),
+  HttpApiEndpoint.post("mcp.add", "/api/mcp", {
+    query: LocationQuery,
+    payload: Schema.Struct({
+      name: Schema.NonEmptyString,
+      config: Schema.Record(Schema.String, Schema.Unknown),
+    }),
+    success: Mcp.StatusMap,
+    error: [InvalidRequestError, ServiceUnavailableError],
+  })
+    .annotateMerge(locationQueryOpenApi)
+    .annotateMerge(
+      OpenApi.annotations({
+        identifier: "v2.mcp.add",
+        summary: "Add or update an MCP server configuration",
+        description: "Persist an MCP server definition into location configuration and return refreshed MCP status.",
+      }),
+    ),
+  HttpApiEndpoint.get("mcp.resources", "/api/mcp/resources", {
+    query: LocationQuery,
+    success: Location.response(Mcp.ResourceCatalog),
+    error: [ServiceUnavailableError],
+  })
+    .annotateMerge(locationQueryOpenApi)
+    .annotateMerge(
+      OpenApi.annotations({
+        identifier: "v2.mcp.resources",
+        summary: "List MCP resources",
+        description: "List available resources exposed by connected MCP servers for this location.",
       }),
     ),
   HttpApiEndpoint.post("mcp.connect", "/api/mcp/:server/connect", {

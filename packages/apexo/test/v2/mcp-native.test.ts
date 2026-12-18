@@ -513,43 +513,6 @@ it.live(
   { timeout: 30_000 },
 )
 
-it.live("legacy MCP replacement cannot replace the native Location service", () =>
-  Effect.gen(function* () {
-    const root = yield* tmpdirScoped()
-    const compatibility = yield* Effect.promise(() => import("@/mcp"))
-    const legacyContext = yield* Layer.build(AppNodeBuilder.build(compatibility.MCP.node))
-    const legacy = Context.get(legacyContext, compatibility.MCP.Service)
-    const mixed = AppNodeBuilder.build(
-      LayerNode.group([SessionV2.node, LocationServiceMap.node, compatibility.MCP.node]),
-      [
-        [compatibility.MCP.node, Layer.succeed(compatibility.MCP.Service)(legacy)],
-        [
-          Global.node,
-          Layer.succeed(Global.Service)(
-            Global.make({ data: path.join(root, "data"), config: path.join(root, "config"), home: root }),
-          ),
-        ],
-        [SessionExecution.node, SessionExecution.noopLayer],
-      ],
-    )
-    yield* Effect.gen(function* () {
-      expect(yield* compatibility.MCP.Service).toBe(legacy)
-      expect(typeof legacy.status).toBe("function")
-      const sessions = yield* SessionV2.Service
-      const locations = yield* LocationServiceMap.Service
-      const session = yield* sessions.create({ location: { directory: AbsolutePath.make(root) } })
-      yield* Effect.gen(function* () {
-        const native = yield* MCP.Service
-        const bundles = yield* PluginBundleRuntime.Service
-        expect(native).not.toBe(legacy)
-        expect(typeof native.prepareReload).toBe("function")
-        yield* bundles.reload()
-        expect(yield* native.status).toEqual({})
-      }).pipe(Effect.provide(locations.get(session.location)))
-    }).pipe(Effect.provide(mixed))
-  }),
-)
-
 it.live(
   "runtime MCP controls target one server and preserve explicit disconnect across bundle reload",
   () =>

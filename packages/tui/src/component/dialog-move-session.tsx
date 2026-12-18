@@ -60,9 +60,9 @@ export function DialogMoveSession(props: DialogMoveSessionProps) {
   const [loadedProject] = createResource(
     () => (projectContext.project() === props.projectID ? undefined : props.projectID),
     (projectID) =>
-      sdk.client.project
-        .current({}, { throwOnError: true })
-        .then((result) => (result.data?.id === projectID ? result.data.worktree : undefined))
+      sdk.client.v2.project
+        .current({ location: sdk.directory ? { directory: sdk.directory } : undefined }, { throwOnError: true })
+        .then((result) => (result.data?.id === projectID ? result.data.directory : undefined))
         .catch(() => undefined),
   )
   const currentCheckout = createMemo(() => {
@@ -78,7 +78,7 @@ export function DialogMoveSession(props: DialogMoveSessionProps) {
           { projectID, location: { directory: sdk.directory } },
           { throwOnError: true },
         )
-        const directories = await sdk.client.project.directories({ projectID }, { throwOnError: true })
+        const directories = await sdk.client.v2.project.directories({ projectID }, { throwOnError: true })
         setLoadError(undefined)
         return directories.data ?? []
       } catch (error) {
@@ -233,8 +233,10 @@ export function DialogMoveSession(props: DialogMoveSessionProps) {
       setRemoving(undefined)
       setWorking(false)
       if ("data" in result.error && result.error.data.forceRequired) {
-        const status = await sdk.client.vcs.status({ directory: selected.directory }).catch(() => undefined)
-        const choice = await DialogWorkspaceFileChanges.show(dialog, status?.data ?? [], {
+        const status = await sdk.client.v2.vcs
+          .status({ location: { directory: selected.directory } })
+          .catch(() => undefined)
+        const choice = await DialogWorkspaceFileChanges.show(dialog, status?.data?.data ?? [], {
           title: "Delete working copy?",
           message: "This working copy has file changes. Do you want to delete it anyway?",
         })

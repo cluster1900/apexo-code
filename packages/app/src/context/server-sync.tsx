@@ -20,7 +20,7 @@ import {
 } from "./global-sync/bootstrap"
 import { createChildStoreManager } from "./global-sync/child-store"
 import { applyDirectoryEvent, applyGlobalEvent } from "./global-sync/event-reducer"
-import { estimateRootSessionTotal, loadRootSessions, loadRootSessionsV1 } from "./global-sync/session-load"
+import { estimateRootSessionTotal, loadRootSessions } from "./global-sync/session-load"
 import { trimSessions } from "./global-sync/session-trim"
 import type { LspConnectionStatus, ProjectMeta } from "./global-sync/types"
 import { SESSION_RECENT_LIMIT } from "./global-sync/types"
@@ -86,8 +86,8 @@ export const loadMcpQuery = (
   scope: ServerScope,
   directory: string,
   api: McpListApi,
-  legacy?: ApexoClient,
-  protocol?: Promise<"v1" | "v2">,
+  sdk?: ApexoClient,
+  _protocol?: Promise<"v2">,
 ): ApiQueryOptions<Record<string, McpConnectionStatus>, readonly [ServerScope, string, "mcp"]> =>
   queryOptions<
     Record<string, McpConnectionStatus>,
@@ -97,20 +97,9 @@ export const loadMcpQuery = (
   >({
     queryKey: [scope, directory, "mcp"] as const,
     queryFn: async ({ signal }) => {
-      if ((await protocol) === "v2" && legacy) {
-        const v1Signal = signal ? AbortSignal.any([signal, AbortSignal.timeout(1500)]) : AbortSignal.timeout(1500)
-        const [v2Status, v1Status] = await Promise.all([
-          legacy.v2.mcp.status({ location: { directory } }, { signal, throwOnError: true }).then((r) => r.data),
-          legacy.mcp?.status
-            ? legacy.mcp
-                .status({}, { signal: v1Signal })
-                .then((r) => r.data ?? {})
-                .catch(() => ({}))
-            : Promise.resolve({}),
-        ])
-        return { ...v1Status, ...v2Status }
+      if (sdk?.v2?.mcp?.status) {
+        return (await sdk.v2.mcp.status({ location: { directory } }, { signal, throwOnError: true })).data
       }
-      if ((await protocol) === "v1" && legacy) return (await legacy.mcp.status({}, { signal, throwOnError: true })).data
       return api
         .list({ location: { directory } })
         .then((result) => Object.fromEntries(result.data.map((server) => [server.name, server.status])))
@@ -121,8 +110,8 @@ export const loadMcpResourcesQuery = (
   scope: ServerScope,
   directory: string,
   api: McpResourceApi,
-  legacy?: ApexoClient,
-  protocol?: Promise<"v1" | "v2">,
+  sdk?: ApexoClient,
+  _protocol?: Promise<"v2">,
 ): ApiQueryOptions<Record<string, McpResource>, readonly [ServerScope, string, "mcpResources"]> =>
   queryOptions<
     Record<string, McpResource>,
@@ -132,14 +121,10 @@ export const loadMcpResourcesQuery = (
   >({
     queryKey: [scope, directory, "mcpResources"] as const,
     queryFn: async () => {
-      // Native resource browsing is not available yet; never call an archived route.
-      if ((await protocol) === "v2") return {}
-      if ((await protocol) === "v1" && legacy) {
+      if (sdk?.v2?.mcp?.resources) {
+        const result = await sdk.v2.mcp.resources({ location: { directory } }, { throwOnError: true })
         return Object.fromEntries(
-          Object.entries((await legacy.experimental.resource.list()).data ?? {}).map(([key, resource]) => [
-            key,
-            { ...resource, server: resource.client },
-          ]),
+          (result.data?.data?.resources ?? []).map((resource) => [`${resource.server}:${resource.uri}`, resource]),
         )
       }
       return api.resource
@@ -151,18 +136,11 @@ export const loadMcpResourcesQuery = (
     placeholderData: {},
   })
 
-export const loadLspQuery = (
-  scope: ServerScope,
-  directory: string,
-  sdk: ApexoClient,
-  protocol?: Promise<"v1" | "v2">,
-) =>
+export const loadLspQuery = (scope: ServerScope, directory: string, sdk: ApexoClient, _protocol?: Promise<"v2">) =>
   queryOptions<LspConnectionStatus[]>({
     queryKey: [scope, directory, "lsp"] as const,
     queryFn: async ({ signal }) =>
-      (await protocol) === "v2"
-        ? (await sdk.v2.lsp.status({ location: { directory } }, { signal, throwOnError: true })).data
-        : (await sdk.lsp.status({}, { signal, throwOnError: true })).data,
+      (await sdk.v2.lsp.status({ location: { directory } }, { signal, throwOnError: true })).data,
   })
 
 export const loadActiveSessionsQuery = (
@@ -196,7 +174,7 @@ function makeQueryOptionsApi(
   serverSDK: () => ApexoClient,
   serverAPI: Omit<ServerApi, "integration">,
   sdkFor: (dir: PathKey) => ApexoClient,
-  protocol: Promise<"v1" | "v2">,
+  protocol: Promise<"v2">,
 ) {
   return {
     globalConfig: () => loadGlobalConfigQuery(scope, serverSDK(), protocol),
@@ -258,18 +236,6 @@ export function createServerSyncContextInner(serverSDK: ServerSDK) {
   const activeSessionsQuery = useQuery(() =>
     loadActiveSessionsQuery(serverSDK.scope, {
       active: async () => {
-        if ((await serverSDK.protocol) === "v1") {
-          const statuses = (await serverSDK.client.session.status()).data ?? {}
-          seedActiveSessionStatuses(session, statuses)
-          for (const sessionID of Object.keys(statuses)) {
-            void session.resolve(sessionID).catch(() => undefined)
-          }
-          return Object.fromEntries(
-            Object.entries(statuses).flatMap(([sessionID, status]) =>
-              status.type === "idle" ? [] : [[sessionID, { type: "running" as const }]],
-            ),
-          )
-        }
         const active = await serverSDK.api.session.active()
         seedActiveSessionStatuses(session, active)
         for (const sessionID of Object.keys(active)) {
@@ -441,20 +407,11 @@ export function createServerSyncContextInner(serverSDK: ServerSDK) {
       .fetchQuery({
         ...queryOptionsApi.sessions(key),
         queryFn: () =>
-          serverSDK.protocol
-            .then((protocol) =>
-              protocol === "v1"
-                ? loadRootSessionsV1({
-                    client: sdkFor(directory),
-                    directory,
-                    limit,
-                  })
-                : loadRootSessions({
-                    api: serverSDK.api.session,
-                    directory,
-                    limit,
-                  }),
-            )
+          loadRootSessions({
+            api: serverSDK.api.session,
+            directory,
+            limit,
+          })
             .then((x) => {
               const nonArchived = (x.data ?? [])
                 .filter((s) => !!s?.id)
@@ -708,8 +665,10 @@ export function createServerSyncContextInner(serverSDK: ServerSDK) {
   }
 
   const updateConfigMutation = useMutation(() => ({
-    mutationFn: (config: Config) => serverSDK.client.global.config.update({ config }),
-    onSuccess: () => {
+    mutationFn: (config: Config | { mcp: Record<string, unknown> }) =>
+      serverSDK.client.v2.config.updateGlobal({ config }, { throwOnError: true }),
+    onSuccess: (response) => {
+      queryClient.setQueryData(queryOptionsApi.globalConfig().queryKey, response.data as Config)
       bootstrap.refetch()
       // Invalidate all provider queries so newly configured custom providers
       // appear immediately in the available provider list across all directories.
@@ -745,7 +704,6 @@ export function createServerSyncContextInner(serverSDK: ServerSDK) {
     mcp: {
       authStart: async (directory: string, name: string) => {
         const key = directoryKey(directory)
-        if ((await serverSDK.protocol) !== "v2") throw new Error(language.t("mcp.runtime.authUnavailable"))
         const result = await sdkFor(key).v2.mcp.authStart(
           { server: name, location: { directory: key } },
           { throwOnError: false },
@@ -757,7 +715,6 @@ export function createServerSyncContextInner(serverSDK: ServerSDK) {
       },
       authCancel: async (directory: string, name: string, flowID: string) => {
         const key = directoryKey(directory)
-        if ((await serverSDK.protocol) !== "v2") return
         const result = await sdkFor(key).v2.mcp.authCancel(
           { server: name, flowID, location: { directory: key } },
           { throwOnError: false },
@@ -774,24 +731,11 @@ export function createServerSyncContextInner(serverSDK: ServerSDK) {
       manage: async (directory: string, name: string, action: McpAction) => {
         const key = directoryKey(directory)
         const sdk = sdkFor(key)
-        if ((await serverSDK.protocol) === "v1") {
-          if (action === "resetPreference") return
-          const result = await sdk.mcp[action === "retry" ? "connect" : action]({ name }, { throwOnError: false })
-          await Promise.all([
-            queryClient.refetchQueries(queryOptionsApi.mcp(key)),
-            queryClient.refetchQueries(queryOptionsApi.mcpResources(key)),
-          ])
-          if (!result.response.ok) throw new Error(language.t("common.requestFailed"))
-          return
-        }
         const result = await sdk.v2.mcp[action]({ server: name, location: { directory: key } }, { throwOnError: false })
-        if (!result.response.ok && result.response.status === 404 && (action === "connect" || action === "disconnect")) {
-          const fallback = await sdk.mcp[action]({ name }, { throwOnError: false })
-          await queryClient.refetchQueries(queryOptionsApi.mcp(key))
-          if (!fallback.response.ok) throw new Error(language.t("common.requestFailed"))
-          return
-        }
-        await queryClient.refetchQueries(queryOptionsApi.mcp(key))
+        await Promise.all([
+          queryClient.refetchQueries(queryOptionsApi.mcp(key)),
+          queryClient.refetchQueries(queryOptionsApi.mcpResources(key)),
+        ])
         if (!result.response.ok)
           throw new Error(language.t(result.response.status === 409 ? "mcp.runtime.busy" : "common.requestFailed"))
       },
@@ -801,49 +745,17 @@ export function createServerSyncContextInner(serverSDK: ServerSDK) {
         const connection = children.child(key, { bootstrap: false })[0].mcp[name]
         const status = connection?.status
         if (!status) return
-        if ((await serverSDK.protocol) === "v2") {
-          const action =
-            status === "connected"
-              ? "disconnect"
-              : status === "disabled" || ("preference" in connection && connection.preference === false)
-                ? "connect"
-                : "retry"
-          await sdk.v2.mcp[action]({ server: name, location: { directory: key } }, { throwOnError: true })
-          await queryClient.refetchQueries(queryOptionsApi.mcp(key), {
-            throwOnError: true,
-          })
-          return
-        }
-        await toggleMcp({
-          status,
-          connect: async () => {
-            if ((await serverSDK.protocol) === "v1") {
-              await sdk.mcp.connect({ name })
-              return
-            }
-            await serverSDK.api.mcp.connect({
-              server: name,
-              location: { directory: key },
-            })
-          },
-          disconnect: async () => {
-            if ((await serverSDK.protocol) === "v1") {
-              await sdk.mcp.disconnect({ name })
-              return
-            }
-            await serverSDK.api.mcp.disconnect({
-              server: name,
-              location: { directory: key },
-            })
-          },
-          authenticate: async () => {
-            await sdk.mcp.auth.authenticate({ name })
-          },
-          refresh: async () => {
-            await queryClient.refetchQueries(queryOptionsApi.mcp(key))
-            await queryClient.refetchQueries(queryOptionsApi.mcpResources(key))
-          },
-        })
+        const action =
+          status === "connected"
+            ? "disconnect"
+            : status === "disabled" || ("preference" in connection && connection.preference === false)
+              ? "connect"
+              : "retry"
+        await sdk.v2.mcp[action]({ server: name, location: { directory: key } }, { throwOnError: true })
+        await Promise.all([
+          queryClient.refetchQueries(queryOptionsApi.mcp(key), { throwOnError: true }),
+          queryClient.refetchQueries(queryOptionsApi.mcpResources(key)),
+        ])
       },
     },
   }

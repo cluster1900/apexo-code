@@ -15,9 +15,7 @@ import { useSync } from "@/context/sync"
 import { type ServerHealth } from "@/utils/server-health"
 import { useGlobal } from "@/context/global"
 import { useSettings } from "@/context/settings"
-import { useMcpToggle } from "@/context/mcp"
 import { NativeMcpManager } from "./native-mcp-manager"
-import { useServerProtocol } from "@/context/server-sdk"
 
 const pluginEmptyMessage = (value: string, file: string): JSXElement => {
   const parts = value.split(file)
@@ -259,7 +257,6 @@ export function StatusPopoverBody(props: { shown: Accessor<boolean> }) {
   const language = useLanguage()
   const navigate = useNavigate()
   const settings = useSettings()
-  const protocol = useServerProtocol()
 
   const fail = (err: unknown) => {
     showToast({
@@ -279,24 +276,13 @@ export function StatusPopoverBody(props: { shown: Accessor<boolean> }) {
     dialogDead = true
     dialogRun += 1
   })
-  const sortedServers = createMemo(() => {
-    const list = settings.general.newLayoutDesigns()
-      ? global.servers.list()
-      : global.servers.list().filter((x) => global.ensureServerCtx(x).sdk.protocolKind() !== "v2")
-    return listServersByHealth(list, server.key, global.servers.health)
-  })
-  const toggleMcp = useMcpToggle()
+  const sortedServers = createMemo(() => listServersByHealth(global.servers.list(), server.key, global.servers.health))
   const defaultServer = useDefaultServerKey(platform.getDefaultServer)
   const mcpNames = createMemo(() => Object.keys(sync().data.mcp ?? {}).sort((a, b) => a.localeCompare(b)))
   const mcpStatus = (name: string) => sync().data.mcp?.[name]?.status
   const mcpConnected = createMemo(() => mcpNames().filter((name) => mcpStatus(name) === "connected").length)
   const lspItems = createMemo(() => sync().data.lsp ?? [])
   const lspCount = createMemo(() => lspItems().length)
-  const plugins = createMemo(() =>
-    (sync().data.config.plugin ?? []).map((item) => (typeof item === "string" ? item : item[0])),
-  )
-  const pluginCount = createMemo(() => plugins().length)
-  const pluginEmpty = createMemo(() => pluginEmptyMessage(language.t("dialog.plugins.empty"), "apexo.json"))
 
   return (
     <div class="flex items-center gap-1 w-[360px] rounded-xl shadow-[var(--shadow-lg-border-base)]">
@@ -323,12 +309,6 @@ export function StatusPopoverBody(props: { shown: Accessor<boolean> }) {
             {lspCount() > 0 ? `${lspCount()} ` : ""}
             {language.t("status.popover.tab.lsp")}
           </Tabs.Trigger>
-          <Show when={protocol() === "v1"}>
-            <Tabs.Trigger value="plugins" data-slot="tab" class="text-12-regular">
-              {pluginCount() > 0 ? `${pluginCount()} ` : ""}
-              {language.t("status.popover.tab.plugins")}
-            </Tabs.Trigger>
-          </Show>
         </Tabs.List>
 
         {!settings.general.newLayoutDesigns() && (
@@ -399,86 +379,7 @@ export function StatusPopoverBody(props: { shown: Accessor<boolean> }) {
         )}
 
         <Tabs.Content value="mcp">
-          <Show
-            when={protocol() === "v2"}
-            fallback={
-              <div class="flex flex-col px-2 pb-2">
-                <div class="flex flex-col p-3 bg-background-base rounded-sm min-h-14">
-                  <Show
-                    when={mcpNames().length > 0}
-                    fallback={
-                      <div class="text-14-regular text-text-base text-center my-auto">
-                        {language.t("dialog.mcp.empty")}
-                      </div>
-                    }
-                  >
-                    <For each={mcpNames()}>
-                      {(name) => {
-                        const status = () => mcpStatus(name)
-                        const error = () => {
-                          const connection = sync().data.mcp?.[name]
-                          if (connection?.status === "failed" || connection?.status === "needs_client_registration")
-                            return connection.error
-                        }
-                        const enabled = () => status() === "connected"
-                        return (
-                          <button
-                            type="button"
-                            class="flex items-center gap-2 w-full min-h-8 pl-3 pr-2 py-1 rounded-md hover:bg-surface-raised-base-hover transition-colors text-left"
-                            onClick={() => {
-                              if (toggleMcp.isPending) return
-                              toggleMcp.mutate(name)
-                            }}
-                            disabled={toggleMcp.isPending && toggleMcp.variables === name}
-                          >
-                            <div
-                              classList={{
-                                "size-1.5 rounded-full shrink-0": true,
-                                "bg-icon-success-base": status() === "connected",
-                                "bg-icon-critical-base": status() === "failed",
-                                "bg-border-weak-base": status() === "disabled",
-                                "bg-icon-warning-base":
-                                  status() === "needs_auth" || status() === "needs_client_registration",
-                              }}
-                            />
-                            <span class="flex flex-col min-w-0 flex-1">
-                              <span class="flex items-center gap-2 min-w-0">
-                                <span class="text-14-regular text-text-base truncate">{name}</span>
-                              </span>
-                              <Show when={error()}>
-                                {(message) => (
-                                  <span class="text-11-regular text-text-weaker truncate" title={message()} dir="auto">
-                                    {message()}
-                                  </span>
-                                )}
-                              </Show>
-                              <Show when={status() === "needs_auth"}>
-                                <span class="text-11-regular text-text-weaker truncate">
-                                  {language.t("mcp.auth.clickToAuthenticate")}
-                                </span>
-                              </Show>
-                            </span>
-                            <div onClick={(event) => event.stopPropagation()}>
-                              <Switch
-                                checked={enabled()}
-                                disabled={toggleMcp.isPending && toggleMcp.variables === name}
-                                onChange={() => {
-                                  if (toggleMcp.isPending) return
-                                  toggleMcp.mutate(name)
-                                }}
-                              />
-                            </div>
-                          </button>
-                        )
-                      }}
-                    </For>
-                  </Show>
-                </div>
-              </div>
-            }
-          >
-            <NativeMcpManager />
-          </Show>
+          <NativeMcpManager />
         </Tabs.Content>
 
         <Tabs.Content value="lsp">
@@ -488,7 +389,7 @@ export function StatusPopoverBody(props: { shown: Accessor<boolean> }) {
                 when={lspItems().length > 0}
                 fallback={
                   <div class="text-14-regular text-text-base text-center my-auto">
-                    {language.t(protocol() === "v2" ? "lsp.native.empty" : "dialog.lsp.empty")}
+                    {language.t("lsp.native.empty")}
                   </div>
                 }
               >
@@ -538,28 +439,6 @@ export function StatusPopoverBody(props: { shown: Accessor<boolean> }) {
             </div>
           </div>
         </Tabs.Content>
-
-        <Show when={protocol() === "v1"}>
-          <Tabs.Content value="plugins">
-            <div class="flex flex-col px-2 pb-2">
-              <div class="flex flex-col p-3 bg-background-base rounded-sm min-h-14">
-                <Show
-                  when={plugins().length > 0}
-                  fallback={<div class="text-14-regular text-text-base text-center my-auto">{pluginEmpty()}</div>}
-                >
-                  <For each={plugins()}>
-                    {(plugin) => (
-                      <div class="flex items-center gap-2 w-full px-2 py-1">
-                        <div class="size-1.5 rounded-full shrink-0 bg-icon-success-base" />
-                        <span class="text-14-regular text-text-base truncate">{plugin}</span>
-                      </div>
-                    )}
-                  </For>
-                </Show>
-              </div>
-            </div>
-          </Tabs.Content>
-        </Show>
       </Tabs>
     </div>
   )

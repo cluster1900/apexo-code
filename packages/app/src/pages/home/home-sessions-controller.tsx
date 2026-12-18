@@ -251,10 +251,9 @@ export function createHomeSessionsController(home: HomeController) {
           server: ServerConnection.key(conn),
           session,
           archive: (sessionID) =>
-            ctx.sdk.client.session.update({
+            ctx.sdk.client.v2.session.update({
               sessionID,
-              directory: session.directory,
-              time: { archived: Date.now() },
+              archived: Date.now(),
             }),
           remove: () => {
             setStore(
@@ -271,11 +270,10 @@ export function createHomeSessionsController(home: HomeController) {
                 {
                   label: language.t("common.undo"),
                   onClick: () => {
-                    void ctx.sdk.client.session
+                    void ctx.sdk.client.v2.session
                       .update({
                         sessionID: session.id,
-                        directory: session.directory,
-                        time: { archived: 0 },
+                        archived: 0,
                       })
                       .then(() => {
                         setStore(
@@ -303,10 +301,9 @@ export function createHomeSessionsController(home: HomeController) {
         if (!ctx) return
         const [, setStore] = ctx.sync.child(session.directory)
         try {
-          await ctx.sdk.client.session.update({
+          await ctx.sdk.client.v2.session.update({
             sessionID: session.id,
-            directory: session.directory,
-            time: { archived: 0 },
+            archived: 0,
           })
           const restored = { ...session, time: { ...session.time, archived: undefined } }
           setStore(

@@ -17,6 +17,19 @@ const FindQuery = Schema.Struct({
   limit: Schema.NumberFromString.pipe(Schema.decodeTo(PositiveInt), Schema.optional),
 })
 
+const GrepQuery = Schema.Struct({
+  ...LocationQuery.fields,
+  pattern: Schema.String,
+  path: RelativePath.pipe(Schema.optional),
+  include: Schema.String.pipe(Schema.optional),
+  limit: Schema.NumberFromString.pipe(Schema.decodeTo(PositiveInt), Schema.optional),
+})
+
+const SymbolsQuery = Schema.Struct({
+  ...LocationQuery.fields,
+  query: Schema.String,
+})
+
 export const FileSystemGroup = HttpApiGroup.make("server.fs")
   .add(
     HttpApiEndpoint.get("fs.read", "/api/fs/read/*", {
@@ -57,6 +70,34 @@ export const FileSystemGroup = HttpApiGroup.make("server.fs")
           identifier: "v2.fs.find",
           summary: "Find files",
           description: "Find recursively ranked filesystem entries relative to the requested location.",
+        }),
+      ),
+  )
+  .add(
+    HttpApiEndpoint.get("fs.grep", "/api/fs/grep", {
+      query: GrepQuery,
+      success: Location.response(Schema.Array(FileSystem.Match)),
+    })
+      .annotateMerge(locationQueryOpenApi)
+      .annotateMerge(
+        OpenApi.annotations({
+          identifier: "v2.fs.grep",
+          summary: "Search file contents",
+          description: "Search for text matches across files relative to the requested location.",
+        }),
+      ),
+  )
+  .add(
+    HttpApiEndpoint.get("fs.symbols", "/api/fs/symbols", {
+      query: SymbolsQuery,
+      success: Location.response(Schema.Array(Schema.Unknown)),
+    })
+      .annotateMerge(locationQueryOpenApi)
+      .annotateMerge(
+        OpenApi.annotations({
+          identifier: "v2.fs.symbols",
+          summary: "Search workspace symbols",
+          description: "Search for workspace symbols via active LSP servers for the requested location.",
         }),
       ),
   )

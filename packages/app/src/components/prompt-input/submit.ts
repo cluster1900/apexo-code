@@ -446,8 +446,8 @@ export function createPromptSubmit(input: PromptSubmitInput) {
 
     if (isNewSession) {
       if (worktreeSelection === "create") {
-        const createdWorktree = await client.worktree
-          .create({ directory: projectDirectory })
+        const createdWorktree = await client.v2.worktree
+          .create({ location: { directory: projectDirectory } }, { throwOnError: true })
           .then((x) => x.data)
           .catch((err) => {
             showToast({
@@ -755,12 +755,11 @@ export function createPromptSubmit(input: PromptSubmitInput) {
       if (!ready) return false
       const accepting = permissionState.isAutoAccepting(session.id, sessionDirectory)
       await sdk()
-        .client.session.update({
+        .client.v2.session.update({
           sessionID: session.id,
-          directory: sessionDirectory,
-          permission: [
-            { permission: "edit", pattern: "*", action: accepting ? "allow" : "ask" },
-            { permission: "bash", pattern: "*", action: accepting ? "allow" : "ask" },
+          permissions: [
+            { action: "edit", resource: "*", effect: accepting ? "allow" : "ask" },
+            { action: "bash", resource: "*", effect: accepting ? "allow" : "ask" },
           ],
         })
         .catch(() => undefined)

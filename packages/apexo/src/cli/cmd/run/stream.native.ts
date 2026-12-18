@@ -191,8 +191,22 @@ export async function createNativeSessionTransport(
     async runPromptTurn(next) {
       if (state.fault) throw state.fault
       if (state.running) throw new Error("A native terminal prompt is already being admitted")
-      if (next.prompt.mode === "shell" || (next.prompt.command && next.prompt.command.name !== "loop"))
-        throw new Error("Native terminal user-shell and slash-command execution are not available")
+      if (next.prompt.mode === "shell") {
+        state.running = true
+        state.activityRevision++
+        const signal = next.signal ? AbortSignal.any([abort.signal, next.signal]) : abort.signal
+        try {
+          await input.sdk.v2.session.shell(
+            { sessionID: input.sessionID, command: next.prompt.text },
+            { signal, throwOnError: true },
+          )
+        } finally {
+          state.running = false
+        }
+        return
+      }
+      if (next.prompt.command && next.prompt.command.name !== "loop")
+        throw new Error("Native terminal slash-command execution is not available for this command")
       if (next.prompt.parts.some((part) => part.type !== "file" && part.type !== "agent"))
         throw new Error("Native terminal prompt parts must be files or agent mentions")
       state.running = true

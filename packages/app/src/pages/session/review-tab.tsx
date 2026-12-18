@@ -11,6 +11,7 @@ import type {
 import type { SelectedLineRange } from "@/context/file"
 import { useSDK } from "@/context/sdk"
 import { useLayout } from "@/context/layout"
+import { readFileContent } from "@/utils/file-read"
 import type { LineComment } from "@/context/comments"
 
 export type DiffStyle = "unified" | "split"
@@ -54,13 +55,10 @@ export function SessionReviewTab(props: SessionReviewTabProps) {
   const layout = useLayout()
 
   const readFile = async (path: string) => {
-    return sdk()
-      .client.file.read({ path })
-      .then((x) => x.data)
-      .catch((error) => {
-        console.debug("[session-review] failed to read file", { path, error })
-        return undefined
-      })
+    return readFileContent(sdk().api, { path, directory: sdk().directory }).catch((error) => {
+      console.debug("[session-review] failed to read file", { path, error })
+      return undefined
+    })
   }
 
   const handleInteraction = () => {

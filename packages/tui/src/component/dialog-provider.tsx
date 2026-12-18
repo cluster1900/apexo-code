@@ -1,4 +1,4 @@
-import { createMemo, createSignal, onMount, Show } from "solid-js"
+import { createMemo, createSignal, onCleanup, onMount, Show } from "solid-js"
 import { useRenderer } from "@opentui/solid"
 import { useSync } from "../context/sync"
 import { map, pipe, sortBy } from "remeda"
@@ -9,7 +9,7 @@ import { DialogPrompt } from "../ui/dialog-prompt"
 import { Link } from "../ui/link"
 import { useTheme } from "../context/theme"
 import { TextAttributes } from "@opentui/core"
-import type { ProviderAuthAuthorization, ProviderAuthMethod } from "@apexo/sdk/v2"
+import type { IntegrationAttempt, IntegrationMethod, ProviderAuthMethod } from "@apexo/sdk/v2"
 import { DialogModel } from "./dialog-model"
 import { useToast } from "../ui/toast"
 import { useConnected } from "./use-connected"
@@ -138,22 +138,26 @@ export function createDialogProviderOptions() {
           category: provider.category,
           gutter: connected && onboarded() ? () => <text fg={theme.success}>✓</text> : undefined,
           async onSelect() {
-            const methods = sync.data.provider_auth[providerID] ?? [
-              {
-                type: "api",
-                label: "API key",
-              },
-            ]
+            const location = sdk.directory ? { directory: sdk.directory } : undefined
+            const integration = await sdk.client.v2.integration
+              .get({ integrationID: providerID, location })
+              .then((res) => res.data?.data)
+              .catch(() => undefined)
+            const methods = (integration?.methods ?? []).filter(
+              (m): m is Exclude<IntegrationMethod, { type: "env" }> => m.type !== "env",
+            )
+            const resolvedMethods: Exclude<IntegrationMethod, { type: "env" }>[] =
+              methods.length > 0 ? methods : [{ type: "key", label: "API key" }]
             let index: number | null = 0
-            if (methods.length > 1) {
+            if (resolvedMethods.length > 1) {
               index = await new Promise<number | null>((resolve) => {
                 dialog.replace(
                   () => (
                     <DialogSelect
                       title="Select auth method"
-                      options={methods.map((x, index) => ({
-                        title: x.label,
-                        value: index,
+                      options={resolvedMethods.map((x, idx) => ({
+                        title: x.type === "key" ? (x.label ?? "API key") : x.label,
+                        value: idx,
                       }))}
                       onSelect={(option) => resolve(option.value)}
                     />
@@ -163,16 +167,16 @@ export function createDialogProviderOptions() {
               })
             }
             if (index == null) return
-            const method = methods[index]
+            const method = resolvedMethods[index]
             if (method.type === "external") {
               const connect = (signal?: AbortSignal) =>
-                sdk.client.provider
-                  .external({ providerID, method: index }, { throwOnError: true, signal })
-                  .then((result) => result.data ?? false)
+                sdk.client.v2.integration.connect
+                  .external({ integrationID: providerID, methodID: method.id, location }, { throwOnError: true, signal })
+                  .then((result) => result.data?.data ?? false)
               const login = async () => {
                 if (!sdk.local) return connect()
                 const { externalLogin } = await import("../external-login")
-                return externalLogin({ command: method.command ?? [], renderer, cwd: sdk.directory, connect })
+                return externalLogin({ command: [...method.command], renderer, cwd: sdk.directory, connect })
               }
               const result = await login().catch(toast.error)
               if (result === undefined) return
@@ -182,7 +186,7 @@ export function createDialogProviderOptions() {
                   placeholder: "Press Enter after signing in",
                   description: () => (
                     <text fg={theme.textMuted}>
-                      Run {method.command?.join(" ") ?? "agy"} in a terminal on the Apexo server, complete sign-in, then
+                      Run {method.command.join(" ") || "agy"} in a terminal on the Apexo server, complete sign-in, then
                       return here.
                     </text>
                   ),
@@ -198,55 +202,47 @@ export function createDialogProviderOptions() {
                   return
                 }
               }
-              await sdk.client.instance.dispose()
+              await sdk.client.v2.location.dispose({ location }).catch(() => undefined)
               await sync.bootstrap()
               dialog.replace(() => <DialogModel providerID={providerID} />)
               return
             }
             if (method.type === "oauth") {
-              let inputs: Record<string, string> | undefined
+              let inputs: Record<string, string> = {}
               if (method.prompts?.length) {
                 const value = await PromptsMethod({
                   dialog,
-                  prompts: method.prompts,
+                  prompts: method.prompts as NonNullable<ProviderAuthMethod["prompts"]>,
                 })
                 if (!value) return
                 inputs = value
               }
 
-              const result = await sdk.client.provider.oauth.authorize({
-                providerID,
-                method: index,
+              const result = await sdk.client.v2.integration.connect.oauth({
+                integrationID: providerID,
+                methodID: method.id,
                 inputs,
+                location,
               })
-              if (result.error) {
+              if (result.error || !result.data?.data) {
                 toast.show({
                   variant: "error",
-                  message: JSON.stringify(result.error),
+                  message: JSON.stringify(result.error ?? "Failed to start OAuth connection"),
                 })
                 dialog.clear()
                 return
               }
-              if (result.data?.method === "code") {
-                dialog.replace(() => (
-                  <CodeMethod providerID={providerID} title={method.label} index={index} authorization={result.data!} />
-                ))
+              const attempt = result.data.data
+              if (attempt.mode === "code") {
+                dialog.replace(() => <CodeMethod providerID={providerID} title={method.label} attempt={attempt} />)
+                return
               }
-              if (result.data?.method === "auto") {
-                dialog.replace(() => (
-                  <AutoMethod providerID={providerID} title={method.label} index={index} authorization={result.data!} />
-                ))
-              }
+              dialog.replace(() => <AutoMethod providerID={providerID} title={method.label} attempt={attempt} />)
+              return
             }
-            if (method.type === "api") {
-              let metadata: Record<string, string> | undefined
-              if (method.prompts?.length) {
-                const value = await PromptsMethod({ dialog, prompts: method.prompts })
-                if (!value) return
-                metadata = value
-              }
+            if (method.type === "key") {
               return dialog.replace(() => (
-                <ApiMethod providerID={providerID} title={method.label} metadata={metadata} />
+                <ApiMethod providerID={providerID} title={method.label ?? "API key"} />
               ))
             }
           },
@@ -263,10 +259,9 @@ export function DialogProvider() {
 }
 
 interface AutoMethodProps {
-  index: number
   providerID: string
   title: string
-  authorization: ProviderAuthAuthorization
+  attempt: IntegrationAttempt
 }
 function AutoMethod(props: AutoMethodProps) {
   const { theme } = useTheme()
@@ -284,7 +279,7 @@ function AutoMethod(props: AutoMethodProps) {
         group: "Dialog",
         cmd: () => {
           const code =
-            props.authorization.instructions.match(/[A-Z0-9]{4}-[A-Z0-9]{4,5}/)?.[0] ?? props.authorization.url
+            props.attempt.instructions.match(/[A-Z0-9]{4}-[A-Z0-9]{4,5}/)?.[0] ?? props.attempt.url
           clipboard
             .write?.(code)
             .then(() => toast.show({ message: "Copied to clipboard", variant: "info" }))
@@ -294,25 +289,49 @@ function AutoMethod(props: AutoMethodProps) {
     ],
   }))
 
+  let cancelled = false
+  onCleanup(() => {
+    cancelled = true
+    const location = sdk.directory ? { directory: sdk.directory } : undefined
+    void sdk.client.v2.integration.attempt.cancel({ attemptID: props.attempt.attemptID, location }).catch(() => undefined)
+  })
+
   onMount(async () => {
-    const result = await sdk.client.provider.oauth.callback({
-      providerID: props.providerID,
-      method: props.index,
-    })
-    if (result.error) {
-      toast.show({
-        variant: "error",
-        message:
-          "name" in result.error && result.error.name === "ProviderAuthOauthCallbackFailed"
-            ? "OAuth authorization failed. Try /connect again."
-            : JSON.stringify(result.error),
+    const location = sdk.directory ? { directory: sdk.directory } : undefined
+    while (!cancelled) {
+      const result = await sdk.client.v2.integration.attempt.status({
+        attemptID: props.attempt.attemptID,
+        location,
       })
-      dialog.clear()
-      return
+      if (cancelled) return
+      const status = result.data?.data
+      if (result.error || !status) {
+        toast.show({
+          variant: "error",
+          message: "OAuth authorization failed. Try /connect again.",
+        })
+        dialog.clear()
+        return
+      }
+      if (status.status === "complete") {
+        await sdk.client.v2.location.dispose({ location }).catch(() => undefined)
+        await sync.bootstrap()
+        dialog.replace(() => <DialogModel providerID={props.providerID} />)
+        return
+      }
+      if (status.status === "failed" || status.status === "expired") {
+        toast.show({
+          variant: "error",
+          message:
+            status.status === "failed"
+              ? status.message || "OAuth authorization failed. Try /connect again."
+              : "OAuth authorization expired. Try /connect again.",
+        })
+        dialog.clear()
+        return
+      }
+      await new Promise((resolve) => setTimeout(resolve, 1000))
     }
-    await sdk.client.instance.dispose()
-    await sync.bootstrap()
-    dialog.replace(() => <DialogModel providerID={props.providerID} />)
   })
 
   return (
@@ -326,8 +345,8 @@ function AutoMethod(props: AutoMethodProps) {
         </text>
       </box>
       <box gap={1}>
-        <Link href={props.authorization.url} fg={theme.primary} />
-        <text fg={theme.textMuted}>{props.authorization.instructions}</text>
+        <Link href={props.attempt.url} fg={theme.primary} />
+        <text fg={theme.textMuted}>{props.attempt.instructions}</text>
       </box>
       <text fg={theme.textMuted}>Waiting for authorization…</text>
       <text fg={theme.text}>
@@ -338,10 +357,9 @@ function AutoMethod(props: AutoMethodProps) {
 }
 
 interface CodeMethodProps {
-  index: number
   title: string
   providerID: string
-  authorization: ProviderAuthAuthorization
+  attempt: IntegrationAttempt
 }
 function CodeMethod(props: CodeMethodProps) {
   const { theme } = useTheme()
@@ -355,13 +373,14 @@ function CodeMethod(props: CodeMethodProps) {
       title={props.title}
       placeholder="Authorization code"
       onConfirm={async (value) => {
-        const { error } = await sdk.client.provider.oauth.callback({
-          providerID: props.providerID,
-          method: props.index,
+        const location = sdk.directory ? { directory: sdk.directory } : undefined
+        const { error } = await sdk.client.v2.integration.attempt.complete({
+          attemptID: props.attempt.attemptID,
           code: value,
+          location,
         })
         if (!error) {
-          await sdk.client.instance.dispose()
+          await sdk.client.v2.location.dispose({ location }).catch(() => undefined)
           await sync.bootstrap()
           dialog.replace(() => <DialogModel providerID={props.providerID} />)
           return
@@ -370,8 +389,8 @@ function CodeMethod(props: CodeMethodProps) {
       }}
       description={() => (
         <box gap={1}>
-          <text fg={theme.textMuted}>{props.authorization.instructions}</text>
-          <Link href={props.authorization.url} fg={theme.primary} />
+          <text fg={theme.textMuted}>{props.attempt.instructions}</text>
+          <Link href={props.attempt.url} fg={theme.primary} />
           <Show when={error()}>
             <text fg={theme.error}>Invalid code</text>
           </Show>
@@ -384,7 +403,6 @@ function CodeMethod(props: CodeMethodProps) {
 interface ApiMethodProps {
   providerID: string
   title: string
-  metadata?: Record<string, string>
   custom?: boolean
 }
 function ApiMethod(props: ApiMethodProps) {
@@ -399,15 +417,13 @@ function ApiMethod(props: ApiMethodProps) {
       placeholder="API key"
       onConfirm={async (value) => {
         if (!value) return
-        await sdk.client.auth.set({
-          providerID: props.providerID,
-          auth: {
-            type: "api",
-            key: value,
-            ...(props.metadata ? { metadata: props.metadata } : {}),
-          },
+        const location = sdk.directory ? { directory: sdk.directory } : undefined
+        await sdk.client.v2.integration.connect.key({
+          integrationID: props.providerID,
+          key: value,
+          location,
         })
-        await sdk.client.instance.dispose()
+        await sdk.client.v2.location.dispose({ location }).catch(() => undefined)
         await sync.bootstrap()
         if (props.custom && !sync.data.provider_next.all.some((provider) => provider.id === props.providerID)) {
           toast.show({

@@ -6,6 +6,11 @@ Each record must include: a stable ID, affected scope, observed vs. expected beh
 
 | Category       | Record                                                                                          | Status                        | Verified Occurrences |
 | -------------- | ----------------------------------------------------------------------------------------------- | ----------------------------- | -------------------- |
+| Persistence | [Legacy transcripts and archive collisions](persistence/legacy-transcripts.md) | Fixed. Old-version upgrade, repeated export and conflicting imports passed | 1 per defect |
+| Runtime | [Git worktree target validation](runtime/worktree-targets.md) | Fixed. Unsafe paths, locked removal and valid linked operations passed | 1 |
+| Runtime | [V2 config round trips and MCP persistence](runtime/v2-config-and-headless-parity.md#bug-20261217-006-config-edits-exposed-credentials-and-replaced-malformed-files) | Fixed. HTTP, CLI and browser regressions passed | 1 per defect |
+| Build | [WSL and release downloads](build/release-pipeline.md#bug-20261217-008-wsl-and-public-installation-links-targeted-removed-artifacts) | Local packaging and WSL script checks passed. Windows execution remains unverified | 1 |
+| UI | [Removed SDK methods](ui/v2-sdk-cleanup.md) | Fixed. App unit tests, production build and composer benchmark completed | 1 |
 | Runtime | [Desktop auto-update resumable retries, failure backoff, and focus/resume polling](runtime/desktop-update-resilience.md) | Fixed; desktop 41/41, app 146/146, turbo typecheck 21/21, app/desktop builds, generated checks, and live GitHub `Range` probe pass | 1 |
 | Runtime | [Desktop update redirects, subscriptions, cache ownership, and installer handoff](runtime/desktop-update-handoff.md) | Fixed. Desktop and App tests passed. Verified a real GitHub download and temporary macOS bundle swap. | 1 review, 5 distinct defects |
 | UI | [DeepSeek official provider, dynamic effort discovery, custom provider disconnect lifecycle, and composer variant isolation](ui/deepseek-custom-provider-lifecycle.md) | Fixed; `apexo` provider/session/config 688/688, `httpapi` coverage/auth 369/369 + effect provider 15/15, `packages/app` targeted 16/16 + `vite build`, codegen idempotency, and `turbo typecheck` 21/21 pass | 1 |

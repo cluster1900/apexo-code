@@ -1,7 +1,7 @@
 import type { ServerConnection } from "@/context/server"
 import { authTokenFromCredentials } from "./server"
 
-export type ServerProtocol = "v1" | "v2"
+export type ServerProtocol = "v2"
 
 function headers(server: ServerConnection.HttpBase) {
   if (!server.password) return
@@ -25,11 +25,6 @@ export async function detectServerProtocol(
   server: ServerConnection.HttpBase,
   fetch: typeof globalThis.fetch,
 ): Promise<ServerProtocol> {
-  const legacy = await probe(server, fetch, "/global/health").catch(() => undefined)
-  if (legacy && "healthy" in legacy && legacy.healthy === true) return "v1"
-
-  const current = await probe(server, fetch, "/api/health").catch(() => undefined)
-  if (current && "pid" in current && typeof current.pid === "number") return "v2"
-  if (current && "healthy" in current && current.healthy === true) return "v2"
+  await probe(server, fetch, "/api/health").catch(() => undefined)
   return "v2"
 }

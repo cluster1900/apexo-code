@@ -21,16 +21,14 @@ import { goalActions } from "@apexo/tui/component/session-goal"
 //   3. starts the stream transport (SDK event subscription), lazily for fresh
 //      local sessions,
 //   4. runs the prompt queue until the footer closes.
-import { createApexoClient } from "@apexo/sdk/v2/client"
 import { Flag } from "@apexo/core/flag/flag"
-import { MessageID } from "@/session/schema"
+import { SessionMessage } from "@apexo/schema/session-message"
+import { nativeSessionTransport } from "@apexo/tui/transport/native-session"
 import { createRunDemo } from "./demo"
 import {
-  resolveModelInfo,
   resolveNativeModelInfo,
   resolveNativeSessionInfo,
   resolveRunTuiConfig,
-  resolveSessionInfo,
 } from "./runtime.boot"
 import { createRuntimeLifecycle } from "./runtime.lifecycle"
 import { trace } from "./trace"
@@ -73,26 +71,6 @@ type RunRuntimeInput = {
     ctx: BootContext,
   ) => Promise<{ sessionID: string; sessionTitle?: string; agent?: string | undefined }>
   createSession?: (ctx: BootContext, input: CreateSessionInput) => Promise<ResolvedSession>
-  files: RunInput["files"]
-  initialInput?: string
-  thinking: boolean
-  backgroundSubagents: boolean
-  replay?: boolean
-  replayLimit?: number
-  demo?: RunInput["demo"]
-  sandboxProfile?: () => string
-  setSandboxProfile?: (profile: string) => void
-}
-
-type RunLocalInput = {
-  directory: string
-  fetch: typeof globalThis.fetch
-  resolveAgent: () => Promise<string | undefined>
-  session: (sdk: RunInput["sdk"]) => Promise<{ id: string; title?: string } | undefined>
-  createSession?: CreateSession
-  agent: RunInput["agent"]
-  model: RunInput["model"]
-  variant: RunInput["variant"]
   files: RunInput["files"]
   initialInput?: string
   thinking: boolean
@@ -187,7 +165,7 @@ const RESIZE_DELAY = 250
 const LOCAL_REPLAY_ROW_LIMIT = 100
 
 async function resolveExitTitle(
-  ctx: BootContext,
+  native: NonNullable<RunInput["native"]>,
   input: RunRuntimeInput,
   state: RuntimeState,
 ): Promise<string | undefined> {
@@ -195,13 +173,9 @@ async function resolveExitTitle(
     return undefined
   }
 
-  if (ctx.native) return ctx.native.get(state.sessionID).then((value) => value.title ?? undefined)
-
-  return ctx.sdk.session
-    .get({
-      sessionID: state.sessionID,
-    })
-    .then((x) => x.data?.title)
+  return native
+    .get(state.sessionID)
+    .then((value) => value.title ?? undefined)
     .catch(() => undefined)
 }
 
@@ -216,14 +190,11 @@ async function runInteractiveRuntime(input: RunRuntimeInput, deps: RunRuntimeDep
   const log = trace()
   const tuiConfigTask = resolveRunTuiConfig()
   const ctx = await input.boot()
-  const modelTask = ctx.native
-    ? resolveNativeModelInfo(ctx.native, ctx.model)
-    : resolveModelInfo(ctx.sdk, ctx.directory, ctx.model)
+  const native = ctx.native ?? nativeSessionTransport(ctx.sdk, ctx.directory, input.signal)
+  const modelTask = resolveNativeModelInfo(native, ctx.model)
   const sessionTask =
     ctx.resume === true
-      ? ctx.native
-        ? resolveNativeSessionInfo(ctx.native, ctx.sessionID, ctx.model)
-        : resolveSessionInfo(ctx.sdk, ctx.sessionID, ctx.model)
+      ? resolveNativeSessionInfo(native, ctx.sessionID, ctx.model)
       : Promise.resolve({
           first: true,
           history: [],
@@ -268,18 +239,17 @@ async function runInteractiveRuntime(input: RunRuntimeInput, deps: RunRuntimeDep
   const tasks = taskActions(
     ctx.sdk,
     () => state.sessionID,
-    async () => (ctx.native ? "native" : "compatibility"),
+    async () => "native",
   )
-  const native = ctx.native
   const setAgent = async (agent: string) => {
     await ensureSession()
-    if (ctx.native) await ctx.native.switchAgent({ sessionID: state.sessionID, agent })
+    await native.switchAgent({ sessionID: state.sessionID, agent })
     state.agent = agent
     footer.event({ type: "stream.patch", patch: { agent, status: `${agent} agent` } })
   }
   const setPermissionMode = async (mode: "normal" | "review" | "auto") => {
     await ensureSession()
-    if (ctx.native) await ctx.native.setPermissionReview(state.sessionID, mode === "review" ? "review" : "manual")
+    await native.setPermissionReview(state.sessionID, mode === "review" ? "review" : "manual")
     state.alwaysApprove = mode === "auto"
     footer.event({
       type: "stream.patch",
@@ -292,9 +262,9 @@ async function runInteractiveRuntime(input: RunRuntimeInput, deps: RunRuntimeDep
   const shell = await (deps.createRuntimeLifecycle ?? createRuntimeLifecycle)({
     directory: ctx.directory,
     findFiles: (query) =>
-      ctx.sdk.find
-        .files({ query, directory: ctx.directory })
-        .then((x) => x.data ?? [])
+      ctx.sdk.v2.fs
+        .find({ query })
+        .then((x) => (x.data?.data ?? []).map((item) => item.path))
         .catch(() => []),
     agents: [],
     resources: [],
@@ -320,41 +290,29 @@ async function runInteractiveRuntime(input: RunRuntimeInput, deps: RunRuntimeDep
       }
 
       log?.write("send.permission.reply", next)
-      if (ctx.native) {
-        if (!next.sessionID) throw new Error("Native permission reply is missing its original Session")
-        await ctx.native.replyPermission({ sessionID: next.sessionID, requestID: next.requestID, reply: next.reply })
-        return
-      }
-      await ctx.sdk.permission.reply(next)
+      if (!next.sessionID) throw new Error("Native permission reply is missing its original Session")
+      await native.replyPermission({ sessionID: next.sessionID, requestID: next.requestID, reply: next.reply })
     },
     onQuestionReply: async (next) => {
       if (state.demo?.questionReply(next)) {
         return
       }
 
-      if (ctx.native) {
-        if (!next.sessionID || !next.answers)
-          throw new Error("Native question reply is missing its original Session or answers")
-        await ctx.native.replyQuestion({
-          sessionID: next.sessionID,
-          requestID: next.requestID,
-          questionV2Reply: { answers: next.answers },
-        })
-        return
-      }
-      await ctx.sdk.question.reply(next)
+      if (!next.sessionID || !next.answers)
+        throw new Error("Native question reply is missing its original Session or answers")
+      await native.replyQuestion({
+        sessionID: next.sessionID,
+        requestID: next.requestID,
+        questionV2Reply: { answers: next.answers },
+      })
     },
     onQuestionReject: async (next) => {
       if (state.demo?.questionReject(next)) {
         return
       }
 
-      if (ctx.native) {
-        if (!next.sessionID) throw new Error("Native question rejection is missing its original Session")
-        await ctx.native.rejectQuestion({ sessionID: next.sessionID, requestID: next.requestID })
-        return
-      }
-      await ctx.sdk.question.reject(next)
+      if (!next.sessionID) throw new Error("Native question rejection is missing its original Session")
+      await native.rejectQuestion({ sessionID: next.sessionID, requestID: next.requestID })
     },
     onCycleVariant: () => {
       if (!state.model || state.variants.length === 0) {
@@ -433,15 +391,12 @@ async function runInteractiveRuntime(input: RunRuntimeInput, deps: RunRuntimeDep
       }
 
       state.aborting = true
-      void (ctx.native ? ctx.native.interrupt(state.sessionID) : ctx.sdk.session.abort({ sessionID: state.sessionID }))
+      void native
+        .interrupt(state.sessionID)
         .catch(() => {})
         .finally(() => {
           state.aborting = false
         })
-    },
-    onBackground: () => {
-      if (!hasSession(input, state)) return
-      void ctx.sdk.experimental.session.background({ sessionID: state.sessionID }).catch(() => {})
     },
     goalActions: goalActions(
       ctx.sdk,
@@ -457,27 +412,10 @@ async function runInteractiveRuntime(input: RunRuntimeInput, deps: RunRuntimeDep
             model: { id: state.model.modelID, providerID: state.model.providerID, variant: state.activeVariant },
           }
         await ensureSession()
-        if (ctx.native) {
-          const current = state.sessionID ? await ctx.native.get(state.sessionID) : undefined
-          return current?.model ? { agent: state.agent ?? current.agent ?? "build", model: current.model } : undefined
-        }
-        if (state.sessionID) {
-          const current = (await ctx.sdk.session.get({ sessionID: state.sessionID }, { throwOnError: true })).data
-          if (current.model) return { agent: state.agent ?? current.agent ?? "build", model: current.model }
-        }
-        const configured = (await ctx.sdk.config.get({}, { throwOnError: true })).data.model
-        const separator = configured?.indexOf("/") ?? -1
-        if (configured && separator > 0)
-          return {
-            agent: state.agent ?? "build",
-            model: {
-              providerID: configured.slice(0, separator),
-              id: configured.slice(separator + 1),
-              variant: state.activeVariant,
-            },
-          }
+        const current = state.sessionID ? await native.get(state.sessionID) : undefined
+        return current?.model ? { agent: state.agent ?? current.agent ?? "build", model: current.model } : undefined
       },
-      async () => (ctx.native ? "native" : "compatibility"),
+      async () => "native",
     ),
     pluginsActions: pluginsActions(ctx.sdk, ctx.directory),
     mcpActions: mcpActions(ctx.sdk, ctx.directory, () => state.sessionID),
@@ -497,15 +435,13 @@ async function runInteractiveRuntime(input: RunRuntimeInput, deps: RunRuntimeDep
           : undefined,
     ),
     mcpElicitation: { api: ctx.sdk.v2.mcpElicitation, sessions: () => (state.sessionID ? [state.sessionID] : []) },
-    onTogglePermissionReview: native
-      ? async () => {
-          await ensureSession()
-          const current = await native.permissionReview(state.sessionID)
-          const mode = !state.alwaysApprove && current.mode === "review" ? "normal" : "review"
-          await setPermissionMode(mode)
-          return mode === "review"
-        }
-      : undefined,
+    onTogglePermissionReview: async () => {
+      await ensureSession()
+      const current = await native.permissionReview(state.sessionID)
+      const mode = !state.alwaysApprove && current.mode === "review" ? "normal" : "review"
+      await setPermissionMode(mode)
+      return mode === "review"
+    },
     modeActions: {
       cycleAgent: async () => {
         const agents = state.agents.filter((agent) => agent.mode !== "subagent" && !agent.hidden)
@@ -514,10 +450,10 @@ async function runInteractiveRuntime(input: RunRuntimeInput, deps: RunRuntimeDep
       },
       cycle: async () => {
         await ensureSession()
-        const review = ctx.native ? (await ctx.native.permissionReview(state.sessionID)).mode === "review" : false
+        const review = (await native.permissionReview(state.sessionID)).mode === "review"
         const next = nextSessionMode(
           state.agent === "plan" ? "plan" : state.alwaysApprove ? "always-approve" : review ? "auto" : "normal",
-          { plan: state.agents.some((agent) => agent.name === "plan"), auto: !!ctx.native },
+          { plan: state.agents.some((agent) => agent.name === "plan"), auto: true },
         )
         if (next === "plan") {
           state.previousAgent = state.agent ?? "build"
@@ -567,17 +503,12 @@ async function runInteractiveRuntime(input: RunRuntimeInput, deps: RunRuntimeDep
     sideQuestionActions: {
       list: async (signal) => {
         await ensureSession()
-        return (
-          await (ctx.native ? ctx.sdk.v2.sideQuestion : ctx.sdk.sideQuestion).list(
-            { sessionID: state.sessionID },
-            { signal, throwOnError: true },
-          )
-        ).data
+        return (await ctx.sdk.v2.sideQuestion.list({ sessionID: state.sessionID }, { signal, throwOnError: true })).data
       },
       ask: async (sideQuestionInput, signal) => {
         await ensureSession()
         return (
-          await (ctx.native ? ctx.sdk.v2.sideQuestion : ctx.sdk.sideQuestion).ask(
+          await ctx.sdk.v2.sideQuestion.ask(
             { sessionID: state.sessionID, sideQuestionInput },
             { signal, throwOnError: true },
           )
@@ -585,7 +516,7 @@ async function runInteractiveRuntime(input: RunRuntimeInput, deps: RunRuntimeDep
       },
       cancel: async (questionID, signal) =>
         (
-          await (ctx.native ? ctx.sdk.v2.sideQuestion : ctx.sdk.sideQuestion).cancel(
+          await ctx.sdk.v2.sideQuestion.cancel(
             { sessionID: state.sessionID, questionID },
             { signal, throwOnError: true },
           )
@@ -597,7 +528,7 @@ async function runInteractiveRuntime(input: RunRuntimeInput, deps: RunRuntimeDep
           ? (await ctx.sdk.v2.session.sandbox({ sessionID: state.sessionID }, { signal, throwOnError: true })).data
           : undefined,
       catalog: async (signal) => (await ctx.sdk.v2.sandbox.catalog(undefined, { signal, throwOnError: true })).data,
-      native: () => Boolean(ctx.native),
+      native: () => true,
       selected: input.sandboxProfile,
       select: input.setSandboxProfile,
     },
@@ -605,7 +536,7 @@ async function runInteractiveRuntime(input: RunRuntimeInput, deps: RunRuntimeDep
       trust: async (hostHooksRepositoryTrust, signal) => {
         await ensureSession()
         return (
-          await (ctx.native ? ctx.sdk.v2.hooks : ctx.sdk.hooks).trust(
+          await ctx.sdk.v2.hooks.trust(
             {
               sessionID: state.sessionID,
               hostHooksRepositoryTrust: {
@@ -621,7 +552,7 @@ async function runInteractiveRuntime(input: RunRuntimeInput, deps: RunRuntimeDep
       preference: async (hookID, enabled, signal) => {
         await ensureSession()
         return (
-          await (ctx.native ? ctx.sdk.v2.hooks : ctx.sdk.hooks).preference(
+          await ctx.sdk.v2.hooks.preference(
             { sessionID: state.sessionID, hostHooksPreference: { hookID, enabled } },
             { signal, throwOnError: true },
           )
@@ -629,156 +560,48 @@ async function runInteractiveRuntime(input: RunRuntimeInput, deps: RunRuntimeDep
       },
       get: async (signal) => {
         await ensureSession()
-        return (
-          await (ctx.native ? ctx.sdk.v2.hooks : ctx.sdk.hooks).get(
-            { sessionID: state.sessionID },
-            { signal, throwOnError: true },
-          )
-        ).data
+        return (await ctx.sdk.v2.hooks.get({ sessionID: state.sessionID }, { signal, throwOnError: true })).data
       },
       reload: async (signal) => {
         await ensureSession()
-        return (
-          await (ctx.native ? ctx.sdk.v2.hooks : ctx.sdk.hooks).reload(
-            { sessionID: state.sessionID },
-            { signal, throwOnError: true },
-          )
-        ).data
+        return (await ctx.sdk.v2.hooks.reload({ sessionID: state.sessionID }, { signal, throwOnError: true })).data
       },
     },
     feedbackActions: {
       list: async (signal) => {
         await ensureSession()
-        return (
-          await (ctx.native ? ctx.sdk.v2.feedback : ctx.sdk.feedback).list(
-            { sessionID: state.sessionID },
-            { signal, throwOnError: true },
-          )
-        ).data
+        return (await ctx.sdk.v2.feedback.list({ sessionID: state.sessionID }, { signal, throwOnError: true })).data
       },
       save: async (feedbackSave, signal) => {
         await ensureSession()
         return (
-          await (ctx.native ? ctx.sdk.v2.feedback : ctx.sdk.feedback).save(
-            { sessionID: state.sessionID, feedbackSave },
-            { signal, throwOnError: true },
-          )
+          await ctx.sdk.v2.feedback.save({ sessionID: state.sessionID, feedbackSave }, { signal, throwOnError: true })
         ).data
       },
       review: async (draftID, revision, signal) =>
         (
-          await (ctx.native ? ctx.sdk.v2.feedback : ctx.sdk.feedback).review(
+          await ctx.sdk.v2.feedback.review(
             { sessionID: state.sessionID, draftID, feedbackReview: { revision } },
             { signal, throwOnError: true },
           )
         ).data,
       image: async (draftID, revision, imageID, signal) =>
         (
-          await (ctx.native ? ctx.sdk.v2.feedback : ctx.sdk.feedback).image(
+          await ctx.sdk.v2.feedback.image(
             { sessionID: state.sessionID, draftID, imageID, feedbackReview: { revision } },
             { signal, throwOnError: true },
           )
         ).data,
       remove: (draftID, revision, signal) =>
-        (ctx.native ? ctx.sdk.v2.feedback : ctx.sdk.feedback).remove(
+        ctx.sdk.v2.feedback.remove(
           { sessionID: state.sessionID, draftID, feedbackReview: { revision } },
           { signal, throwOnError: true },
         ),
     },
-    memoryActions: ctx.native
-      ? nativeMemoryActions(ctx.sdk, async () => {
-          await ensureSession()
-          return state.sessionID
-        })
-      : {
-          work: {
-            get: async (signal) => {
-              await ensureSession()
-              return (
-                await ctx.sdk.experimental.memory.operation(
-                  { sessionID: state.sessionID },
-                  { signal, throwOnError: true },
-                )
-              ).data
-            },
-            start: async (kind, signal) => {
-              await ensureSession()
-              return (
-                await ctx.sdk.experimental.memory.start(
-                  { sessionID: state.sessionID, memoryWorkStart: { kind } },
-                  { signal, throwOnError: true },
-                )
-              ).data
-            },
-            cancel: async (id, signal) =>
-              (
-                await ctx.sdk.experimental.memory.cancel(
-                  { sessionID: state.sessionID, memoryWorkCancel: { id } },
-                  { signal, throwOnError: true },
-                )
-              ).data,
-          },
-          review: {
-            save: async (content, scope, signal) => {
-              await ensureSession()
-              return (
-                await ctx.sdk.experimental.memory.remember(
-                  { sessionID: state.sessionID, memoryReviewSave: { content, scope } },
-                  { signal, throwOnError: true },
-                )
-              ).data
-            },
-            rewrite: async (content, signal) => {
-              await ensureSession()
-              return (
-                await ctx.sdk.experimental.memory.rewrite(
-                  { sessionID: state.sessionID, memoryReviewRewrite: { content } },
-                  { signal, throwOnError: true },
-                )
-              ).data
-            },
-          },
-          health: async (signal) => {
-            await ensureSession()
-            return (
-              await ctx.sdk.experimental.memory.health({ sessionID: state.sessionID }, { throwOnError: true, signal })
-            ).data
-          },
-          status: async (signal) => {
-            await ensureSession()
-            return (
-              await ctx.sdk.experimental.memory.status({ sessionID: state.sessionID }, { throwOnError: true, signal })
-            ).data
-          },
-          toggle: async (enabled, signal) =>
-            (
-              await ctx.sdk.experimental.memory.toggle(
-                { sessionID: state.sessionID, memoryModeUpdate: { enabled } },
-                { throwOnError: true, signal },
-              )
-            ).data,
-          list: async (search, signal) => {
-            await ensureSession()
-            return (
-              await ctx.sdk.experimental.memory.list(
-                { sessionID: state.sessionID, search },
-                { throwOnError: true, signal },
-              )
-            ).data
-          },
-          get: async (path, signal) =>
-            (
-              await ctx.sdk.experimental.memory.get(
-                { sessionID: state.sessionID, path },
-                { throwOnError: true, signal },
-              )
-            ).data,
-          forget: (note, signal) =>
-            ctx.sdk.experimental.memory.forget(
-              { sessionID: state.sessionID, memoryNoteForget: note },
-              { throwOnError: true, signal },
-            ),
-        },
+    memoryActions: nativeMemoryActions(ctx.sdk, async () => {
+      await ensureSession()
+      return state.sessionID
+    }),
     taskActions: {
       messageDraft: (target) =>
         target.source === "native-task"
@@ -850,55 +673,27 @@ async function runInteractiveRuntime(input: RunRuntimeInput, deps: RunRuntimeDep
       return
     }
 
-    if (ctx.native) {
-      const catalog = await ctx.native.catalog()
-      state.agents = catalog.agents.map((agent) => ({
-        name: agent.id,
-        description: agent.description ?? undefined,
-        mode: agent.mode,
-        hidden: agent.hidden ?? undefined,
-        color: agent.color ?? undefined,
-        model: agent.model ? { providerID: agent.model.providerID, modelID: agent.model.id } : undefined,
-      }))
-      if (!footer.isClosed)
-        footer.event({
-          type: "catalog",
-          agents: state.agents,
-          resources: [],
-          commands: catalog.commands.map((command) => ({
-            name: command.name,
-            description: command.description ?? undefined,
-            template: command.template,
-            hints: ["[interval] <prompt>"],
-          })),
-        })
-      return
-    }
-    const [agents, resources, commands] = await Promise.all([
-      ctx.sdk.app
-        .agents({ directory: ctx.directory })
-        .then((x) => x.data ?? [])
-        .catch(() => []),
-      ctx.sdk.experimental.resource
-        .list({ directory: ctx.directory })
-        .then((x) => Object.values(x.data ?? {}))
-        .catch(() => []),
-      ctx.sdk.command
-        .list({ directory: ctx.directory })
-        .then((x) => x.data ?? [])
-        .catch(() => []),
-    ])
-    if (footer.isClosed) {
-      return
-    }
-
-    state.agents = agents
-    footer.event({
-      type: "catalog",
-      agents,
-      resources,
-      commands,
-    })
+    const catalog = await native.catalog()
+    state.agents = catalog.agents.map((agent) => ({
+      name: agent.id,
+      description: agent.description ?? undefined,
+      mode: agent.mode,
+      hidden: agent.hidden ?? undefined,
+      color: agent.color ?? undefined,
+      model: agent.model ? { providerID: agent.model.providerID, modelID: agent.model.id } : undefined,
+    }))
+    if (!footer.isClosed)
+      footer.event({
+        type: "catalog",
+        agents: state.agents,
+        resources: [],
+        commands: catalog.commands.map((command) => ({
+          name: command.name,
+          description: command.description ?? undefined,
+          template: command.template,
+          hints: command.name === "loop" ? ["[interval] <prompt>"] : [],
+        })),
+      })
   }
 
   void footer
@@ -934,26 +729,12 @@ async function runInteractiveRuntime(input: RunRuntimeInput, deps: RunRuntimeDep
     state.limits = info.limits
 
     if (!state.model) {
-      const configured = !ctx.native
-        ? await ctx.sdk.config
-            .get({ directory: ctx.directory })
-            .then((x) => x.data?.model)
-            .catch(() => undefined)
-        : undefined
-      const sep = configured?.indexOf("/") ?? -1
-      if (configured && sep > 0) {
+      const firstProvider = info.providers.find((p) => Object.keys(p.models ?? {}).length > 0)
+      const firstModelID = firstProvider ? Object.keys(firstProvider.models ?? {})[0] : undefined
+      if (firstProvider && firstModelID) {
         state.model = {
-          providerID: configured.slice(0, sep),
-          modelID: configured.slice(sep + 1),
-        }
-      } else {
-        const firstProvider = info.providers.find((p) => Object.keys(p.models ?? {}).length > 0)
-        const firstModelID = firstProvider ? Object.keys(firstProvider.models ?? {})[0] : undefined
-        if (firstProvider && firstModelID) {
-          state.model = {
-            providerID: firstProvider.id,
-            modelID: firstModelID,
-          }
+          providerID: firstProvider.id,
+          modelID: firstModelID,
         }
       }
     }
@@ -1001,7 +782,7 @@ async function runInteractiveRuntime(input: RunRuntimeInput, deps: RunRuntimeDep
 
       const handle = await mod.createSessionTransport({
         sdk: ctx.sdk,
-        native: ctx.native,
+        native,
         onPermissionReview: (mode) =>
           footer.event({
             type: "stream.patch",
@@ -1176,7 +957,7 @@ async function runInteractiveRuntime(input: RunRuntimeInput, deps: RunRuntimeDep
                 text: error instanceof Error ? error.message : String(error),
                 phase: "start",
                 source: "system",
-                messageID: MessageID.ascending(),
+                messageID: SessionMessage.ID.create(),
               } as const
               rememberLocal(commit)
               footer.append(commit)
@@ -1274,7 +1055,7 @@ async function runInteractiveRuntime(input: RunRuntimeInput, deps: RunRuntimeDep
     input.signal?.removeEventListener("abort", abort)
     taskAbort.abort()
     clearTimeout(taskTimer)
-    const title = await resolveExitTitle(ctx, input, state)
+    const title = await resolveExitTitle(native, input, state)
 
     await shell.close({
       showExit: state.shown && hasSession(input, state),
@@ -1285,59 +1066,7 @@ async function runInteractiveRuntime(input: RunRuntimeInput, deps: RunRuntimeDep
   }
 }
 
-// Local in-process mode. Creates an SDK client backed by a direct fetch to
-// the in-process server, so no external HTTP server is needed.
-export async function runInteractiveLocalMode(input: RunLocalInput): Promise<void> {
-  const sdk = createApexoClient({
-    baseUrl: "http://apexo.internal",
-    fetch: input.fetch,
-    directory: input.directory,
-  })
-  let session: Promise<ResolvedSession> | undefined
-
-  return runInteractiveRuntime({
-    files: input.files,
-    initialInput: input.initialInput,
-    thinking: input.thinking,
-    backgroundSubagents: input.backgroundSubagents,
-    replay: input.replay,
-    replayLimit: input.replayLimit,
-    demo: input.demo,
-    resolveSession: () => {
-      if (session) {
-        return session
-      }
-
-      session = Promise.all([input.resolveAgent(), input.session(sdk)]).then(([agent, next]) => {
-        if (!next?.id) {
-          throw new Error("Session not found")
-        }
-
-        return {
-          sessionID: next.id,
-          sessionTitle: next.title,
-          agent,
-        }
-      })
-      return session
-    },
-    createSession: createSessionResolver(input.createSession),
-    boot: async () => {
-      return {
-        sdk,
-        directory: input.directory,
-        sessionID: "",
-        sessionTitle: undefined,
-        resume: false,
-        agent: input.agent,
-        model: input.model,
-        variant: input.variant,
-      }
-    },
-  })
-}
-
-// Attach mode. Uses the caller-provided SDK client directly.
+// Attach / interactive mode. Uses the caller-provided SDK client directly.
 export async function runInteractiveMode(
   input: RunInput & { createSession?: CreateSession; signal?: AbortSignal },
   deps?: RunRuntimeDeps,

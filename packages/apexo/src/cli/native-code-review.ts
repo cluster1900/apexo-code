@@ -20,7 +20,7 @@ export interface Options {
   variant?: string
   agent?: string
   format: "default" | "json" | "streaming-json"
-  "session-protocol": "auto" | "native" | "compatibility"
+  "session-protocol": "auto" | "native"
   "output-schema"?: string
   "output-last-message"?: string
   ephemeral?: boolean
@@ -50,13 +50,9 @@ export function reviewApiSupports(document: unknown, fields: readonly string[] =
 
 /** False selects the existing generic path, always before any review is admitted. */
 export async function runNativeCodeReview(args: Options, input: ReviewPromptInput) {
-  if (args["output-schema"] || args["session-protocol"] === "compatibility") {
+  if (args["output-schema"]) {
     if (args["fail-on"])
-      throw new Error(
-        args["output-schema"]
-          ? "--fail-on requires native structured review and cannot be combined with --output-schema"
-          : "--fail-on requires native structured review and cannot be used with --session-protocol compatibility",
-      )
+      throw new Error("--fail-on requires native structured review and cannot be combined with --output-schema")
     return false
   }
   const limits = parseRunGuardrails({

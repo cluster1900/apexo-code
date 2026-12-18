@@ -76,8 +76,8 @@ export function createShellSettingsController() {
   const [shells] = createResource(
     async () => {
       const sdk = serverSdk()
-      const res = await sdk.client.pty.shells(undefined, { throwOnError: false }).catch(() => undefined)
-      return res?.data ?? ([] as ShellOption[])
+      const res = await sdk.client.v2.pty.shells(undefined, { throwOnError: false }).catch(() => undefined)
+      return res?.data?.data ?? ([] as ShellOption[])
     },
     { initialValue: [] as ShellOption[] },
   )

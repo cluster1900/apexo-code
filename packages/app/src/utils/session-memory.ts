@@ -26,35 +26,19 @@ function checked<T>(result: { data?: T; error?: unknown; response: Response }, s
   return { ...result, data: result.data! }
 }
 
-export function memoryActions(client: ApexoClient, sessionID: string, protocol: Promise<"v1" | "v2">) {
+export function memoryActions(client: ApexoClient, sessionID: string, _protocol?: Promise<"v2">) {
   return {
     status: async (signal: AbortSignal) =>
-      (await protocol) === "v2"
-        ? checked(await client.v2.memory.status({ sessionID }, { signal, throwOnError: false }), true)
-        : client.experimental.memory.status({ sessionID }, { signal, throwOnError: true }),
+      checked(await client.v2.memory.status({ sessionID }, { signal, throwOnError: false }), true),
     toggle: async (enabled: boolean, signal: AbortSignal) =>
-      (await protocol) === "v2"
-        ? checked(
-            await client.v2.memory.toggle(
-              { sessionID, memoryModeUpdate: { enabled } },
-              { signal, throwOnError: false },
-            ),
-          )
-        : client.experimental.memory.toggle(
-            { sessionID, memoryModeUpdate: { enabled } },
-            { signal, throwOnError: true },
-          ),
+      checked(
+        await client.v2.memory.toggle({ sessionID, memoryModeUpdate: { enabled } }, { signal, throwOnError: false }),
+      ),
     list: async (query: string, signal: AbortSignal) =>
-      (await protocol) === "v2"
-        ? checked(await client.v2.memory.list({ sessionID, query }, { signal, throwOnError: false }))
-        : client.experimental.memory.list({ sessionID, search: query }, { signal, throwOnError: true }),
+      checked(await client.v2.memory.list({ sessionID, query }, { signal, throwOnError: false })),
     get: async (path: string, signal: AbortSignal) =>
-      (await protocol) === "v2"
-        ? checked(await client.v2.memory.preview({ sessionID, path }, { signal, throwOnError: false }))
-        : client.experimental.memory.get({ sessionID, path }, { signal, throwOnError: true }),
+      checked(await client.v2.memory.preview({ sessionID, path }, { signal, throwOnError: false })),
     forget: async (memoryNoteForget: { path: string; hash: string }, signal: AbortSignal) =>
-      (await protocol) === "v2"
-        ? checked(await client.v2.memory.forget({ sessionID, memoryNoteForget }, { signal, throwOnError: false }))
-        : client.experimental.memory.forget({ sessionID, memoryNoteForget }, { signal, throwOnError: true }),
+      checked(await client.v2.memory.forget({ sessionID, memoryNoteForget }, { signal, throwOnError: false })),
   }
 }

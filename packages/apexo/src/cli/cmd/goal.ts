@@ -55,29 +55,37 @@ export const GoalCommand = cmd({
       const selection = async () => {
         let modelSpec = args.model
         if (!modelSpec) {
-          const cfg = await client.config
-            .get(undefined, options)
-            .then((r) => r.data)
-            .catch(() => undefined)
-          if (cfg?.model && cfg.model.includes("/")) {
-            modelSpec = cfg.model
-          } else {
-            const prov = await client.config
-              .providers(undefined, options)
+          const [cfg, providersRes, modelsRes] = await Promise.all([
+            client.v2.config
+              .get(undefined, options)
               .then((r) => r.data)
-              .catch(() => undefined)
-            const configuredKeys = new Set(Object.keys(cfg?.provider ?? {}))
-            const candidates = prov?.providers ?? []
+              .catch(() => undefined),
+            client.v2.provider
+              .list(undefined, options)
+              .then((r) => r.data?.data ?? [])
+              .catch(() => []),
+            client.v2.model
+              .list(undefined, options)
+              .then((r) => r.data?.data ?? [])
+              .catch(() => []),
+          ])
+          const cfgData = cfg?.data
+          if (typeof cfgData?.model === "string" && cfgData.model.includes("/")) {
+            modelSpec = cfgData.model
+          } else {
+            const configuredKeys = new Set(
+              cfgData?.provider && typeof cfgData.provider === "object" ? Object.keys(cfgData.provider) : [],
+            )
+            const candidates = providersRes.filter((p) => !p.disabled)
             const firstProvider =
               candidates.find((p) => configuredKeys.has(p.id) && p.id !== "antigravity") ??
               candidates.find((p) => p.id !== "antigravity") ??
               candidates[0]
-            const modelIDs = Object.keys(firstProvider?.models ?? {})
-            const defModel = firstProvider
-              ? (prov?.default?.[firstProvider.id] ??
-                modelIDs.find((id) => /claude-sonnet|gemini-3-flash|gemini-2\.5|gpt-5|grok/i.test(id)) ??
-                modelIDs[0])
-              : undefined
+            const modelIDs = firstProvider
+              ? modelsRes.filter((m) => m.enabled && m.providerID === firstProvider.id).map((m) => m.id)
+              : []
+            const defModel =
+              modelIDs.find((id) => /claude-sonnet|gemini-3-flash|gemini-2\.5|gpt-5|grok/i.test(id)) ?? modelIDs[0]
             if (firstProvider && defModel) {
               modelSpec = `${firstProvider.id}/${defModel}`
             }
@@ -105,13 +113,29 @@ export const GoalCommand = cmd({
         const id = args.id ?? `goal_${crypto.randomUUID().replaceAll("-", "")}`
         if (!/^goal_[a-zA-Z0-9]+$/.test(id)) throw new CliError({ message: "--id must be a Goal ID" })
         const sessionID =
-          args.session ?? (await client.session.create({ title: objective.slice(0, 100) }, options)).data.id
+          args.session ??
+          (await (async () => {
+            const createdSession = (
+              await client.v2.session.create(
+                {
+                  agent: selected.agent,
+                  model: selected.model,
+                  ...(args.dir ? { location: { directory: args.dir } } : {}),
+                },
+                options,
+              )
+            ).data.data
+            await client.v2.session
+              .update({ sessionID: createdSession.id, title: objective.slice(0, 100) }, options)
+              .catch(() => {})
+            return createdSession.id
+          })())
         const created = (
-          await client.goal.create({ sessionID, goalCreate: { id, objective, tokenBudget: args.budget } }, options)
+          await client.v2.goal.create({ sessionID, goalCreate: { id, objective, tokenBudget: args.budget } }, options)
         ).data
         console.log(
           JSON.stringify(
-            (await client.goal.start({ sessionID, goalID: created.id, goalStart: selected }, options)).data,
+            (await client.v2.goal.start({ sessionID, goalID: created.id, goalStart: selected }, options)).data,
             null,
             2,
           ),
@@ -119,7 +143,7 @@ export const GoalCommand = cmd({
         return
       }
       if (!args.session) throw new CliError({ message: "Provide --session for this operation" })
-      const current = (await client.goal.get({ sessionID: args.session }, options)).data
+      const current = (await client.v2.goal.get({ sessionID: args.session }, options)).data
       if (args.action === "status") {
         console.log(JSON.stringify(current, null, 2))
         return
@@ -129,17 +153,18 @@ export const GoalCommand = cmd({
         if (!goalID) throw new CliError({ message: "Provide --id for reports of a cleared goal" })
         const target = { sessionID: args.session, goalID }
         if (args.action === "reports") {
-          console.log(JSON.stringify((await client.goal.reports(target, options)).data, null, 2))
+          console.log(JSON.stringify((await client.v2.goal.reports(target, options)).data, null, 2))
           return
         }
         if (args.action === "cleanup-reports") {
-          const result = (await client.goal.cleanupReports(target, options)).data
+          const result = (await client.v2.goal.cleanupReports(target, options)).data
           console.log(JSON.stringify(result, null, 2))
           if (result.failed.length) process.exitCode = 1
           return
         }
         if (!args.report || !args.file) throw new CliError({ message: "Provide --report and --file" })
-        const report = (await client.goal.report({ ...target, reportID: args.report, file: args.file }, options)).data
+        const report = (await client.v2.goal.report({ ...target, reportID: args.report, file: args.file }, options))
+          .data
         if (args.output === "-") {
           process.stdout.write(report.text)
           return
@@ -162,9 +187,9 @@ export const GoalCommand = cmd({
       const result =
         args.action === "start"
           ? (current.status === "infra_paused" || current.status === "user_paused") && current.launch
-            ? await client.goal.resume(target, options)
-            : await client.goal.start({ ...target, goalStart: current.launch ?? (await selection()) }, options)
-          : await client.goal[args.action](target, options)
+            ? await client.v2.goal.resume(target, options)
+            : await client.v2.goal.start({ ...target, goalStart: current.launch ?? (await selection()) }, options)
+          : await client.v2.goal[args.action](target, options)
       console.log(JSON.stringify(result.data, null, 2))
     } catch (error) {
       if (error instanceof CliError) throw error

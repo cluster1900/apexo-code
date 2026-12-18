@@ -16,19 +16,15 @@ export type PluginsBrowserActions = {
 
 // Mixed servers keep compatibility activation semantics; native probing is lazy.
 export function pluginsActions(client: ApexoClient, directory: string | undefined): PluginsBrowserActions {
-  const protocol = serverProtocol(client)
-  const native = async (signal: AbortSignal) => (await protocol(signal)) === "v2"
-  const api = async (signal: AbortSignal) => ((await native(signal)) ? client.v2.plugins : client.plugins)
   return {
-    list: async (signal) => (await (await api(signal)).list({}, { signal, throwOnError: true })).data,
+    list: async (signal) => (await client.v2.plugins.list({ signal, throwOnError: true })).data,
     manage: async (pluginStoreAction, signal) =>
-      (await (await api(signal)).manage({ pluginStoreAction }, { signal, throwOnError: true })).data,
+      (await client.v2.plugins.manage({ pluginStoreAction }, { signal, throwOnError: true })).data,
     runtime: async (signal) =>
-      (await native(signal)) && directory
+      directory
         ? (await client.v2.plugins.runtime({ location: { directory } }, { signal, throwOnError: true })).data
         : undefined,
     reload: async (signal) => {
-      if (!(await native(signal))) return client.plugins.reload({ directory }, { signal, throwOnError: true })
       if (!directory) throw new Error("Open a project to apply plugins")
       const result = await client.v2.plugins.reload({ location: { directory } }, { signal, throwOnError: false })
       if (result.response.status === 409) throw new Error("Wait for running work to finish before applying plugins.")

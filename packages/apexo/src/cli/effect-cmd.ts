@@ -1,8 +1,45 @@
 import type { Argv } from "yargs"
 import { Effect, Schema } from "effect"
-import type { AppServices } from "@/effect/app-runtime"
-import type { InstanceStore } from "@/project/instance-store"
+import type { ConfigStore } from "@apexo/core/config-store"
+import type { Credential } from "@apexo/core/credential"
+import type { Database } from "@apexo/core/database/database"
+import type { EventV2 } from "@apexo/core/event"
+import type { FSUtil } from "@apexo/core/fs-util"
+import type { Git } from "@apexo/core/git"
+import type { Global } from "@apexo/core/global"
+import type { LocationServices } from "@apexo/core/location-services"
+import type { LocationServiceMap } from "@apexo/core/location-service-map"
+import type { ModelsDev } from "@apexo/core/models-dev"
+import type { AppProcess } from "@apexo/core/process"
+import type { ProjectV2 } from "@apexo/core/project"
+import type { ProjectCatalog } from "@apexo/core/project/catalog"
+import type { CustomProviders } from "@apexo/core/provider/custom"
+import type { Ripgrep } from "@apexo/core/ripgrep"
+import type { SessionV2 } from "@apexo/core/session"
+import type { SessionExecution } from "@apexo/core/session/execution"
+import type { SessionLifecycle } from "@apexo/core/session/lifecycle"
 import { cmd, type WithDoubleDash } from "./cmd/cmd"
+
+export type CliGlobalServices =
+  | Global.Service
+  | AppProcess.Service
+  | Database.Service
+  | FSUtil.Service
+  | Git.Service
+  | Ripgrep.Service
+  | ConfigStore.Service
+  | ProjectV2.Service
+  | ProjectCatalog.Service
+  | EventV2.Service
+  | ModelsDev.Service
+  | Credential.Service
+  | CustomProviders.Service
+  | SessionV2.Service
+  | SessionLifecycle.Service
+  | SessionExecution.Service
+  | LocationServiceMap.Service
+
+export type CliServices = CliGlobalServices | LocationServices
 
 /**
  * User-visible command failure. Throw via `fail("...")` from an effectCmd handler
@@ -17,6 +54,85 @@ export class CliError extends Schema.TaggedErrorClass<CliError>()("CliError", {
 
 export const fail = (message: string, exitCode = 1) => Effect.fail(new CliError({ message, exitCode }))
 
+async function buildCliGlobalLayer() {
+  const [
+    { AppNodeBuilder },
+    { LayerNode },
+    { httpClient },
+    { Global },
+    { AppProcess },
+    { Database },
+    { FSUtil },
+    { Git },
+    { Ripgrep },
+    { ConfigStore },
+    { ProjectV2 },
+    { ProjectCatalog },
+    { EventV2 },
+    { ModelsDev },
+    { Credential },
+    { CustomProviders },
+    { SessionV2 },
+    { SessionLifecycle },
+    { SessionExecution },
+    { SessionExecutionLocal },
+    { LocationServiceMap },
+    { Observability },
+    { Layer },
+  ] = await Promise.all([
+    import("@apexo/core/effect/app-node-builder"),
+    import("@apexo/core/effect/layer-node"),
+    import("@apexo/core/effect/app-node-platform"),
+    import("@apexo/core/global"),
+    import("@apexo/core/process"),
+    import("@apexo/core/database/database"),
+    import("@apexo/core/fs-util"),
+    import("@apexo/core/git"),
+    import("@apexo/core/ripgrep"),
+    import("@apexo/core/config-store"),
+    import("@apexo/core/project"),
+    import("@apexo/core/project/catalog"),
+    import("@apexo/core/event"),
+    import("@apexo/core/models-dev"),
+    import("@apexo/core/credential"),
+    import("@apexo/core/provider/custom"),
+    import("@apexo/core/session"),
+    import("@apexo/core/session/lifecycle"),
+    import("@apexo/core/session/execution"),
+    import("@apexo/core/session/execution/local"),
+    import("@apexo/core/location-service-map"),
+    import("@apexo/core/observability"),
+    import("effect"),
+  ])
+
+  const services = LayerNode.group([
+    Global.node,
+    AppProcess.node,
+    Database.node,
+    FSUtil.node,
+    Git.node,
+    Ripgrep.node,
+    ConfigStore.node,
+    ProjectV2.node,
+    ProjectCatalog.node,
+    EventV2.node,
+    httpClient,
+    ModelsDev.node,
+    Credential.node,
+    CustomProviders.node,
+    SessionV2.node,
+    SessionLifecycle.node,
+    SessionExecution.node,
+    LocationServiceMap.node,
+  ])
+
+  // Keep Observability last so CLI commands and eagerly forked service fibers
+  // route Effect logs through the configured logger instead of polluting stdout.
+  return AppNodeBuilder.build(services, [[SessionExecution.node, SessionExecutionLocal.node]]).pipe(
+    Layer.provideMerge(Observability.layer),
+  )
+}
+
 interface EffectCmdOpts<Args, A> {
   command: string | readonly string[]
   aliases?: string | readonly string[]
@@ -25,49 +141,21 @@ interface EffectCmdOpts<Args, A> {
   /** Apply invocation-specific environment before the shared runtime is constructed. */
   prepare?: (args: WithDoubleDash<Args>) => void
   /**
-   * Whether the command needs a project InstanceContext. Defaults to true.
+   * Whether the command needs Location-scoped V2 services. Defaults to true.
    *
-   * `true` (default): wraps the handler in `InstanceStore.Service.provide({directory})`
-   * so `InstanceRef` resolves to a loaded `InstanceContext`. Auto-disposes via
-   * `Effect.ensuring(store.dispose(ctx))` on every Exit (matches the legacy
-   * `bootstrap()` finally-disposal). Runs InstanceBootstrap (config + plugin
-   * init + LSP/File/etc forks) eagerly.
+   * `true` (default): provides `LocationServiceMap.Service.get({ directory })`
+   * so `Location.Service` and all `LocationServices` (Config, Catalog, AgentV2,
+   * MCP, LSP, SkillV2, Snapshot, FileSystem, etc.) are available and automatically
+   * disposed when the command exits.
    *
-   * `false`: skip the instance entirely. Saves the InstanceBootstrap work and
-   * suppresses the `server.instance.disposed` IPC event. The handler runs
-   * directly under AppRuntime — it can yield any `AppServices` but must not
-   * yield `InstanceRef` (it'd be undefined, causing a defect).
-   *
-   * Function form: `(args) => boolean` decides per-invocation. Useful for
-   * commands like `run --attach <url>` where one flag flips between local
-   * (needs instance) and remote (doesn't).
-   *
-   * Use `false` for commands that don't read project state (e.g. `models`,
-   * `serve`, `web`, `account`, `db`, `upgrade`).
+   * `false`: runs directly with global V2 services only.
    */
   instance?: boolean | ((args: Args) => boolean)
   /** Defaults to process.cwd(). Override for commands that take a directory positional. */
   directory?: (args: Args) => string
-  handler: (args: WithDoubleDash<Args>) => Effect.Effect<A, CliError, AppServices | InstanceStore.Service>
+  handler: (args: WithDoubleDash<Args>) => Effect.Effect<A, CliError, CliServices>
 }
 
-/**
- * Effect-native CLI command builder. Wraps yargs `cmd()` so the handler body is
- * an `Effect` with `InstanceRef` provided and any `AppServices` yieldable.
- *
- * The handler is wrapped in `Effect.ensuring(store.dispose(ctx))` so the loaded
- * InstanceContext is disposed (runDisposers + IPC `server.instance.disposed`)
- * on every Exit — success, typed failure, defect, or interruption. Matches the
- * legacy `bootstrap()` finally-disposal semantics without per-handler boilerplate.
- *
- * Errors propagate to the existing top-level handler in `src/index.ts`; use
- * `fail("...")` for user-visible domain failures (clean exit, formatted message).
- *
- * Handlers are typically `Effect.fn("Cli.<name>")(function*(args) { ... })`,
- * which adds a named tracing span per CLI invocation. Once all commands use
- * `effectCmd`, swapping the underlying `cmd()` factory for effect/cli's
- * `Command.make(...)` won't touch any handler bodies.
- */
 export const effectCmd = <Args, A>(opts: EffectCmdOpts<Args, A>) =>
   cmd<{}, Args>({
     command: opts.command,
@@ -78,22 +166,22 @@ export const effectCmd = <Args, A>(opts: EffectCmdOpts<Args, A>) =>
       // yargs typing wraps Args in ArgumentsCamelCase<WithDoubleDash<...>>; cast at the boundary.
       const args = rawArgs as unknown as WithDoubleDash<Args>
       opts.prepare?.(args)
-      const { AppRuntime } = await import("@/effect/app-runtime")
-      const useInstance = typeof opts.instance === "function" ? opts.instance(args) : opts.instance !== false
-      if (!useInstance) {
-        await AppRuntime.runPromise(opts.handler(args))
+      const globalLayer = await buildCliGlobalLayer()
+      const useLocation = typeof opts.instance === "function" ? opts.instance(args) : opts.instance !== false
+      if (!useLocation) {
+        const program = opts.handler(args) as Effect.Effect<A, CliError, CliGlobalServices>
+        await Effect.runPromise(program.pipe(Effect.provide(globalLayer)))
         return
       }
-      const { InstanceStore } = await import("@/project/instance-store")
-      const { InstanceRef } = await import("@/effect/instance-ref")
+      const { Location } = await import("@apexo/core/location")
+      const { LocationServiceMap } = await import("@apexo/core/location-service-map")
+      const { AbsolutePath } = await import("@apexo/core/schema")
       const directory = opts.directory?.(args) ?? process.cwd()
-      const { store, ctx } = await AppRuntime.runPromise(
-        InstanceStore.Service.use((store) => store.load({ directory }).pipe(Effect.map((ctx) => ({ store, ctx })))),
+      const locationLayer = LocationServiceMap.Service.get(
+        Location.Ref.make({ directory: AbsolutePath.make(directory) }),
       )
-      try {
-        await AppRuntime.runPromise(opts.handler(args).pipe(Effect.provideService(InstanceRef, ctx)))
-      } finally {
-        await AppRuntime.runPromise(store.dispose(ctx))
-      }
+      await Effect.runPromise(
+        opts.handler(args).pipe(Effect.provide(locationLayer), Effect.provide(globalLayer)),
+      )
     },
   })

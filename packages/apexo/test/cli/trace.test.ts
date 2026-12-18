@@ -6,12 +6,10 @@ import path from "node:path"
 import { spawnSync } from "node:child_process"
 import {
   buildNativeSessionTraceBundle,
-  buildCompatibilitySessionTraceBundle,
   exportSessionTraceArchive,
   loadSessionTraceBundle,
   readNativeTraceFromClient,
 } from "../../src/cli/cmd/trace"
-import type { SessionV1 } from "@apexo/core/v1/session"
 
 const SESSION_ID = "ses_01a13291000000000000000099"
 const T0 = 1_760_500_000_000
@@ -200,20 +198,20 @@ describe("apexo trace", () => {
     expect(serialized).toContain("[redacted:")
   })
 
-  test("compatibility trace bundle exports zero-turn and multi-turn sessions and rejects existing -o target", async () => {
-    const dir = await mkdtemp(path.join(tmpdir(), "apexo-trace-compat-"))
+  test("native trace bundle exports zero-turn sessions and rejects existing -o target", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "apexo-trace-empty-"))
     const existingTarget = path.join(dir, "already-there.tar.gz")
     await writeFile(existingTarget, "do-not-overwrite")
 
-    const messages: SessionV1.WithParts[] = []
-    const bundle = buildCompatibilitySessionTraceBundle({
+    const bundle = buildNativeSessionTraceBundle({
       session: {
         id: SESSION_ID,
-        title: "Empty compatibility session",
-        directory: "/workspace/compat",
+        title: "Empty native session",
+        location: { directory: "/workspace/native" },
         time: { created: T0, updated: T0 + 500 },
       },
-      messages,
+      events: [],
+      messages: [],
       sanitize: false,
     })
     expect(JSON.parse(bundle.files["usage.json"]!).session.totalTokens).toBe(0)

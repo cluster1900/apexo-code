@@ -1,16 +1,15 @@
 import { EOL } from "os"
-import { cmd } from "../cmd"
+import { Effect } from "effect"
+import { ProjectCatalog } from "@apexo/core/project/catalog"
+import { CliError, effectCmd } from "../../effect-cmd"
 
-export const ScrapCommand = cmd({
+export const ScrapCommand = effectCmd({
   command: "scrap",
   describe: "list all known projects",
-  builder: (yargs) => yargs,
-  async handler() {
-    const { Project } = await import("@/project/project")
-    const { AppNodeBuilder } = await import("@apexo/core/effect/app-node-builder")
-    const { makeRuntime } = await import("@apexo/core/effect/runtime")
-    const runtime = makeRuntime(Project.Service, AppNodeBuilder.build(Project.node))
-    const list = await runtime.runPromise((project) => project.list())
+  instance: false,
+  handler: Effect.fn("Cli.debug.scrap")(function* () {
+    const catalog = yield* ProjectCatalog.Service
+    const list = yield* catalog.list.pipe(Effect.mapError((error) => new CliError({ message: error.message })))
     process.stdout.write(JSON.stringify(list, null, 2) + EOL)
-  },
+  }),
 })

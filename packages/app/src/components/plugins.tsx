@@ -80,10 +80,7 @@ export function Plugins() {
   const serverSync = useServerSync()
   const server = useServer()
   const requests = { controller: new AbortController(), runtime: new AbortController() }
-  const api = createMemo(() => {
-    const current = sdk()
-    return current.protocol.then((protocol) => (protocol === "v2" ? current.client.v2.plugins : current.client.plugins))
-  })
+  const api = createMemo(() => Promise.resolve(sdk().client.v2.plugins))
   const directory = () => {
     const route = layout.route()
     if (route.type === "dir-new-sesssion") return route.dir
@@ -168,31 +165,29 @@ export function Plugins() {
           setState("changed", true)
           if (action.action === "uninstall") {
             const current = sdk()
-            if ((await current.protocol) === "v2") {
-              const dirs = Array.from(
-                new Set(
-                  [
-                    directory(),
-                    ...(layout.projects?.list()?.map((p) => p.worktree) ?? []),
-                    serverSync().data.path?.directory,
-                  ].filter((d): d is string => Boolean(d)),
-                ),
-              )
-              await Promise.all(
-                dirs.map((dir) =>
-                  current.client.v2.plugins
-                    .reload({ location: { directory: dir } }, { signal, throwOnError: false })
-                    .catch(() => undefined),
-                ),
-              )
-              await serverSync().reloadCommands?.(directory())
-              await refreshRuntime()
-              const refreshed = await client
-                .then((plugins) => plugins.list({}, { signal, throwOnError: true }))
-                .catch(() => undefined)
-              if (refreshed && !signal.aborted) {
-                setState("catalog", reconcile(refreshed.data))
-              }
+            const dirs = Array.from(
+              new Set(
+                [
+                  directory(),
+                  ...(layout.projects?.list()?.map((p) => p.worktree) ?? []),
+                  serverSync().data.path?.directory,
+                ].filter((d): d is string => Boolean(d)),
+              ),
+            )
+            await Promise.all(
+              dirs.map((dir) =>
+                current.client.v2.plugins
+                  .reload({ location: { directory: dir } }, { signal, throwOnError: false })
+                  .catch(() => undefined),
+              ),
+            )
+            await serverSync().reloadCommands?.(directory())
+            await refreshRuntime()
+            const refreshed = await client
+              .then((plugins) => plugins.list({ signal, throwOnError: true }))
+              .catch(() => undefined)
+            if (refreshed?.data && !signal.aborted) {
+              setState("catalog", reconcile(refreshed.data))
             }
           }
         }
@@ -247,9 +242,9 @@ export function Plugins() {
       form: "",
     })
     void client
-      .then((plugins) => plugins.list({}, { signal: abort.signal, throwOnError: true }))
+      .then((plugins) => plugins.list({ signal: abort.signal, throwOnError: true }))
       .then(async (result) => {
-        if (abort.signal.aborted) return
+        if (abort.signal.aborted || !result.data) return
         setState("catalog", reconcile(result.data))
         if (!result.data.items.length && result.data.sources.some((source) => !source.updatedAt))
           await manage({ action: "refresh" })
@@ -309,7 +304,7 @@ export function Plugins() {
     const current = sdk()
     const target = directory()
     const signal = requests.runtime.signal
-    if (!target || (await current.protocol) !== "v2" || signal.aborted) return
+    if (!target || signal.aborted) return
     setState({ runtimeLoading: true, runtimeError: false })
     await current.client.v2.plugins
       .runtime({ location: { directory: target } }, { signal, throwOnError: true })
@@ -339,34 +334,30 @@ export function Plugins() {
     const signal = requests.controller.signal
     setState({ pending: true, error: false, reloadBusy: false })
     await (async () => {
-      if ((await current.protocol) === "v2") {
-        if (!target) return
-        const result = await current.client.v2.plugins.reload(
-          { location: { directory: target } },
-          { signal, throwOnError: false },
-        )
-        if (!result.response.ok) {
-          if (!signal.aborted) setState("reloadBusy", result.response.status === 409)
-          throw result.error
-        }
-        const otherDirs = Array.from(
-          new Set(
-            [
-              ...(layout.projects?.list()?.map((p) => p.worktree) ?? []),
-              serverSync().data.path?.directory,
-            ].filter((d): d is string => Boolean(d) && d !== target),
-          ),
-        )
-        await Promise.all(
-          otherDirs.map((dir) =>
-            current.client.v2.plugins
-              .reload({ location: { directory: dir } }, { signal, throwOnError: false })
-              .catch(() => undefined),
-          ),
-        )
-        return
+      if (!target) return
+      const result = await current.client.v2.plugins.reload(
+        { location: { directory: target } },
+        { signal, throwOnError: false },
+      )
+      if (!result.response.ok) {
+        if (!signal.aborted) setState("reloadBusy", result.response.status === 409)
+        throw result.error
       }
-      await current.client.plugins.reload({ directory: target }, { signal, throwOnError: true })
+      const otherDirs = Array.from(
+        new Set(
+          [
+            ...(layout.projects?.list()?.map((p) => p.worktree) ?? []),
+            serverSync().data.path?.directory,
+          ].filter((d): d is string => Boolean(d) && d !== target),
+        ),
+      )
+      await Promise.all(
+        otherDirs.map((dir) =>
+          current.client.v2.plugins
+            .reload({ location: { directory: dir } }, { signal, throwOnError: false })
+            .catch(() => undefined),
+        ),
+      )
     })()
       .then(async () => {
         if (signal.aborted) return
@@ -380,9 +371,9 @@ export function Plugins() {
         if (signal.aborted) return
         await refreshRuntime()
         await api()
-          .then((plugins) => plugins.list({}, { signal, throwOnError: true }))
+          .then((plugins) => plugins.list({ signal, throwOnError: true }))
           .then((result) => {
-            if (!signal.aborted) setState("catalog", reconcile(result.data))
+            if (!signal.aborted && result.data) setState("catalog", reconcile(result.data))
           })
           .catch(() => undefined)
         if (!signal.aborted) setState("pending", false)
@@ -435,66 +426,56 @@ export function Plugins() {
             : state.errorMessage || language.t("plugins.error")}
         </div>
       </Show>
-      <Show when={sdk().protocolKind() === "v2"}>
-        <section
-          class="plugins-notice plugins-runtime"
-          data-component="plugins-runtime"
-          aria-label={language.t("plugins.activation.title")}
-        >
-          <strong>{language.t("plugins.activation.title")}</strong>
-          <p>{language.t("plugins.activation.hint")}</p>
-          <Show when={directory()} fallback={<p>{language.t("plugins.activation.projectRequired")}</p>}>
-            <Show when={state.runtime}>
-              {(runtime) => (
-                <>
-                  <p data-component="plugins-runtime-generation">
-                    {language.t("plugins.activation.generation", { generation: runtime().generation })}
-                  </p>
-                  <Show when={runtime().failure}>
-                    {(failure) => (
-                      <div role="alert" data-component="plugins-runtime-failure">
-                        <p>{language.t(`plugins.activation.failure.${failure().code}`)}</p>
-                        <Show when={failure().components?.length}>
-                          <p>{failure().components?.join(", ")}</p>
-                        </Show>
-                        <p>{failure().message}</p>
-                      </div>
-                    )}
-                  </Show>
-                </>
-              )}
-            </Show>
-            <Show when={state.runtimeError}>
-              <p role="alert">{language.t("plugins.activation.unavailable")}</p>
-            </Show>
-            <div class="plugins-actions">
-              <Button
-                variant="ghost"
-                data-action="plugins-runtime-refresh"
-                disabled={state.pending || state.runtimeLoading}
-                onClick={() => void refreshRuntime()}
-              >
-                {language.t("wsl.onboarding.refresh")}
-              </Button>
-              <Button
-                data-action="plugins-runtime-reload"
-                disabled={state.pending || state.runtimeLoading}
-                onClick={() => void reload()}
-              >
-                {language.t("plugins.reload")}
-              </Button>
-            </div>
+      <section
+        class="plugins-notice plugins-runtime"
+        data-component="plugins-runtime"
+        aria-label={language.t("plugins.activation.title")}
+      >
+        <strong>{language.t("plugins.activation.title")}</strong>
+        <p>{language.t("plugins.activation.hint")}</p>
+        <Show when={directory()} fallback={<p>{language.t("plugins.activation.projectRequired")}</p>}>
+          <Show when={state.runtime}>
+            {(runtime) => (
+              <>
+                <p data-component="plugins-runtime-generation">
+                  {language.t("plugins.activation.generation", { generation: runtime().generation })}
+                </p>
+                <Show when={runtime().failure}>
+                  {(failure) => (
+                    <div role="alert" data-component="plugins-runtime-failure">
+                      <p>{language.t(`plugins.activation.failure.${failure().code}`)}</p>
+                      <Show when={failure().components?.length}>
+                        <p>{failure().components?.join(", ")}</p>
+                      </Show>
+                      <p>{failure().message}</p>
+                    </div>
+                  )}
+                </Show>
+              </>
+            )}
           </Show>
-        </section>
-      </Show>
-      <Show when={state.changed && sdk().protocolKind() !== "v2"}>
-        <div role="status" class="plugins-notice plugins-notice-row">
-          <span>{language.t("plugins.changed")}</span>
-          <Button variant="secondary" size="small" disabled={state.pending} onClick={() => void reload()}>
-            {language.t("plugins.reload")}
-          </Button>
-        </div>
-      </Show>
+          <Show when={state.runtimeError}>
+            <p role="alert">{language.t("plugins.activation.unavailable")}</p>
+          </Show>
+          <div class="plugins-actions">
+            <Button
+              variant="ghost"
+              data-action="plugins-runtime-refresh"
+              disabled={state.pending || state.runtimeLoading}
+              onClick={() => void refreshRuntime()}
+            >
+              {language.t("wsl.onboarding.refresh")}
+            </Button>
+            <Button
+              data-action="plugins-runtime-reload"
+              disabled={state.pending || state.runtimeLoading}
+              onClick={() => void reload()}
+            >
+              {language.t("plugins.reload")}
+            </Button>
+          </div>
+        </Show>
+      </section>
       <Show
         when={
           state.catalog.retainedData?.some((item) => !state.dismissedIds.includes(item.id)) && !state.retainedDismissed

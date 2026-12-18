@@ -65,6 +65,8 @@ Apexo 提供**两种主力使用方式**，背后共用同一套本地引擎、�
 | **Linux（Fedora / RHEL x64）** | `apexo-desktop-linux-x86_64.rpm` | 运行 `sudo dnf install ./apexo-desktop-linux-x86_64.rpm` |
 | **Linux（绿色通用包 x64）** | `apexo-desktop-linux-x86_64.AppImage` | 右键属性勾选“允许作为程序执行”（或 `chmod +x`）后双击打开 |
 
+Windows 和 Linux ARM64 的安装包请参阅[完整安装列表](../../installation.md#install-desktop)。
+
 > [!NOTE]
 > **macOS / Windows 首次打开弹出安全警告属于正常现象**
 > 目前 macOS 安装包使用临时签名（尚未经过 Apple 公证），Windows 安装包尚未购买商业发布者证书。确认下载自官方 GitHub Releases 页面后：
@@ -72,28 +74,12 @@ Apexo 提供**两种主力使用方式**，背后共用同一套本地引擎、�
 > - **Windows：** 如果弹出 SmartScreen 蓝色提示框，点击 **更多信息 → 仍要运行**。
 > - 如需更严谨的校验，可下载同页面的 `SHA256SUMS` 文件核对哈希值（详见 [完整安装指南](../../installation.md)）。
 
-**关于桌面端更新：** 桌面应用目前不包含自动更新功能。后续升级时，可从菜单 **帮助 → 检查更新...** 查看新版本，重新下载新版安装包覆盖安装即可（你的历史对话和设置都会完整保留）。
+桌面端会自动检查更新。也可以从菜单 **帮助 → 检查更新...** 手动检查。
 
 ---
 
 ### 方式 B：安装终端界面（TUI / CLI）
 
-三选一即可：
-
-#### 方法 1：一键安装脚本（macOS / Linux，无需 Node.js）
-打开电脑自带的 **终端（Terminal）**，复制粘贴并回车：
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/cluster1900/apexo-code/main/install | bash
-```
-
-关掉并重新打开终端窗口，验证是否安装成功：
-
-```bash
-apexo --version
-```
-
-#### 方法 2：使用 npm 安装（macOS / Linux / Windows 通用）
 如果电脑已安装 [Node.js 22 或更新版本](https://nodejs.org/)：
 
 ```bash
@@ -104,10 +90,7 @@ apexo --version
 > [!WARNING]
 > 执行 `npm install -g apexo-code` 时**千万不要**加 `--omit=optional`，因为 Apexo 需要通过 optional 依赖自动匹配你系统的原生二进制文件。
 
-#### 方法 3：手动下载独立压缩包（适合 Windows 无 npm 或离线环境）
-在 [GitHub Releases](https://github.com/cluster1900/apexo-code/releases/latest) 下载对应系统的 `apexo-<系统>-<架构>` 压缩包（例如 `apexo-windows-x64.zip` 或 `apexo-darwin-arm64.zip`），解压后把 **`apexo` 和 `apexo-workflow-script` 两个可执行文件放在同一个文件夹**，并将该文件夹加入系统 `PATH`。
-
-更详细的架构判断、PowerShell 命令、`PATH` 配置与源码构建步骤，见 [详细安装指南](../../installation.md)。
+完整平台列表和环境变量配置请参阅[详细安装指南](../../installation.md)。
 
 ---
 

@@ -3,14 +3,13 @@
 // These functions run concurrently at startup to gather everything the runtime
 // needs before the first frame: TUI keymap config, diff display style,
 // model variant list with context limits, and session history for the prompt
-// history ring. All are async because they read config or hit the SDK, but
-// none block each other.
+// history ring.
 import { Context, Effect, Layer } from "effect"
 import { resolve } from "@apexo/tui/config"
+import { makeRuntime } from "@apexo/core/effect/runtime"
 import { TuiConfig } from "@/config/tui"
-import { makeRuntime } from "@/effect/run-service"
 import { reusePendingTask } from "./runtime.shared"
-import { resolveSession, sessionHistory } from "./session.shared"
+import { createSession, sessionHistory } from "./session.shared"
 import type { RunDiffStyle, RunInput, RunPrompt, RunProvider, RunTuiConfig } from "./types"
 import { pickVariant } from "./variant.shared"
 
@@ -28,16 +27,6 @@ export type SessionInfo = {
 
 type Config = Awaited<ReturnType<typeof TuiConfig.get>>
 type BootService = {
-  readonly resolveModelInfo: (
-    sdk: RunInput["sdk"],
-    directory: string,
-    model: RunInput["model"],
-  ) => Effect.Effect<ModelInfo>
-  readonly resolveSessionInfo: (
-    sdk: RunInput["sdk"],
-    sessionID: string,
-    model: RunInput["model"],
-  ) => Effect.Effect<SessionInfo>
   readonly resolveRunTuiConfig: () => Effect.Effect<RunTuiConfig>
   readonly resolveDiffStyle: () => Effect.Effect<RunDiffStyle>
 }
@@ -48,22 +37,6 @@ class Service extends Context.Service<Service, BootService>()("@apexo/RunBoot") 
 
 function loadConfig() {
   return reusePendingTask(configTask, () => TuiConfig.get())
-}
-
-function emptyModelInfo(): ModelInfo {
-  return {
-    providers: [],
-    variants: [],
-    limits: {},
-  }
-}
-
-function emptySessionInfo(): SessionInfo {
-  return {
-    first: true,
-    history: [],
-    variant: undefined,
-  }
 }
 
 function defaultRunTuiConfig(): RunTuiConfig {
@@ -90,71 +63,6 @@ const layer = Layer.effect(
   Effect.gen(function* () {
     const config = Effect.fn("RunBoot.config")(() => Effect.promise(() => loadConfig().catch(() => undefined)))
 
-    const resolveModelInfo = Effect.fn("RunBoot.resolveModelInfo")(function* (
-      sdk: RunInput["sdk"],
-      directory: string,
-      model: RunInput["model"],
-    ) {
-      const connected = yield* Effect.promise(() =>
-        sdk.config
-          .providers({ directory })
-          .then((item) => item.data?.providers)
-          .catch(() => undefined),
-      )
-      const providers = yield* Effect.promise(() =>
-        connected
-          ? Promise.resolve(connected)
-          : sdk.provider
-              .list()
-              .then((item) => item.data?.all ?? [])
-              .catch(() => []),
-      )
-      const limits = Object.fromEntries(
-        providers.flatMap((provider) =>
-          Object.entries(provider.models ?? {}).flatMap(([modelID, info]) => {
-            const limit = info?.limit?.context
-            if (typeof limit !== "number" || limit <= 0) {
-              return []
-            }
-
-            return [[`${provider.id}/${modelID}`, limit] as const]
-          }),
-        ),
-      )
-
-      if (!model) {
-        return {
-          providers,
-          variants: [],
-          limits,
-        }
-      }
-
-      const info = providers.find((item) => item.id === model.providerID)?.models?.[model.modelID]
-      return {
-        providers,
-        variants: Object.keys(info?.variants ?? {}),
-        limits,
-      }
-    })
-
-    const resolveSessionInfo = Effect.fn("RunBoot.resolveSessionInfo")(function* (
-      sdk: RunInput["sdk"],
-      sessionID: string,
-      model: RunInput["model"],
-    ) {
-      const session = yield* Effect.promise(() => resolveSession(sdk, sessionID).catch(() => undefined))
-      if (!session) {
-        return emptySessionInfo()
-      }
-
-      return {
-        first: session.first,
-        history: sessionHistory(session),
-        variant: pickVariant(model, session),
-      }
-    })
-
     const resolveRunTuiConfig = Effect.fn("RunBoot.resolveRunTuiConfig")(function* () {
       return runTuiConfig(yield* config())
     })
@@ -164,8 +72,6 @@ const layer = Layer.effect(
     })
 
     return Service.of({
-      resolveModelInfo,
-      resolveSessionInfo,
       resolveRunTuiConfig,
       resolveDiffStyle,
     })
@@ -173,24 +79,6 @@ const layer = Layer.effect(
 )
 
 const runtime = makeRuntime(Service, layer)
-
-// Fetches available variants and context limits for every provider/model pair.
-export async function resolveModelInfo(
-  sdk: RunInput["sdk"],
-  directory: string,
-  model: RunInput["model"],
-): Promise<ModelInfo> {
-  return runtime.runPromise((svc) => svc.resolveModelInfo(sdk, directory, model)).catch(() => emptyModelInfo())
-}
-
-// Fetches session messages to determine if this is the first turn and build prompt history.
-export async function resolveSessionInfo(
-  sdk: RunInput["sdk"],
-  sessionID: string,
-  model: RunInput["model"],
-): Promise<SessionInfo> {
-  return runtime.runPromise((svc) => svc.resolveSessionInfo(sdk, sessionID, model)).catch(() => emptySessionInfo())
-}
 
 // Reads TUI config once for direct mode keymap setup and display preferences.
 export async function resolveRunTuiConfig(): Promise<RunTuiConfig> {
@@ -240,7 +128,6 @@ export async function resolveNativeSessionInfo(
   sessionID: string,
   model: RunInput["model"],
 ): Promise<SessionInfo> {
-  const { createSession } = await import("./session.shared")
   const session = createSession((await native.history(sessionID)).snapshot())
   return { first: session.first, history: sessionHistory(session), variant: pickVariant(model, session) }
 }

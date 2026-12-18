@@ -37,8 +37,8 @@ for (const name of entries) {
     "---\nname: hello\ndescription: Test skill\n---\nSay hello",
   )
 }
-await runtime.api("/plugins/manage", { action: "add-source", source })
-const session = await runtime.api("/session", { title: "Plugins UI verification" })
+await runtime.api("/api/plugins/manage", { action: "add-source", source })
+const session = (await runtime.api("/api/session", { location: { directory: runtime.directory } })).data
 const server = http.createServer((request, response) => {
   const url = new URL(request.url, "http://localhost")
   const document = request.headers.accept?.includes("text/html")
@@ -180,7 +180,7 @@ try {
       await command("find", "role", "button", "click", "--name", "Download", "--exact")
       await poll(
         async () =>
-          (await runtime.api("/plugins")).items.find((v) => v.name === "code-review")?.status === "downloaded",
+          (await runtime.api("/api/plugins")).items.find((v) => v.name === "code-review")?.status === "downloaded",
         "download state",
       )
       steps.push("download-without-enable")
@@ -196,7 +196,7 @@ try {
       await command("wait", '[role="alertdialog"]')
       await command("find", "role", "button", "click", "--name", "Continue", "--exact")
       await poll(
-        async () => (await runtime.api("/plugins")).items.find((v) => v.name === "code-review")?.status === "enabled",
+        async () => (await runtime.api("/api/plugins")).items.find((v) => v.name === "code-review")?.status === "enabled",
         "installed state",
       )
       steps.push("trust-confirmation", "install")
@@ -208,14 +208,14 @@ try {
       await command("find", "role", "button", "click", "--name", "Continue", "--exact")
       await poll(
         async () =>
-          (await runtime.api("/plugins")).items.find((v) => v.name === "code-review")?.installedVersion === "2.0.0",
+          (await runtime.api("/api/plugins")).items.find((v) => v.name === "code-review")?.installedVersion === "2.0.0",
         "updated version",
       )
       steps.push("update")
       await command("find", "role", "button", "click", "--name", "Apply to this project", "--exact")
       await command("find", "role", "button", "click", "--name", "Disable", "--exact")
       await poll(
-        async () => (await runtime.api("/plugins")).items.find((v) => v.name === "code-review")?.status === "disabled",
+        async () => (await runtime.api("/api/plugins")).items.find((v) => v.name === "code-review")?.status === "disabled",
         "disabled state",
       )
       steps.push("disable")
@@ -223,7 +223,7 @@ try {
       await command("find", "role", "button", "click", "--name", "Uninstall", "--exact")
       await command("find", "role", "button", "click", "--name", "Continue", "--exact")
       await poll(
-        async () => (await runtime.api("/plugins")).items.find((v) => v.name === "code-review")?.status === "available",
+        async () => (await runtime.api("/api/plugins")).items.find((v) => v.name === "code-review")?.status === "available",
         "uninstalled state",
       )
       steps.push("uninstall")
@@ -233,7 +233,7 @@ try {
       await command("find", "role", "button", "click", "--name", "Continue", "--exact")
       await poll(
         async () =>
-          (await runtime.api("/plugins")).items.some((v) => v.name === "documentation" && v.status === "enabled"),
+          (await runtime.api("/api/plugins")).items.some((v) => v.name === "documentation" && v.status === "enabled"),
         "manual installation",
       )
       steps.push("manual-local-install")
@@ -254,7 +254,7 @@ try {
     await command("click", '.plugins-form button[type="submit"]')
     const extraPath = await realpath(extra)
     await poll(
-      async () => (await runtime.api("/plugins")).sources.some((v) => v.location === extraPath),
+      async () => (await runtime.api("/api/plugins")).sources.some((v) => v.location === extraPath),
       "extra source added",
     )
     await command("scrollintoview", ".plugins-source:last-child button")
@@ -263,7 +263,7 @@ try {
     await command("screenshot", join(runtime.output, "plugins-source-confirm.png"))
     await command("find", "role", "button", "click", "--name", "Continue", "--exact")
     await poll(
-      async () => !(await runtime.api("/plugins")).sources.some((v) => v.location === extraPath),
+      async () => !(await runtime.api("/api/plugins")).sources.some((v) => v.location === extraPath),
       "extra source removed",
     )
     steps.push("add-source", "remove-source")

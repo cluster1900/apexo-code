@@ -10,8 +10,8 @@ const directory = path.join(root, "packages/apexo/dist")
 const name = process.env.APEXO_NPM_PACKAGE ?? "apexo-code"
 const targets = (await Array.fromAsync(new Bun.Glob("apexo-*/package.json").scan({ cwd: directory }))).sort()
 if (!/^(?:@[a-z0-9-]+\/)?[a-z0-9-]+$/.test(name)) throw new Error(`Invalid npm package name: ${name}`)
-if (!targets.length || (!process.argv.includes("--single") && targets.length !== 12))
-  throw new Error(`Expected 12 CLI targets, found ${targets.length}`)
+if (!targets.length || (!process.argv.includes("--single") && targets.length !== 5))
+  throw new Error(`Expected 5 CLI targets, found ${targets.length}`)
 
 await mkdir(path.join(directory, "npm/cli/bin"), { recursive: true })
 await Bun.write(path.join(directory, "npm/cli/bin/apexo"), Bun.file(path.join(root, "packages/apexo/bin/apexo")))
@@ -34,9 +34,6 @@ const packages = await Promise.all(
       .cwd(location)
       .quiet()
       .json()
-    const archive = path.join(directory, `${path.basename(location)}.${pkg.os[0] === "linux" ? "tar.gz" : "zip"}`)
-    if (pkg.os[0] === "linux") await $`tar -czf ${archive} .`.cwd(path.join(location, "bin"))
-    if (pkg.os[0] !== "linux") await $`zip -qr ${archive} .`.cwd(path.join(location, "bin"))
     return {
       name: pkg.name as string,
       filename: packed[0].filename as string,
@@ -73,4 +70,4 @@ await Bun.write(
   path.join(directory, "npm/manifest.json"),
   JSON.stringify({ version: Script.version, packages }, null, 2),
 )
-console.log(`Prepared ${packages.length} npm packages and ${targets.length} CLI archives for ${Script.version}`)
+console.log(`Prepared ${packages.length} npm packages for ${Script.version}`)

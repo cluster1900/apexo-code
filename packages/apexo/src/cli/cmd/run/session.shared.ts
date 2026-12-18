@@ -3,12 +3,16 @@
 // Fetches session messages from the SDK and extracts user turn text for
 // the prompt history ring. Also finds the most recently used variant for
 // the current model so the footer can pre-select it.
+import type { Message, Part } from "@apexo/sdk/v2"
 import { promptCopy, promptSame } from "./prompt.shared"
 import type { RunInput, RunPrompt } from "./types"
 
 const LIMIT = 200
 
-export type SessionMessages = NonNullable<Awaited<ReturnType<RunInput["sdk"]["session"]["messages"]>>["data"]>
+export type SessionMessages = Array<{
+  info: Message
+  parts: Array<Part>
+}>
 
 type Turn = {
   prompt: RunPrompt
@@ -150,14 +154,6 @@ export function createSession(messages: SessionMessages): RunSession {
       return item ? [item] : []
     }),
   }
-}
-
-export async function resolveSession(sdk: RunInput["sdk"], sessionID: string, limit = LIMIT): Promise<RunSession> {
-  const response = await sdk.session.messages({
-    sessionID,
-    limit,
-  })
-  return createSession(response.data ?? [])
 }
 
 export function sessionHistory(session: RunSession, limit = LIMIT): RunPrompt[] {

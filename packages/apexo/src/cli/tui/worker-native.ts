@@ -6,13 +6,18 @@ let host: ReturnType<typeof createNativeLocalHost> | undefined
 let server: ReturnType<typeof Bun.serve> | undefined
 
 export const rpc = {
-  async start() {
+  async start(input?: { hostname?: string; port?: number }) {
     if (host) return { ok: false as const, message: "Native local host already started" }
     const password = crypto.randomUUID() + crypto.randomUUID()
     const owned = createNativeLocalHost(password)
     host = owned
     try {
-      server = Bun.serve({ hostname: "127.0.0.1", port: 0, idleTimeout: 0, fetch: (request) => owned.fetch(request) })
+      server = Bun.serve({
+        hostname: input?.hostname ?? "127.0.0.1",
+        port: input?.port ?? 0,
+        idleTimeout: 0,
+        fetch: (request) => owned.fetch(request),
+      })
       return {
         ok: true as const,
         url: server.url.origin,
