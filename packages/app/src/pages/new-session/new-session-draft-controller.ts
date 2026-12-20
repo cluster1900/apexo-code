@@ -1,6 +1,9 @@
 import { useSearchParams } from "@solidjs/router"
 import { createEffect, untrack } from "solid-js"
 import { usePromptInputV2Controller } from "@/components/prompt-input-v2"
+import { createSessionCodeReview } from "@/components/session-code-review"
+import { createSessionFeedback } from "@/components/session-feedback"
+import { createSessionHooks } from "@/components/session-hooks"
 import { useComments } from "@/context/comments"
 import { useLocal } from "@/context/local"
 import { usePrompt } from "@/context/prompt"
@@ -16,6 +19,9 @@ export function createNewSessionDraftController(workspace: { worktree: () => str
   const comments = useComments()
   const local = useLocal()
   const route = useSessionKey()
+  createSessionCodeReview(() => route.params.id)
+  createSessionFeedback(() => route.params.id)
+  createSessionHooks(() => route.params.id)
   const [searchParams, setSearchParams] = useSearchParams<{ draftId?: string; prompt?: string }>()
   const model = createPromptModelSelection({ agent: () => local.agent.current() })
 

@@ -1,3 +1,4 @@
+import { openComposerAction, setComposerFixtureLocale } from "./grok-composer-actions.mjs"
 import assert from "node:assert/strict"
 import { execFile, spawn } from "node:child_process"
 import { mkdir, readFile, writeFile } from "node:fs/promises"
@@ -188,7 +189,10 @@ try {
     await command("wait", "--fn", "!!window.api?.awaitInitialization")
     const connection = JSON.parse(await command("eval", "window.api.awaitInitialization()"))
     await command("eval", `window.api.setDefaultServerUrl(${JSON.stringify(runtime.url)})`)
-    await command("eval", `window.api.storeSet("apexo.global.dat", "server", JSON.stringify({list:[{type:"http",http:{url:${JSON.stringify(runtime.url)}}}],projects:{},lastProject:{},recentlyClosed:{}}))`)
+    await command(
+      "eval",
+      `window.api.storeSet("apexo.global.dat", "server", JSON.stringify({list:[{type:"http",http:{url:${JSON.stringify(runtime.url)}}}],projects:{},lastProject:{},recentlyClosed:{}}))`,
+    )
   }
   const session = (
     await runtime.api("/api/session", {
@@ -208,12 +212,13 @@ try {
     )
     await command("reload")
   } else await command("open", url)
-  await command("wait", '[data-action="session-feedback"]')
+  await setComposerFixtureLocale(command, kind)
+  await command("wait", '[data-action="composer-more"]')
   await command(
     "eval",
     "JSON.stringify({ navigation: performance.getEntriesByType('navigation').map(entry => ({ domContentLoaded: entry.domContentLoadedEventEnd, load: entry.loadEventEnd })), now: performance.now() })",
   )
-  await command("click", '[data-action="session-feedback"]')
+  await openComposerAction(command, "feedback")
   await command("wait", '[data-component="feedback-dialog"]')
   await command("fill", '[data-field="feedback-title"]', "FEEDBACK_UI_TITLE")
   await command("fill", '[data-field="feedback-details"]', "Reproduction details visible only in this draft")
@@ -231,8 +236,8 @@ try {
   assert.equal(draft.revision, 1)
   checks.push("composer-entrypoint", "create-local-draft", "type-selection")
   await command("reload")
-  await command("wait", '[data-action="session-feedback"]')
-  await command("click", '[data-action="session-feedback"]')
+  await command("wait", '[data-action="composer-more"]')
+  await openComposerAction(command, "feedback")
   await command("wait", `[data-feedback-draft="${draft.id}"]`)
   await command("click", `[data-feedback-draft="${draft.id}"]`)
   assert.equal(
@@ -269,8 +274,11 @@ try {
   )
   checks.push("editing-invalidates-review", "revision-conflict-preserves-text")
   await command("find", "role", "button", "click", "--name", "Refresh drafts")
-  await command("wait", `[data-feedback-draft="${draft.id}"]`)
-  await command("find", "role", "button", "click", "--name", "OTHER_EDITOR")
+  await poll(
+    async () => (await command("get", "text", `[data-feedback-draft="${draft.id}"]`)).includes("OTHER_EDITOR"),
+    "refreshed editor revision",
+  )
+  await command("click", `[data-feedback-draft="${draft.id}"]`)
   await command("click", '[data-action="feedback-delete"]')
   assert.equal((await runtime.api(endpoint)).length, 1)
   await command("find", "role", "button", "click", "--name", "Cancel", "--exact")

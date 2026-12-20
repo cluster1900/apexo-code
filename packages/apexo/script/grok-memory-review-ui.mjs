@@ -107,7 +107,7 @@ const open = async (text) => {
 }
 try {
   await command("open", url)
-  await command("wait", '[data-action="session-memory"]')
+  await command("wait", '[data-action="composer-more"]')
   await open("REVIEW_CANCEL")
   await command(
     "wait",
@@ -163,7 +163,7 @@ try {
   checks.push("empty-remember-editor", "review-edited-note", "choose-workspace")
   await command("eval", 'localStorage.setItem("apexo.global.dat:language", JSON.stringify({locale:"zh"}))')
   await command("reload")
-  await command("wait", '[data-action="session-memory"]')
+  await command("wait", '[data-action="composer-more"]')
   await open("中文记忆草稿")
   assert.match(await command("get", "text", '[data-slot="dialog-title"]'), /审阅记忆笔记/)
   await command("screenshot", join(runtime.output, "memory-review-zh.png"))

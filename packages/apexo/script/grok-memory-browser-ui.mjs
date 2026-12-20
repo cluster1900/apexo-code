@@ -1,3 +1,4 @@
+import { openComposerAction } from "./grok-composer-actions.mjs"
 // Production browser interaction through the repository-required agent-browser.
 import assert from "node:assert/strict"
 import { execFile } from "node:child_process"
@@ -118,9 +119,9 @@ try {
     "open",
     `http://127.0.0.1:${server.address().port}/${Buffer.from(runtime.directory).toString("base64url")}/session/${session.id}`,
   )
-  await command("wait", '[data-action="session-memory"]')
+  await command("wait", '[data-action="composer-more"]')
   await command("snapshot", "-i")
-  await command("click", '[data-action="session-memory"]')
+  await openComposerAction(command, "memory")
   await command("wait", browser)
   await command("snapshot", "-i")
   await poll(

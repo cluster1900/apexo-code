@@ -37,33 +37,32 @@ export async function startSchedulerUiFixture(options = {}) {
     },
   })
   await runtime.crash()
-  await writeFile(
-    join(runtime.directory, "apexo.json"),
-    JSON.stringify({
-      snapshots: false,
-      permissions: [
-        { action: "*", resource: "*", effect: "allow" },
-        ...(options.permission ? [{ action: "task", resource: "*", effect: "ask" }] : []),
-      ],
-      providers: {
-        xai: {
-          api: {
-            type: "aisdk",
-            package: "@ai-sdk/openai-compatible",
-            url: runtime.env.XAI_BASE_URL,
-            settings: { apiKey: "fixture" },
-          },
-          models: {
-            "grok-4.7": {
-              name: "Scheduler UI",
-              capabilities: { tools: true, input: ["text"], output: ["text"] },
-              limit: { context: 100000, output: 4096 },
-            },
+  const config = JSON.stringify({
+    snapshots: false,
+    permissions: [
+      { action: "*", resource: "*", effect: "allow" },
+      ...(options.permission ? [{ action: "task", resource: "*", effect: "ask" }] : []),
+    ],
+    providers: {
+      xai: {
+        api: {
+          type: "aisdk",
+          package: "@ai-sdk/openai-compatible",
+          url: runtime.env.XAI_BASE_URL,
+          settings: { apiKey: "fixture" },
+        },
+        models: {
+          "grok-4.7": {
+            name: "Scheduler UI",
+            capabilities: { tools: true, input: ["text"], output: ["text"] },
+            limit: { context: 100000, output: 4096 },
           },
         },
       },
-    }),
-  )
+    },
+  })
+  runtime.env.APEXO_CONFIG_CONTENT = config
+  await writeFile(join(runtime.directory, "apexo.json"), config)
   const log = join(runtime.output, "scheduler-http.jsonl")
   const fault = join(runtime.output, "scheduler-fault.json")
   const file = join(runtime.output, "native-scheduler-server.mjs")

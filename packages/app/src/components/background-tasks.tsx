@@ -24,6 +24,7 @@ import { restoreSession, restorationMessage, SessionRestorationError } from "@/u
 export function createSessionTasks(sessionID: () => string | undefined) {
   const sdk = useSDK()
   const language = useLanguage()
+  const dialog = useDialog()
   const [state, setState] = createStore({
     items: [] as TaskItem[],
     selected: undefined as string | undefined,
@@ -213,10 +214,17 @@ export function createSessionTasks(sessionID: () => string | undefined) {
       stopWaiting()
     })
   })
-  return {
+  const tasks = {
     state,
+    sessionID,
     available: () => !!sessionID(),
     running: () => state.items.filter((task) => task.status === "running").length,
+    needsAttention: () => taskListNeedsAttention(state),
+    open() {
+      if (!sessionID()) return
+      if (state.error || state.issues.length) void refresh()
+      dialog.show(() => <BackgroundTasksDialog tasks={tasks} />)
+    },
     select(target?: TaskTarget) {
       stopWaiting()
       setState({ selected: target ? taskKey(target) : undefined, detail: undefined, waitResult: undefined })
@@ -228,39 +236,50 @@ export function createSessionTasks(sessionID: () => string | undefined) {
     restore: () => restore(),
     changeSchedule: (target: TaskTarget, action: "pause" | "resume" | "delete") => changeSchedule(target, action),
   }
-}
-
-export function BackgroundTasksButton(props: { tasks: ReturnType<typeof createSessionTasks> }) {
-  const dialog = useDialog()
-  const language = useLanguage()
-  const open = () => dialog.show(() => <BackgroundTasksDialog tasks={props.tasks} />)
   useCommand().register("session-tasks", () => [
     {
       id: "session.tasks",
       title: language.t("tasks.title"),
       description: language.t("tasks.description"),
       slash: "tasks",
-      disabled: !props.tasks.available(),
-      onSelect: open,
+      disabled: !tasks.available(),
+      onSelect: tasks.open,
     },
   ])
-  const unavailable = () =>
-    Boolean(
-      props.tasks.state.error ||
-        (props.tasks.state.native && props.tasks.state.issues.some((issue) => issue !== "schedules")),
+  return tasks
+}
+
+export function taskListNeedsAttention(state: {
+  error: string
+  issues: readonly string[]
+  items: readonly Pick<TaskItem, "status" | "blockedReason" | "schedule">[]
+}) {
+  return !!(
+    state.error ||
+    state.issues.length ||
+    state.items.some(
+      (task) =>
+        task.blockedReason ||
+        task.schedule?.blockedReason ||
+        ["running", "error", "failed", "interrupted", "active", "paused"].includes(task.status) ||
+        ["running", "failed", "interrupted"].includes(task.schedule?.occurrenceStatus ?? ""),
     )
+  )
+}
+
+export function BackgroundTasksButton(props: { tasks: ReturnType<typeof createSessionTasks> }) {
+  const language = useLanguage()
+  const unavailable = () => !!(props.tasks.state.error || props.tasks.state.issues.length)
   return (
-    <Show when={props.tasks.available()}>
+    <Show when={props.tasks.available() && props.tasks.needsAttention()}>
       <Tooltip value={language.t("tasks.unavailableHint")} placement="top" inactive={!unavailable()}>
         <Button
           data-action="session-tasks"
           data-status={unavailable() ? "unavailable" : undefined}
           variant="ghost"
           size="small"
-          onClick={() => {
-            if (unavailable()) void props.tasks.refresh()
-            open()
-          }}
+          type="button"
+          onClick={props.tasks.open}
         >
           <Show
             when={!unavailable()}
@@ -271,16 +290,8 @@ export function BackgroundTasksButton(props: { tasks: ReturnType<typeof createSe
               </span>
             }
           >
-            <Show
-              when={props.tasks.state.native}
-              fallback={
-                <>
-                  {language.t("tasks.title")} · {props.tasks.state.loaded ? props.tasks.running() : "…"}
-                </>
-              }
-            >
-              {language.t("tasks.nativeButton", { count: props.tasks.running() })}
-            </Show>
+            {language.t("tasks.title")}
+            <Show when={props.tasks.running() > 0}> · {props.tasks.running()}</Show>
           </Show>
         </Button>
       </Tooltip>

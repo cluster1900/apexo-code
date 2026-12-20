@@ -1,3 +1,4 @@
+import { openComposerAction } from "./grok-composer-actions.mjs"
 // Actual Electron window, preload and sidecar, with isolated preferences and storage.
 import assert from "node:assert/strict"
 import { mkdir, readFile, writeFile } from "node:fs/promises"
@@ -137,7 +138,7 @@ try {
   })`,
   )
   await command("reload")
-  await command("wait", '[data-action="session-memory"]')
+  await command("wait", '[data-action="composer-more"]')
   if (manifest) {
     const root = dirname(dirname(dirname(JSON.parse(seed).path)))
     const count = scan ? 10001 : 200
@@ -163,7 +164,7 @@ try {
     const disk = await readFile(join(root, "MEMORY.md"), "utf8")
     assert.ok(Buffer.byteLength(disk) <= 8192)
     assert.doesNotMatch(disk, /NATIVE_DESCRIPTION_NOT_IN_COMPACT|NATIVE_SEEDED_MEMORY/)
-    await command("click", '[data-action="session-memory"]')
+    await openComposerAction(command, "memory")
     await command("wait", '[data-component="memory-browser"]')
     await command("wait", '[data-memory-path$="/MEMORY.md"]')
     if (scan) {
@@ -197,8 +198,8 @@ try {
     await command("press", "Escape")
     await command("eval", 'window.api.storeSet("apexo.global.dat", "language", JSON.stringify({locale:"zh"}))')
     await command("reload")
-    await command("wait", '[data-action="session-memory"]')
-    await command("click", '[data-action="session-memory"]')
+    await command("wait", '[data-action="composer-more"]')
+    await openComposerAction(command, "memory")
     await command("wait", '[data-memory-path$="/MEMORY.md"]')
     await command("click", '[data-memory-path$="/MEMORY.md"]')
     await command("wait", '[data-component="memory-preview"]')
@@ -233,12 +234,12 @@ try {
     checks.push("native-capture-completion-body-path")
     await command("press", "Escape")
     await command("reload")
-    await command("wait", '[data-action="session-memory"]')
+    await command("wait", '[data-action="composer-more"]')
     assert.equal(Number((await command("get", "count", '[data-action="memory-capture-notifications"]')).trim()), 0)
     checks.push("native-capture-not-replayed-after-reload")
     await command("eval", 'window.api.storeSet("apexo.global.dat", "language", JSON.stringify({locale:"zh"}))')
     await command("reload")
-    await command("wait", '[data-action="session-memory"]')
+    await command("wait", '[data-action="composer-more"]')
     await command("fill", '[contenteditable="true"]', "Remember the second native diagnostic convention.")
     await command("press", "Enter")
     await poll(
@@ -253,7 +254,7 @@ try {
     checks.push("native-capture-Chinese-details")
   } else if (process.argv.includes("--health")) {
     const calls = runtime.calls.length
-    await command("click", '[data-action="session-memory"]')
+    await openComposerAction(command, "memory")
     await button("Memory diagnostics")
     await command("wait", '[data-component="memory-health"]')
     await poll(
@@ -268,8 +269,8 @@ try {
     await command("press", "Escape")
     await command("eval", 'window.api.storeSet("apexo.global.dat", "language", JSON.stringify({locale:"zh"}))')
     await command("reload")
-    await command("wait", '[data-action="session-memory"]')
-    await command("click", '[data-action="session-memory"]')
+    await command("wait", '[data-action="composer-more"]')
+    await openComposerAction(command, "memory")
     await button("记忆诊断")
     await poll(
       async () => (await command("get", "text", '[data-component="memory-health"]')).includes("可见观察记录"),
@@ -306,7 +307,7 @@ try {
     )
     assert.match(await command("get", "text", '[data-component="memory-work"]'), /Topics: 2/)
     await command("press", "Escape")
-    await command("click", '[data-action="session-memory"]')
+    await openComposerAction(command, "memory")
     await command("wait", '[data-component="memory-preview"]')
     assert.match(await command("get", "text", '[data-component="memory-preview"]'), /NATIVE_DREAM_SAVED/)
     checks.push(
@@ -320,8 +321,8 @@ try {
     await command("press", "Escape")
     await command("eval", 'window.api.storeSet("apexo.global.dat", "language", JSON.stringify({locale:"zh"}))')
     await command("reload")
-    await command("wait", '[data-action="session-memory"]')
-    await command("click", '[data-action="session-memory"]')
+    await command("wait", '[data-action="composer-more"]')
+    await openComposerAction(command, "memory")
     await button("记忆整理")
     await poll(
       async () => (await command("get", "text", '[data-component="memory-work"]')).includes("主题数：2"),
@@ -330,7 +331,7 @@ try {
     await command("screenshot", join(runtime.output, "memory-v2-native-dream-zh.png"))
     checks.push("native-dream-chinese-result")
   } else {
-    await command("click", '[data-action="session-memory"]')
+    await openComposerAction(command, "memory")
     await command("wait", '[data-component="memory-browser"]')
     await command("wait", '[data-component="memory-preview"]')
     assert.match(await command("get", "text", '[data-component="memory-preview"]'), /NATIVE_SEEDED_MEMORY/)
@@ -355,7 +356,7 @@ try {
     )
     checks.push("native-remember-save", "native-global-observation-path")
     await button("Close")
-    await command("click", '[data-action="session-memory"]')
+    await openComposerAction(command, "memory")
     await command("wait", '[data-component="memory-preview"]')
     assert.match(await command("get", "text", '[data-component="memory-preview"]'), /NATIVE_RAW_MANUAL/)
     await command("click", '[data-action="memory-toggle"]')
@@ -371,8 +372,8 @@ try {
     await command("press", "Escape")
     await command("eval", 'window.api.storeSet("apexo.global.dat", "language", JSON.stringify({locale:"zh"}))')
     await command("reload")
-    await command("wait", '[data-action="session-memory"]')
-    await command("click", '[data-action="session-memory"]')
+    await command("wait", '[data-action="composer-more"]')
+    await openComposerAction(command, "memory")
     await command("wait", '[data-component="memory-preview"]')
     assert.match(await command("get", "text", '[data-component="memory-browser"]'), /全局|记忆/)
     await command("screenshot", join(runtime.output, "memory-v2-native-zh.png"))

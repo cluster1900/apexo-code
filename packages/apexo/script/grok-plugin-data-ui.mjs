@@ -259,7 +259,7 @@ try {
     )
     await command("reload")
   } else await command("open", url)
-  await command("wait", '[data-action="session-hooks"]')
+  await command("wait", '[data-action="composer-more"]')
   if (locale !== "en") {
     if (kind === "native")
       await command(
@@ -271,7 +271,7 @@ try {
       `localStorage.setItem("apexo.global.dat:language", JSON.stringify({locale:${JSON.stringify(locale)}}))`,
     )
     await command("reload")
-    await command("wait", '[data-action="session-hooks"]')
+    await command("wait", '[data-action="composer-more"]')
   }
   await command("press", `${mod}+,`)
   await command("find", "role", "tab", "click", "--name", t("plugins.title"), "--exact")

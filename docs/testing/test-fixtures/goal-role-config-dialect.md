@@ -1,7 +1,7 @@
 # BUG-20261014-252: Role acceptance mixed native agents with legacy configuration
 
 - **Scope:** `script/grok-goal-role-selection.mjs`.
-- **Status:** Verified on CLI and Desktop; three independent fixture occurrences recorded.
+- **Status:** Verified on CLI and Desktop; five independent fixture occurrences recorded.
 - **Observed:** The valid role-pair scenario used the current model instead of its
   requested alternate model. The native registry had no configured reviewer agent.
 - **Expected:** The shared CLI/Desktop fixture loads the reviewer agent and its
@@ -46,3 +46,8 @@ Constraint: [RULE-20261015-010](../../rules/fixture-config-dialect.md). All thre
 ## Fourth independent occurrence: MCP attachment picker fixture
 
 The new picker fixture used a legacy top-level `provider` discriminator with native `mcp.servers`. Its effective native MCP inventory was empty. Overriding environment content with the same mixed document did not fix the root cause and is not a second occurrence. The fixture now uses the native top-level `providers` map and `api` provider descriptor consistently, and asserts the effective `local` server is connected before UI actions. Actual mini and fullscreen acceptance each passed four checks including read delivery, template expansion and explicit cancellation. No production codec was changed.
+
+
+## Fifth independent occurrence: Scheduler UI permission fixture
+
+The Scheduler UI fixture wrote a V2 project file with a `task` ask policy but continued passing the shared legacy `APEXO_CONFIG_CONTENT` document to the native subprocess. The restoration test reported an active schedule where the permission fixture expected a paused schedule. Using the same complete V2 document for the project file and environment made the policy effective. The corrected `bun script/grok-native-scheduler-ui.mjs browser --permission` run observed a real pending permission, verified denial retained paused intent, approved once to arm future work, and confirmed route cleanup cancelled a second pending request without model work. The independent restoration run passed four checks. See [composer task command lifetime](../ui/composer-task-command-lifetime.md) for the related UI verification.

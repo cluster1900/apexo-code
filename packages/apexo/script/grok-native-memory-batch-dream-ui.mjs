@@ -1,3 +1,4 @@
+import { openComposerAction } from "./grok-composer-actions.mjs"
 import assert from "node:assert/strict"
 import { execFile, spawn } from "node:child_process"
 import { mkdir, readFile, writeFile, rm } from "node:fs/promises"
@@ -172,12 +173,12 @@ const go = async (session, controls = true, url = browserUrl) => {
       ? `(()=>{const link=document.createElement("a");link.href=${JSON.stringify(route(session, url))};link.setAttribute("link","");document.body.append(link);link.click();link.remove()})()`
       : `history.pushState({},"",${JSON.stringify(route(session, url))});dispatchEvent(new PopStateEvent("popstate"))`,
   )
-  if (controls) await command("wait", '[data-action="session-memory"]')
+  if (controls) await command("wait", '[data-action="composer-more"]')
 }
 const text = () => command("eval", "document.body.innerText")
 const memoryText = () => command("eval", 'document.querySelector("[data-component=memory-browser]")?.innerText ?? ""')
 const show = async () => {
-  await command("click", '[data-action="session-memory"]')
+  await openComposerAction(command, "memory")
   await command("wait", '[data-component="memory-browser"]')
 }
 try {
@@ -241,7 +242,7 @@ try {
     await command("wait", `[data-operation-id="${row.id}"]`)
     return row
   }
-  await command("wait", '[data-action="session-memory"]')
+  await command("wait", '[data-action="composer-more"]')
   await command("fill", '[contenteditable="true"]', "/dream")
   await command("press", "Enter")
   await command("wait", '[data-component="memory-operations"]')

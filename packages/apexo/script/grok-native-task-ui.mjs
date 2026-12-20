@@ -1,3 +1,4 @@
+import { openComposerAction, setComposerFixtureLocale } from "./grok-composer-actions.mjs"
 import assert from "node:assert/strict"
 import { execFile, spawn } from "node:child_process"
 import { mkdir, readFile, writeFile, rm } from "node:fs/promises"
@@ -56,7 +57,7 @@ const server = createServer((incoming, response) => {
 await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve))
 const browserSession = `native-task-${kind}-${basename(runtime.output)}`
 const history = []
-const native = { child: undefined, exited: undefined, port: undefined }
+const native = { child: undefined, exited: undefined, port: undefined, target: undefined }
 const nativeLogs = []
 if (kind === "native") {
   const appData = join(runtime.output, "native-app-data")
@@ -75,6 +76,10 @@ if (kind === "native") {
   await new Promise((resolve) => reservation.listen(0, "127.0.0.1", resolve))
   native.port = reservation.address().port
   await new Promise((resolve) => reservation.close(resolve))
+  const sidecar = createServer()
+  await new Promise((resolve) => sidecar.listen(0, "127.0.0.1", resolve))
+  const sidecarPort = sidecar.address().port
+  await new Promise((resolve) => sidecar.close(resolve))
   native.child = spawn(
     join(
       desktop,
@@ -87,7 +92,7 @@ if (kind === "native") {
       env: {
         ...runtime.env,
         SHELL: "/bin/sh",
-        APEXO_PORT: "",
+        APEXO_PORT: String(sidecarPort),
         APEXO_TEST_ONBOARDING: "0",
       },
       stdio: ["ignore", "pipe", "pipe"],
@@ -117,13 +122,13 @@ const command = async (...args) => {
     }, `stable enabled Task action ${args[1]}`)
   }
   const result = await promisify(execFile)(
-    "bunx",
+    process.env.APEXO_AGENT_BROWSER ?? "bunx",
     [
-      "agent-browser",
+      ...(process.env.APEXO_AGENT_BROWSER ? [] : ["agent-browser"]),
       "--session",
       browserSession,
       ...(kind === "native"
-        ? ["--cdp", String(native.port)]
+        ? ["--cdp", native.target ?? String(native.port)]
         : [
             "--executable-path",
             process.env.CHROMIUM_PATH ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
@@ -142,11 +147,24 @@ try {
       () =>
         fetch(`http://127.0.0.1:${native.port}/json/list`)
           .then((r) => r.json())
-          .then((tabs) => tabs.some((tab) => tab.type === "page"))
+          .then((tabs) => {
+            const renderer = tabs.find(
+              (tab) => tab.type === "page" && tab.url.startsWith("apexo://renderer/index.html"),
+            )
+            if (!renderer?.webSocketDebuggerUrl) return false
+            native.target = renderer.webSocketDebuggerUrl
+            return true
+          })
           .catch(() => false),
       "native Task window",
     )
-    await command("wait", "--fn", "!!window.api?.awaitInitialization")
+    await poll(
+      () =>
+        command("eval", "!!window.api?.awaitInitialization")
+          .then((value) => value.trim() === "true")
+          .catch(() => false),
+      "native renderer preload",
+    )
     await command("eval", "window.api.awaitInitialization()")
     await command("eval", `window.api.setDefaultServerUrl(${JSON.stringify(runtime.url)})`)
     await command(
@@ -164,6 +182,7 @@ try {
     )
     await command("reload")
   } else await command("open", `${browserUrl}${route}`)
+  await setComposerFixtureLocale(command, kind)
   await command("wait", '[data-action="session-tasks"]')
   await command("click", '[data-action="session-tasks"]')
   await command("wait", '[data-task-status="running"]')
@@ -358,8 +377,9 @@ try {
     )
     await command("reload")
   } else await command("open", `${browserUrl}${otherRoute}`)
-  await command("wait", '[data-action="session-tasks"]')
-  await command("click", '[data-action="session-tasks"]')
+  await command("wait", '[data-action="composer-more"]')
+  await command("wait", "--fn", `!document.querySelector('[data-action="session-tasks"]')`)
+  await openComposerAction(command, "tasks")
   await poll(
     async () =>
       (await command("get", "text", '[data-component="background-tasks"]')).includes(
@@ -370,6 +390,45 @@ try {
   assert.equal((await command("eval", `document.querySelectorAll('[data-task-id]').length`)).trim(), "0")
   assert.equal(fixture.calls.length, settled)
   checks.push("session-switch-clears-previous-rows-and-output")
+  await command("press", "Escape")
+  if (kind === "browser") await command("set", "viewport", "390", "844")
+  const actions = JSON.parse(
+    await command(
+      "eval",
+      `Array.from(document.querySelectorAll('[data-slot="prompt-action-bar"] button[data-action]'), el => el.dataset.action)`,
+    ),
+  )
+  assert.deepEqual(actions, ["session-command-sandbox", "composer-more"])
+  assert.equal(
+    (
+      await command(
+        "eval",
+        `['session-command-sandbox','composer-more','prompt-attach','prompt-submit'].every(action=>{const el=document.querySelector('[data-action="'+action+'"]');const rect=el?.getBoundingClientRect();return rect&&rect.width>0&&rect.left>=0&&rect.right<=innerWidth})`,
+      )
+    ).trim(),
+    "true",
+  )
+  await command("focus", '[data-action="composer-more"]')
+  await command("press", "Enter")
+  await command("wait", '[data-action="session.tasks"]')
+  await command("press", "Home")
+  await command("press", "Enter")
+  await command("wait", '[data-component="background-tasks"]')
+  await command("press", "Escape")
+  await command("wait", "--fn", `!document.querySelector('[data-component="dropdown-menu-content"][data-expanded]')`)
+  await command("fill", '[contenteditable="true"]', "/tasks")
+  await command("wait", '[data-suggestion-id="session.tasks"], [data-slash-id="session.tasks"]')
+  await command("press", "Enter")
+  await command("wait", '[data-component="background-tasks"]')
+  await command("press", "Escape")
+  checks.push("idle-compact-actions-keyboard-menu-and-slash-command")
+  await command("press", `${process.platform === "darwin" ? "Meta" : "Control"}+Shift+s`)
+  await command("wait", '[data-component="session-new-design"] [data-action="session-command-sandbox"]')
+  assert.equal(Number(await command("get", "count", '[data-action="composer-more"]')), 0)
+  assert.equal(Number(await command("get", "count", '[data-action="session-tasks"]')), 0)
+  assert.equal(Number(await command("get", "count", '[data-action="prompt-attach"]')), 1)
+  assert.equal(Number(await command("get", "count", '[data-action="prompt-submit"]')), 1)
+  checks.push("new-draft-keeps-core-prompt-and-sandbox-controls")
   console.log(
     JSON.stringify(
       {

@@ -1,3 +1,4 @@
+import { openComposerAction } from "./grok-composer-actions.mjs"
 import assert from "node:assert/strict"
 import { createHash } from "node:crypto"
 import { execFile, spawn } from "node:child_process"
@@ -298,8 +299,8 @@ try {
     )
     await command("reload")
   } else await command("open", url)
-  await command("wait", '[data-action="session-goal"]')
-  await command("click", '[data-action="session-goal"]')
+  await command("wait", '[data-action="composer-more"]')
+  await openComposerAction(command, "goal")
   await command("wait", '[data-field="goal-objective"]')
   assert.equal(await runtime.api(endpoint), null)
   assert.equal(captured.length, 0)
@@ -348,7 +349,7 @@ try {
   assert.match(await command("get", "text", '[data-component="goal-summary"]'), /NATIVE_GOAL_SUMMARY/)
   await command("screenshot", join(runtime.output, "native-goal-summary.png"))
   await command("press", "Escape")
-  await command("click", '[data-action="session-goal"]')
+  await openComposerAction(command, "goal")
   await command("wait", '[data-component="goal-summary"][data-summary-status="completed"]')
   assert.equal(captured.filter((body) => strings(body).join("\n").includes("optional closing summary")).length, 1)
   checks.push("summary-display-and-reopen-without-model-work")
@@ -374,8 +375,8 @@ try {
         `localStorage.setItem("apexo.global.dat:language", JSON.stringify({locale:${JSON.stringify(locale)}}))`,
       )
       await command("reload")
-      await command("wait", '[data-action="session-goal"]')
-      await command("click", '[data-action="session-goal"]')
+      await command("wait", '[data-action="composer-more"]')
+      await openComposerAction(command, "goal")
       await command("wait", '[data-component="goal-summary"][data-summary-status="completed"]')
       assert.match(await command("get", "text", '[data-component="goal-summary"]'), /完成摘要/)
       const localizedProgress = await command("get", "text", '[data-component="goal-plan-progress"]')

@@ -1,7 +1,6 @@
-import { createEffect, onCleanup, Show } from "solid-js"
+import { onCleanup } from "solid-js"
 import { createStore } from "solid-js/store"
 import type { McpAttachmentResult } from "@apexo/sdk/v2/mcp-attachment"
-import { Button } from "@apexo/ui/button"
 import { useDialog } from "@apexo/ui/context/dialog"
 import { useCommand } from "@/context/command"
 import { useLanguage } from "@/context/language"
@@ -42,14 +41,4 @@ export function createSessionMcpAttachments(
     },
   ])
   return { available, open }
-}
-export function McpAttachmentsButton(props: { attachments: ReturnType<typeof createSessionMcpAttachments> }) {
-  const language = useLanguage()
-  return (
-    <Show when={props.attachments.available()}>
-      <Button data-action="mcp-resources" size="small" variant="ghost" onClick={() => void props.attachments.open()}>
-        {language.t("mcp.resources.title")}
-      </Button>
-    </Show>
-  )
 }

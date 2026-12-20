@@ -1,3 +1,4 @@
+import { openComposerAction } from "./grok-composer-actions.mjs"
 import assert from "node:assert/strict"
 import { execFile, spawn } from "node:child_process"
 import { mkdir, readFile, writeFile } from "node:fs/promises"
@@ -211,8 +212,8 @@ try {
     )
     await command("reload")
   } else await command("open", url)
-  await command("wait", '[data-action="session-workflow"]')
-  await command("click", '[data-action="session-workflow"]')
+  await command("wait", '[data-action="composer-more"]')
+  await openComposerAction(command, "workflow")
   await command("wait", '[data-testid="workflow-panel"]')
   // Saved sources load after the panel mounts; selecting before they arrive finds no options.
   await poll(
@@ -270,8 +271,8 @@ try {
   await command("screenshot", join(runtime.output, "workflow-dashboard.png"))
   const before = captured.length
   await command("reload")
-  await command("wait", '[data-action="session-workflow"]')
-  await command("click", '[data-action="session-workflow"]')
+  await command("wait", '[data-action="composer-more"]')
+  await openComposerAction(command, "workflow")
   await command("wait", '[data-testid="workflow-run"][data-status="completed"]')
   assert.equal(captured.length, before)
   checks.push("reload-recovers-linked-hosts-without-resubmission")
@@ -342,8 +343,8 @@ try {
         `localStorage.setItem("apexo.global.dat:language", JSON.stringify({locale:${JSON.stringify(locale)}}))`,
       )
       await command("reload")
-      await command("wait", '[data-action="session-workflow"]')
-      await command("click", '[data-action="session-workflow"]')
+      await command("wait", '[data-action="composer-more"]')
+      await openComposerAction(command, "workflow")
       await command("wait", '[data-testid="workflow-resume-blocked"]')
       const text = await command(
         "eval",

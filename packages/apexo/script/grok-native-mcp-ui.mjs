@@ -161,7 +161,7 @@ try {
     )
     await command("reload")
   } else await command("open", url)
-  await command("wait", '[data-action="session-hooks"]')
+  await command("wait", '[data-action="composer-more"]')
   // Status is opt-in in a fresh profile; exercise the real visibility setting first.
   await command("press", `${mod}+,`)
   await command("wait", '[data-action="settings-show-status"]')
@@ -293,7 +293,7 @@ try {
       `localStorage.setItem("apexo.global.dat:language", JSON.stringify({locale:${JSON.stringify(locale)}}))`,
     )
     await command("reload")
-    await command("wait", '[data-action="session-hooks"]')
+    await command("wait", '[data-action="composer-more"]')
     for (const entry of ["dialog", "status"]) {
       const before = await postCount()
       await open(entry, dictionary)

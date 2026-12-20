@@ -1,5 +1,3 @@
-import { Show } from "solid-js"
-import { Button } from "@apexo/ui/button"
 import { useDialog } from "@apexo/ui/context/dialog"
 import { useCommand } from "@/context/command"
 import { useLanguage } from "@/context/language"
@@ -38,14 +36,4 @@ export function createSessionWorkflow(
     },
   ])
   return { available: () => !!sessionID(), open }
-}
-export function WorkflowButton(props: { workflow: ReturnType<typeof createSessionWorkflow> }) {
-  const language = useLanguage()
-  return (
-    <Show when={props.workflow.available()}>
-      <Button data-action="session-workflow" size="small" variant="ghost" onClick={() => void props.workflow.open()}>
-        {language.t("workflow.title")}
-      </Button>
-    </Show>
-  )
 }
