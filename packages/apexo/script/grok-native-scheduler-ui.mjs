@@ -168,7 +168,11 @@ try {
       `(async()=>{const id=await window.api.getWindowID();localStorage.setItem('apexo.desktop.window.'+id+'.last-active-url',${JSON.stringify(route)});return true})()`,
     )
     await command("reload")
-  } else await command("open", `${browserUrl}${route}`)
+  } else {
+    await command("open", `${browserUrl}${route}`)
+    await command("eval", `localStorage.setItem("apexo.global.dat:language",JSON.stringify({locale:"en"}))`)
+    await command("reload")
+  }
   await command("wait", '[data-action="session-tasks"]')
   await command("click", '[data-action="session-tasks"]')
   if (restorationMode) {

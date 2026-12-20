@@ -1,11 +1,12 @@
 import { codeReviewAvailable } from "@apexo/sdk/v2/code-review"
 import { taskMessageDraft } from "@apexo/sdk/v2/task-message"
+import { createTaskPoller, taskPollDelay } from "@apexo/sdk/v2/task-polling"
 import { nextSessionMode } from "@apexo/sdk/v2/grok-commands"
 import { nativeMemoryActions } from "@apexo/tui/util/session-memory"
 import { mcpActions } from "@apexo/tui/component/mcp-browser"
 import { pluginsActions } from "@apexo/tui/component/plugins-browser"
 import { workflowActions } from "@apexo/tui/component/workflow-browser"
-import { taskActions } from "@apexo/tui/util/session-tasks"
+import { taskActions, type TaskItem } from "@apexo/tui/util/session-tasks"
 import { goalActions } from "@apexo/tui/component/session-goal"
 // Top-level orchestrator for `apexo --mini`.
 //
@@ -219,6 +220,11 @@ async function runInteractiveRuntime(input: RunRuntimeInput, deps: RunRuntimeDep
     alwaysApprove: false,
     previousAgent: "build",
   }
+  let refreshTasks = async (_afterCurrent = false) => {}
+  let rescheduleTasks = () => {}
+  let taskWorking = false
+  let taskOpened = false
+  let taskFocused = true
   const ensureSession = () => {
     if (!input.resolveSession || state.sessionID) {
       return Promise.resolve()
@@ -230,6 +236,7 @@ async function runInteractiveRuntime(input: RunRuntimeInput, deps: RunRuntimeDep
 
     state.session = input.resolveSession(ctx).then((next) => {
       state.sessionID = next.sessionID
+      void refreshTasks(true)
       state.sessionTitle = next.sessionTitle ?? state.sessionTitle
       state.agent = next.agent
     })
@@ -603,6 +610,25 @@ async function runInteractiveRuntime(input: RunRuntimeInput, deps: RunRuntimeDep
       return state.sessionID
     }),
     taskActions: {
+      activity: (working, opened) => {
+        const changed = taskWorking !== working
+        const refresh = changed || (!taskOpened && opened)
+        taskWorking = working
+        taskOpened = opened
+        if (refresh && taskFocused) {
+          void refreshTasks(changed)
+          return
+        }
+        rescheduleTasks()
+      },
+      focus: (focused) => {
+        taskFocused = focused
+        if (focused) {
+          void refreshTasks(true)
+          return
+        }
+        rescheduleTasks()
+      },
       messageDraft: (target) =>
         target.source === "native-task"
           ? taskMessageDraft(ctx.sdk, state.sessionID, target.id, target.started_at)
@@ -612,13 +638,13 @@ async function runInteractiveRuntime(input: RunRuntimeInput, deps: RunRuntimeDep
       changeSchedule: async (target, action, signal) => {
         const owner = state.sessionID
         const result = await tasks.changeSchedule(target, action, signal)
-        if (state.sessionID === owner) await refreshTasks()
+        if (state.sessionID === owner) await refreshTasks(true)
         return result
       },
       cancel: async (target, signal) => {
         const owner = state.sessionID
         await tasks.cancel(target, signal)
-        if (state.sessionID === owner) await refreshTasks()
+        if (state.sessionID === owner) await refreshTasks(true)
       },
     },
     onSubagentSelect: (sessionID) => {
@@ -633,36 +659,59 @@ async function runInteractiveRuntime(input: RunRuntimeInput, deps: RunRuntimeDep
   input.signal?.addEventListener("abort", abort, { once: true })
   if (input.signal?.aborted) abort()
   const taskAbort = new AbortController()
-  let taskTimer: ReturnType<typeof setTimeout> | undefined
+  let ownerAbort = new AbortController()
   let taskRevision = 0
   let taskOwner = state.sessionID
-  const refreshTasks = async () => {
-    const revision = ++taskRevision
-    clearTimeout(taskTimer)
-    const sessionID = state.sessionID
-    if (taskOwner !== sessionID) {
-      taskOwner = sessionID
-      footer.event({ type: "stream.patch", patch: { tasks: [], taskError: "", taskIssues: [] } })
-    }
-    if (sessionID)
+  let taskItems: TaskItem[] = []
+  let taskError = false
+  const taskPoller = createTaskPoller({
+    poll: async () => {
+      const revision = taskRevision
+      const sessionID = state.sessionID
+      if (!sessionID) return
+      const signal = AbortSignal.any([taskAbort.signal, ownerAbort.signal, AbortSignal.timeout(10_000)])
       await tasks
-        .list(AbortSignal.any([taskAbort.signal, AbortSignal.timeout(10_000)]))
+        .list(signal)
         .then((result) => {
-          if (!taskAbort.signal.aborted && revision === taskRevision && state.sessionID === sessionID)
+          if (!signal.aborted && revision === taskRevision && state.sessionID === sessionID) {
+            taskItems = result.items
+            taskError = result.issues.some((issue) => issue !== "schedules")
             footer.event({
               type: "stream.patch",
               patch: { tasks: result.items, taskNative: result.native, taskError: "", taskIssues: result.issues },
             })
+          }
         })
         .catch((error: unknown) => {
-          if (!taskAbort.signal.aborted && revision === taskRevision && state.sessionID === sessionID)
+          if (!taskAbort.signal.aborted && revision === taskRevision && state.sessionID === sessionID) {
+            taskError = true
             footer.event({
               type: "stream.patch",
               patch: { taskError: error instanceof Error ? error.message : String(error) },
             })
+          }
         })
-    if (!taskAbort.signal.aborted && revision === taskRevision) taskTimer = setTimeout(refreshTasks, 2_000)
+    },
+    delay: () =>
+      taskAbort.signal.aborted || !taskFocused || !taskOwner
+        ? undefined
+        : taskPollDelay({ items: taskItems, working: taskWorking || taskError, opened: taskOpened }),
+  })
+  refreshTasks = (afterCurrent = false) => {
+    if (taskAbort.signal.aborted) return Promise.resolve()
+    if (taskOwner !== state.sessionID) {
+      taskOwner = state.sessionID
+      ownerAbort.abort()
+      ownerAbort = new AbortController()
+      taskItems = []
+      taskError = false
+      footer.event({ type: "stream.patch", patch: { tasks: [], taskError: "", taskIssues: [] } })
+      afterCurrent = true
+    }
+    if (afterCurrent) taskRevision += 1
+    return taskPoller.refresh(afterCurrent)
   }
+  rescheduleTasks = taskPoller.reschedule
   void refreshTasks()
   const rememberLocal = (commit: StreamCommit, after?: LocalReplayAnchor) => {
     state.localRows = [...state.localRows, { commit, after }].slice(-LOCAL_REPLAY_ROW_LIMIT)
@@ -902,6 +951,7 @@ async function runInteractiveRuntime(input: RunRuntimeInput, deps: RunRuntimeDep
               state.selectSubagent = undefined
               state.shown = false
               state.sessionID = created.sessionID
+              void refreshTasks(true)
               state.sessionTitle = created.sessionTitle
               state.agent = created.agent ?? state.agent
               state.history = []
@@ -1054,7 +1104,7 @@ async function runInteractiveRuntime(input: RunRuntimeInput, deps: RunRuntimeDep
   } finally {
     input.signal?.removeEventListener("abort", abort)
     taskAbort.abort()
-    clearTimeout(taskTimer)
+    taskPoller.close()
     const title = await resolveExitTitle(native, input, state)
 
     await shell.close({

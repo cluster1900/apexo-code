@@ -98,7 +98,7 @@ await render(()=><ApexoKeymapProvider keymap={keymap}><TuiPathsProvider value={{
   await poll(() => plain().includes("Running UI task") && plain().includes("recent"), "native Task panel", 30000)
   assert.equal(fixture.calls.length, before)
   await writeFile(join(runtime.output, "tasks-running.txt"), plain())
-  assert.ok((plain().includes("Tasks") && plain().includes("Stop task")) || (!fullscreen && plain().includes("c stop")))
+  assert.ok(plain().includes("Tasks") && (fullscreen ? plain().includes("ctrl+x") : plain().includes("c stop")))
   if (background) {
     assert.ok(plain().includes("Background"), "real background flag is visible")
     assert.ok(plain().includes("recent tasks") && !plain().includes("foreground tasks"), "current manager copy")
