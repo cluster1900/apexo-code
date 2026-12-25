@@ -6,6 +6,11 @@ Each record must include: a stable ID, affected scope, observed vs. expected beh
 
 | Category       | Record                                                                                          | Status                        | Verified Occurrences |
 | -------------- | ----------------------------------------------------------------------------------------------- | ----------------------------- | -------------------- |
+| UI | [Desktop menu key order](ui/desktop-key-order.md) | Fixed. Native placeholders checked across 62 locales | 1 |
+| Test fixtures | [Media object reads](test-fixtures/media-object-reads.md) | Fixed false download counts. Original extra request unidentified | 1 |
+| Test fixtures | [V2 HTTP listener](test-fixtures/child-placement-loopback.md) | Loopback ambiguity fixed. Media responder unknown. All 19 focused cases passed | 1 per observation |
+| Test stability | [Scheduler and doctor subprocess deadlines](test-stability/cli-and-scheduler-deadlines.md) | Investigating. Both passed in isolation with unchanged deadlines | 1 observation each |
+| Build | [Node tracing peer](build/node-tracing-peer.md) | Fixed. Fresh CLI build and tracing load passed | 1 |
 | Persistence | [Legacy transcripts and archive collisions](persistence/legacy-transcripts.md) | Fixed. Old-version upgrade, repeated export and conflicting imports passed | 1 per defect |
 | Runtime | [Git worktree target validation](runtime/worktree-targets.md) | Fixed. Unsafe paths, locked removal and valid linked operations passed | 1 |
 | Runtime | [V2 config round trips and MCP persistence](runtime/v2-config-and-headless-parity.md#bug-20261217-006-config-edits-exposed-credentials-and-replaced-malformed-files) | Fixed. HTTP, CLI and browser regressions passed | 1 per defect |

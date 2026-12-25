@@ -494,16 +494,6 @@ export function draftPersistedKeys() {
   return DRAFT_PERSISTED_KEYS
 }
 
-export const PersistTesting = {
-  localStorageDirect,
-  localStorageWithPrefix,
-  migrateLegacy,
-  normalize,
-  resolveTarget,
-  windowStorage,
-  workspaceStorage,
-}
-
 export const Persist = {
   global(key: string, legacy?: string[]): PersistTarget {
     return { storage: GLOBAL_STORAGE, key, legacy }
