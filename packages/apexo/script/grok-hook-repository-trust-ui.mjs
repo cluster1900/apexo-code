@@ -1,3 +1,4 @@
+import { openComposerAction } from "./grok-composer-actions.mjs"
 import assert from "node:assert/strict"
 import { execFile, spawn, spawnSync } from "node:child_process"
 import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises"
@@ -219,8 +220,8 @@ try {
     )
     await command("reload")
   } else await command("open", url)
-  await command("wait", '[data-action="session-hooks"]')
-  await command("click", '[data-action="session-hooks"]')
+  await command("wait", '[data-action="composer-more"]')
+  await openComposerAction(command, "hooks")
   await command("wait", '[data-component="hooks-repository"]')
   assert.equal((await runtime.api(endpoint)).captured, false)
   assert.equal((await runtime.api(endpoint)).repository.trusted, false)
@@ -267,8 +268,8 @@ try {
       if (kind === "native") await command("eval", `window.api.storeSet("apexo.global.dat", "language", JSON.stringify({locale:${JSON.stringify(locale)}}))`)
       await command("eval", `localStorage.setItem("apexo.global.dat:language", JSON.stringify({locale:${JSON.stringify(locale)}}))`)
       await command("reload")
-      await command("wait", '[data-action="session-hooks"]')
-      await command("click", '[data-action="session-hooks"]')
+      await command("wait", '[data-action="composer-more"]')
+      await openComposerAction(command, "hooks")
       await command("wait", '[data-component="hooks-repository"]')
       const text = await command("get", "text", '[data-component="hooks-repository"]')
       assert.ok(text.includes(dictionary["hooks.repository.title"]))

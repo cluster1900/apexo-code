@@ -55,7 +55,6 @@ export type ElectronAPI = {
   getRuntimeProfile: () => Promise<RuntimeProfileState>
   setRuntimeProfile: (profile: RuntimeProfile) => Promise<RuntimeProfileState>
   killSidecar: () => Promise<void>
-  installCli: () => Promise<string>
   awaitInitialization: () => Promise<ServerReadyData>
   wslServers: WslServersAPI
   consumeInitialDeepLinks: () => Promise<string[]>

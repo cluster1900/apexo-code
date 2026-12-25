@@ -116,7 +116,7 @@ const store = '[data-component="plugins-store"]'
 const url = `http://127.0.0.1:${server.address().port}/${Buffer.from(runtime.directory).toString("base64url")}/session/${session.id}`
 try {
   await command("open", url)
-  await command("wait", '[data-action="session-memory"]')
+  await command("wait", '[data-action="composer-more"]')
   if (process.argv.includes("--benchmark")) {
     const samples = []
     const diagnostics = []
@@ -270,7 +270,7 @@ try {
     await command("press", "Escape")
     await command("eval", 'localStorage.setItem("apexo.global.dat:language", JSON.stringify({locale:"zh"}))')
     await command("reload")
-    await command("wait", '[data-action="session-memory"]')
+    await command("wait", '[data-action="composer-more"]')
     await command("press", `${mod}+,`)
     await command(
       "wait",
@@ -291,7 +291,7 @@ try {
         `localStorage.setItem("apexo.global.dat:language", JSON.stringify({locale:${JSON.stringify(locale)}}))`,
       )
       await command("reload")
-      await command("wait", '[data-action="session-memory"]')
+      await command("wait", '[data-action="composer-more"]')
       await command("press", `${mod}+,`)
       await command(
         "wait",

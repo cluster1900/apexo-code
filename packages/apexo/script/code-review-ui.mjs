@@ -1,3 +1,4 @@
+import { openComposerAction, setComposerFixtureLocale } from "./grok-composer-actions.mjs"
 import assert from "node:assert/strict"
 import { execFile, spawn } from "node:child_process"
 import { existsSync, writeFileSync } from "node:fs"
@@ -199,13 +200,14 @@ try {
     )
     await command("reload")
   } else await command("open", `${browserUrl}${route}`)
+  await setComposerFixtureLocale(command, nativeWindow ? "native" : "browser")
   const panel = '[data-component="code-review"]'
   const open = async () => {
-    await command("wait", '[data-action="session-code-review"]')
-    await command("click", '[data-action="session-code-review"]')
+    await command("wait", '[data-action="composer-more"]')
+    await openComposerAction(command, "review")
     await command("wait", panel)
   }
-  await command("wait", '[data-action="session-code-review"]')
+  await command("wait", '[data-action="composer-more"]')
   await command("fill", '[contenteditable="true"]', "/review")
   const reviewOption = '[data-suggestion-id="session.code-review"], [data-slash-id="session.code-review"]'
   await command("wait", reviewOption)

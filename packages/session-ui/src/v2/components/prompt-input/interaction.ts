@@ -172,7 +172,9 @@ export function createPromptInputV2Controller(input: {
     const mode = state.mode
     const result = transitionPromptInputV2(state, event, draft.state)
     const action =
-      event.type === "popover.select" && !event.complete ? input.onSuggestionSelect?.(event.item) : undefined
+      event.type === "popover.select" && (!event.complete || event.item.kind !== "command")
+        ? input.onSuggestionSelect?.(event.item)
+        : undefined
     if (event.type === "popover.select") {
       if (!action || state.popover.type !== "command-menu") result.commands.forEach(execute)
       if (action && event.item.kind === "command" && state.popover.type !== "command-menu") {

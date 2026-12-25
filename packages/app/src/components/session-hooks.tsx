@@ -1,5 +1,3 @@
-import { Show } from "solid-js"
-import { Button } from "@apexo/ui/button"
 import { useDialog } from "@apexo/ui/context/dialog"
 import { useCommand } from "@/context/command"
 import { useLanguage } from "@/context/language"
@@ -25,15 +23,4 @@ export function createSessionHooks(sessionID: () => string | undefined) {
     },
   ])
   return { available: () => !!sessionID(), open }
-}
-
-export function HooksButton(props: { hooks: ReturnType<typeof createSessionHooks> }) {
-  const language = useLanguage()
-  return (
-    <Show when={props.hooks.available()}>
-      <Button data-action="session-hooks" size="small" variant="ghost" onClick={() => void props.hooks.open()}>
-        {language.t("hooks.title")}
-      </Button>
-    </Show>
-  )
 }

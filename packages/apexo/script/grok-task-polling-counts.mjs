@@ -5,6 +5,7 @@ import { execFile } from "node:child_process"
 import { createServer, request } from "node:http"
 import { basename, join, resolve } from "node:path"
 import { promisify } from "node:util"
+import { openComposerAction } from "./grok-composer-actions.mjs"
 import { startTaskUiFixture } from "./grok-task-ui-fixture.mjs"
 import { deadline, poll } from "./grok-shell-fixture.mjs"
 
@@ -101,11 +102,10 @@ try {
         )
       ).stdout
     await browser("open", `${browserURL}/server/${Buffer.from(browserURL).toString("base64url")}/session/${session.id}`)
-    await browser("wait", '[data-action="session-tasks"]')
+    await browser("wait", '[data-action="composer-more"]')
     await ready()
     await sample("idle-closed")
-    await browser("click", '[data-action="session-tasks"]')
-    await browser("wait", '[data-component="background-tasks"]')
+    await openComposerAction(browser, "tasks")
     await sample("idle-open")
     await browser("press", "Escape")
     await browser("wait", "--fn", `!document.querySelector('[data-component="background-tasks"]')`)

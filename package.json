@@ -33,12 +33,10 @@
       "@opentui/solid": "0.4.5",
       "@tanstack/solid-virtual": "3.13.32",
       "@shikijs/stream": "4.2.0",
-      "ulid": "3.0.1",
       "@kobalte/core": "0.13.11",
       "@corvu/drawer": "0.2.4",
       "@types/luxon": "3.7.1",
       "@types/node": "24.12.2",
-      "@types/semver": "7.7.1",
       "@tsconfig/node22": "22.0.2",
       "@tsconfig/bun": "1.0.9",
       "@pierre/diffs": "1.2.10",
@@ -77,21 +75,15 @@
   },
   "devDependencies": {
     "@tsconfig/bun": "catalog:",
-    "@types/mime-types": "3.0.1",
     "@typescript/native-preview": "catalog:",
-    "glob": "13.0.5",
     "husky": "9.1.7",
     "oxlint": "1.60.0",
     "oxlint-tsgolint": "0.21.0",
     "prettier": "3.6.2",
-    "semver": "^7.6.0",
     "turbo": "2.10.2"
   },
   "dependencies": {
-    "@apexo/plugin": "workspace:*",
-    "@apexo/script": "workspace:*",
-    "@apexo/sdk": "workspace:*",
-    "typescript": "catalog:"
+    "@apexo/plugin": "workspace:*"
   },
   "repository": {
     "type": "git",

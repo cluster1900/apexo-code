@@ -1,3 +1,4 @@
+import { openComposerAction } from "./grok-composer-actions.mjs"
 import assert from "node:assert/strict"
 import { execFile, spawn } from "node:child_process"
 import { mkdir, readFile, writeFile } from "node:fs/promises"
@@ -222,8 +223,8 @@ try {
     )
     await command("reload")
   } else await command("open", url)
-  await command("wait", '[data-action="session-feedback"]')
-  await command("click", '[data-action="session-feedback"]')
+  await command("wait", '[data-action="composer-more"]')
+  await openComposerAction(command, "feedback")
   await command("wait", '[data-component="feedback-dialog"]')
   const data = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYPgPAAEDAQAIicLsAAAAAElFTkSuQmCC"
   const selected = join(runtime.output, 'quote"<img onerror=alert(1)>.png')
@@ -246,8 +247,8 @@ try {
   checks.push("explicit-file-selection", "image-preview", "remove-and-reselect", "image-only-save")
   await writeFile(selected, "changed after capture")
   await command("reload")
-  await command("wait", '[data-action="session-feedback"]')
-  await command("click", '[data-action="session-feedback"]')
+  await command("wait", '[data-action="composer-more"]')
+  await openComposerAction(command, "feedback")
   await command("wait", `[data-feedback-draft="${draft.id}"]`)
   await command("click", `[data-feedback-draft="${draft.id}"]`)
   await command("wait", "--fn", 'document.querySelector("[data-feedback-image] img")?.naturalWidth === 1')

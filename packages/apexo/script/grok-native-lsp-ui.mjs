@@ -163,7 +163,7 @@ try {
     )
     await command("reload")
   } else await command("open", url)
-  await command("wait", '[data-action="session-hooks"]')
+  await command("wait", '[data-action="composer-more"]')
   // Status is opt-in in a fresh profile; exercise the real visibility setting first.
   await command("press", `${mod}+,`)
   await command("wait", '[data-action="settings-show-status"]')
@@ -189,7 +189,7 @@ try {
       `localStorage.setItem("apexo.global.dat:language", JSON.stringify({locale:${JSON.stringify(locale)}}))`,
     )
     await command("reload")
-    await command("wait", '[data-action="session-hooks"]')
+    await command("wait", '[data-action="composer-more"]')
     await open(dictionary)
     assert.ok((await command("get", "text", row("a-live"))).includes(dictionary["mcp.status.connected"]))
     assert.ok((await command("get", "text", row("b-disabled"))).includes(dictionary["mcp.status.disabled"]))

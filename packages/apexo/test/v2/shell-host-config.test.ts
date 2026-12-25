@@ -18,8 +18,9 @@ import { SessionExecutionLocal } from "@apexo/core/session/execution/local"
 import { SessionProcessStore } from "@apexo/core/session/process-store"
 import { SessionProcessControl } from "@apexo/core/session/process-control"
 import { tmpdirScoped } from "../fixture/fixture"
-import { testEffect } from "../lib/effect"
+import { pollWithTimeout, testEffect } from "../lib/effect"
 import { reply, TestLLMServer } from "../lib/llm-server"
+import { readShellPid } from "../lib/shell-pid"
 
 const it = testEffect(Layer.mergeAll(AppNodeBuilder.build(CrossSpawnSpawner.node), TestLLMServer.layer))
 for (const item of [
@@ -145,11 +146,12 @@ for (const item of [
           const saved = yield* records.owned(parent.id, listed[0].id)
           expect(saved.request.waitMs).toBe(item.wait)
           expect(saved.request.timeoutMs).toBe(36000000)
-          const pid = Number(yield* Effect.promise(() => Bun.file(path.join(directory, "started")).text()))
+          const readPid = readShellPid(directory)
+          const pid = yield* pollWithTimeout(readPid, "Shell did not publish a PID", "1 second")
           process.kill(pid, 0)
           yield* Effect.sleep("50 millis")
           expect((yield* processes.output(parent.id, listed[0].id)).status).toBe("running")
-          expect(Number(yield* Effect.promise(() => Bun.file(path.join(directory, "started")).text()))).toBe(pid)
+          expect(yield* readPid).toBe(pid)
           yield* Effect.promise(() => Bun.write(path.join(directory, "release"), "done"))
           const result = yield* processes.wait(parent.id, listed[0].id, 5000)
           expect(result.process.status).toBe("completed")

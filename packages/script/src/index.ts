@@ -1,5 +1,4 @@
-import { $ } from "bun"
-import semver from "semver"
+import { $, semver } from "bun"
 import path from "path"
 
 const rootPkgPath = path.resolve(import.meta.dir, "../../../package.json")

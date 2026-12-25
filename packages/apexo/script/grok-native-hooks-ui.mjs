@@ -1,3 +1,4 @@
+import { openComposerAction, setComposerFixtureLocale } from "./grok-composer-actions.mjs"
 import assert from "node:assert/strict"
 import { execFile, spawn } from "node:child_process"
 import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises"
@@ -221,8 +222,9 @@ try {
     )
     await command("reload")
   } else await command("open", url)
-  await command("wait", '[data-action="session-hooks"]')
-  await command("click", '[data-action="session-hooks"]')
+  await setComposerFixtureLocale(command, kind)
+  await command("wait", '[data-action="composer-more"]')
+  await openComposerAction(command, "hooks")
   await command("wait", '[data-component="hooks-uncaptured"]')
   assert.equal((await runtime.api(endpoint)).captured, false)
   assert.equal((await runtime.api(endpoint)).generation, 0)
@@ -320,7 +322,7 @@ try {
   checks.push("explicit-reload", "no-model-work")
   await command("screenshot", join(runtime.output, "hooks-snapshot.png"))
   await command("press", "Escape")
-  await command("click", '[data-action="session-hooks"]')
+  await openComposerAction(command, "hooks")
   await command("wait", '[data-component="hooks-generation"]')
   assert.equal((await runtime.api(endpoint)).generation, 2)
   assert.equal(runtime.calls.length, before)
@@ -337,8 +339,8 @@ try {
         `localStorage.setItem("apexo.global.dat:language", JSON.stringify({ locale: ${JSON.stringify(locale)} }))`,
       )
       await command("reload")
-      await command("wait", '[data-action="session-hooks"]')
-      await command("click", '[data-action="session-hooks"]')
+      await command("wait", '[data-action="composer-more"]')
+      await openComposerAction(command, "hooks")
       await command("wait", '[data-component="hooks-generation"]')
       assert.match(
         await command("get", "text", '[data-action="hooks-reload"]'),

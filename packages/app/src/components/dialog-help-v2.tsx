@@ -6,6 +6,7 @@ import { DividerV2 } from "@apexo/ui/v2/divider-v2"
 import { For, Show } from "solid-js"
 import { useSettingsDialog } from "./settings-dialog"
 import { useLanguage } from "@/context/language"
+import { useCommand } from "@/context/command"
 import { usePlatform } from "@/context/platform"
 import { runUpdateCheck } from "@/utils/check-updates"
 
@@ -19,7 +20,7 @@ const GUIDE_TITLE_KEYS: Record<string, string> = {
   Workflows: "grok.docs.guide.workflows",
 }
 
-export function DialogHelpV2() {
+export function DialogHelpV2(props: { feedback?: () => void }) {
   const dialog = useDialog()
   const language = useLanguage()
   const platform = usePlatform()
@@ -96,6 +97,20 @@ export function DialogHelpV2() {
         </div>
       </DialogBody>
       <DialogFooter>
+        <Show when={props.feedback}>
+          <ButtonV2
+            type="button"
+            variant="outline"
+            data-action="help-feedback"
+            onClick={() => {
+              const open = props.feedback
+              dialog.close()
+              open?.()
+            }}
+          >
+            {language.t("feedback.title")}
+          </ButtonV2>
+        </Show>
         <ButtonV2
           type="button"
           variant="outline"
@@ -113,7 +128,9 @@ export function DialogHelpV2() {
 
 export function useHelpDialog() {
   const dialog = useDialog()
+  const command = useCommand()
   return () => {
-    void dialog.show(() => <DialogHelpV2 />)
+    const feedback = command.options.some((option) => option.id === "session.feedback" && !option.disabled)
+    void dialog.show(() => <DialogHelpV2 feedback={feedback ? () => command.trigger("session.feedback") : undefined} />)
   }
 }

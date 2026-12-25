@@ -1,15 +1,13 @@
-import { CodeReviewButton, createSessionCodeReview } from "./session-code-review"
+import { SessionComposerActions } from "./session-composer-actions"
 import { enterAction, multiline } from "@apexo/session-ui/v2/prompt-input/multiline"
-import { McpAttachmentsButton, createSessionMcpAttachments } from "./session-mcp-attachments"
-import { appendMcpAttachments } from "./prompt-input/mcp-attachments"
-import { CommandSandboxButton, createSessionCommandSandbox } from "./session-command-sandbox"
-import { WorkflowButton, createSessionWorkflow } from "./session-workflow"
-import { SideQuestionButton, createSessionSideQuestion } from "./session-side-question"
-import { HooksButton, createSessionHooks } from "./session-hooks"
-import { FeedbackButton, createSessionFeedback } from "./session-feedback"
-import { GoalButton, createSessionGoal } from "./session-goal"
+import { createSessionMcpAttachments } from "./session-mcp-attachments"
+import { appendMcpAttachments, removeMcpPickerQuery } from "./prompt-input/mcp-attachments"
+import { createSessionCommandSandbox } from "./session-command-sandbox"
+import { createSessionWorkflow } from "./session-workflow"
+import { createSessionSideQuestion } from "./session-side-question"
+import { createSessionGoal } from "./session-goal"
 import { useGrokCommands } from "./grok-commands"
-import { MemoryButton, createSessionMemory } from "./memory-browser"
+import { createSessionMemory } from "./memory-browser"
 import { useFilteredList } from "@apexo/ui/hooks"
 import { useSpring } from "@apexo/ui/motion-spring"
 import {
@@ -26,7 +24,7 @@ import {
   type JSX,
 } from "solid-js"
 import { createForegroundShellBackground } from "./prompt-input/background"
-import { BackgroundTasksButton, createSessionTasks } from "./background-tasks"
+import { createSessionTasks } from "./background-tasks"
 import { selectionFromLines, type SelectedLineRange, useFile } from "@/context/file"
 import {
   ContentPart,
@@ -269,7 +267,6 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
   const working = createMemo(() => sync().data.session_working(props.controls.session.id ?? ""))
   const background = createForegroundShellBackground(() => props.controls.session.id)
   const tasks = props.tasks ?? createSessionTasks(() => props.controls.session.id)
-  const codeReview = createSessionCodeReview(() => props.controls.session.id)
   const sideQuestion = createSessionSideQuestion(() => props.controls.session.id)
   const workflow = createSessionWorkflow(
     () => props.controls.session.id,
@@ -286,9 +283,7 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
       }
     },
   )
-  const feedback = createSessionFeedback(() => props.controls.session.id)
-  const sandbox = createSessionCommandSandbox(() => props.controls.session.id)
-  const hooks = createSessionHooks(() => props.controls.session.id)
+  const sandbox = props.sandbox ?? createSessionCommandSandbox(() => props.controls.session.id)
   const mcpAttachments = createSessionMcpAttachments(
     () => props.controls.session.id,
     (prepared) => {
@@ -665,6 +660,13 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
 
   const handleAtSelect = (option: AtOption | undefined) => {
     if (!option) return
+    if (option.type === "resourcePicker") {
+      const next = removeMcpPickerQuery(prompt.current(), prompt.cursor() ?? promptLength(prompt.current()))
+      prompt.set(next.prompt, next.cursor)
+      closePopover()
+      void mcpAttachments.open()
+      return
+    }
     if (option.type === "agent") {
       addPart({ type: "agent", name: option.name, content: "@" + option.name, start: 0, end: 0 })
       return
@@ -705,6 +707,7 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
 
   const atKey = (x: AtOption | undefined) => {
     if (!x) return ""
+    if (x.type === "resourcePicker") return "mcp:picker"
     if (x.type === "agent") return `agent:${x.name}`
     if (x.type === "reference") return `reference:${x.name}`
     if (x.type === "resource") return `resource:${x.client}:${x.uri}`
@@ -721,7 +724,12 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
     items: async (query) => {
       const references = referenceList()
       const agents = agentList()
-      const mcpResources = mcpResourceList()
+      const mcpResources: AtOption[] = [
+        ...(mcpAttachments.available()
+          ? [{ type: "resourcePicker" as const, display: language.t("mcp.resources.title") }]
+          : []),
+        ...mcpResourceList(),
+      ]
       const open = recent()
       const seen = new Set(open)
       const pinned: AtOption[] = open.map((path) => ({ type: "file", path, display: path, recent: true }))
@@ -738,7 +746,7 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
     groupBy: (item) => {
       if (item.type === "reference") return "reference"
       if (item.type === "agent") return "agent"
-      if (item.type === "resource") return "resource"
+      if (item.type === "resource" || item.type === "resourcePicker") return "resource"
       if (item.recent) return "recent"
       return "file"
     },
@@ -1607,6 +1615,9 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
         newLayoutDesigns={false}
         t={(key) => language.t(key as Parameters<typeof language.t>[0])}
       />
+      <div data-slot="prompt-action-bar" class="flex flex-wrap items-center justify-end gap-1.5 px-1 pb-1">
+        <SessionComposerActions tasks={tasks} sandbox={sandbox} />
+      </div>
       <DockShellForm
         data-dock-border-underlay="legacy"
         onSubmit={handleSubmit}
@@ -1723,16 +1734,6 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
             />
 
             <div class="flex items-center gap-1 pointer-events-auto">
-              <GoalButton goal={goal} />
-              <MemoryButton memory={memory} />
-              <CodeReviewButton review={codeReview} />
-              <SideQuestionButton sideQuestion={sideQuestion} />
-              <WorkflowButton workflow={workflow} />
-              <FeedbackButton feedback={feedback} />
-              <HooksButton hooks={hooks} />
-              <McpAttachmentsButton attachments={mcpAttachments} />
-              <CommandSandboxButton sandbox={sandbox} />
-              <BackgroundTasksButton tasks={tasks} />
               <Show when={background.available()}>
                 <TooltipKeybind placement="top" title={language.t("prompt.action.background")} keybind="ctrl+b">
                   <IconButton

@@ -160,7 +160,8 @@ try {
     await page.screenshot({ path: join(runtime.output, "tasks-cancelled.png") })
     await page.keyboard.press("Escape")
     await open(other.id)
-    await page.locator('[data-action="session-tasks"]').click()
+    await page.locator('[data-action="composer-more"]').click()
+    await page.locator('[data-action="session.tasks"]').click()
     await page.getByText("No tasks in this session.", { exact: true }).waitFor({ state: "visible" })
     results.push({
       action: "task-list-output-cancel-isolation",

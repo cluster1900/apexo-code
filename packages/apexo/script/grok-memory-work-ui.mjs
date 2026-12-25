@@ -1,3 +1,4 @@
+import { openComposerAction } from "./grok-composer-actions.mjs"
 import assert from "node:assert/strict"
 import { execFile } from "node:child_process"
 import { mkdir, readFile, readdir, writeFile } from "node:fs/promises"
@@ -146,7 +147,7 @@ const waitText = (value) => poll(async () => (await text()).includes(value), val
 const url = `http://127.0.0.1:${server.address().port}/${Buffer.from(runtime.directory).toString("base64url")}/session/${session.id}`
 try {
   await command("open", url)
-  await command("wait", '[data-action="session-memory"]')
+  await command("wait", '[data-action="composer-more"]')
   const before = await runtime.api(`/session/${session.id}/message`)
   if (v2Dream) {
     await runtime.api(`${endpoint}/remember`, { content: "Use SQLite WAL", scope: "workspace" })
@@ -184,7 +185,7 @@ try {
     await runtime.api(`${endpoint}/remember`, { content: "Verify localized result", scope: "workspace" })
     await command("eval", 'localStorage.setItem("apexo.global.dat:language",JSON.stringify({locale:"zh"}))')
     await command("reload")
-    await command("wait", '[data-action="session-memory"]')
+    await command("wait", '[data-action="composer-more"]')
     await command("fill", '[contenteditable="true"]', "/dream")
     await command("press", "Enter")
     await waitText("记忆整理任务已完成")
@@ -223,7 +224,7 @@ try {
     await command("press", "Escape")
     await command("eval", 'localStorage.setItem("apexo.global.dat:language",JSON.stringify({locale:"zh"}))')
     await command("reload")
-    await command("wait", '[data-action="session-memory"]')
+    await command("wait", '[data-action="composer-more"]')
     await command("fill", '[contenteditable="true"]', "/flush")
     await command("press", "Enter")
     await waitText("记忆整理任务已完成")
@@ -267,7 +268,7 @@ try {
     await command("screenshot", join(runtime.output, "memory-work-running.png"))
     await command("press", "Escape")
     assert.equal((await operation()).id, active.id)
-    await command("click", '[data-action="session-memory"]')
+    await openComposerAction(command, "memory")
     await button("Memory operations")
     await waitText("Extracting durable knowledge")
     assert.equal(calls.length, 1)
@@ -309,8 +310,8 @@ try {
     await command("press", "Escape")
     await command("eval", 'localStorage.setItem("apexo.global.dat:language",JSON.stringify({locale:"zh"}))')
     await command("reload")
-    await command("wait", '[data-action="session-memory"]')
-    await command("click", '[data-action="session-memory"]')
+    await command("wait", '[data-action="composer-more"]')
+    await openComposerAction(command, "memory")
     await button("记忆整理")
     await waitText("当前会话已禁用记忆")
     await command("screenshot", join(runtime.output, "memory-work-zh.png"))

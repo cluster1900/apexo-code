@@ -13,6 +13,7 @@ export function SessionComposerRegion(props: {
   controller: SessionComposerRegionController
   promptInput: JSX.Element
   childMessage?: JSX.Element
+  blockedActions?: JSX.Element
 }) {
   const language = useLanguage()
   const controller = props.controller
@@ -72,6 +73,8 @@ export function SessionComposerRegion(props: {
             </div>
           )}
         </Show>
+
+        <Show when={controller.state.blocked() || controller.child()}>{props.blockedActions}</Show>
 
         <Show when={controller.showComposer()}>
           <Show when={controller.dock()}>

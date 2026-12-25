@@ -443,3 +443,72 @@ test("schedule discovery failure preserves Task data without fallback or model w
     await new Promise<void>((resolve) => server.close(() => resolve()))
   }
 })
+
+test("task actions bind requests to the selected Session and reject a stale row after navigation", async () => {
+  const paths: string[] = []
+  let owner = "first"
+  const server = Bun.serve({
+    port: 0,
+    fetch(request) {
+      const path = new URL(request.url).pathname
+      paths.push(`${request.method} ${path}`)
+      const scope = path.includes("/second/") ? "second" : "first"
+      const schedule = {
+        id: "shared",
+        sessionID: scope,
+        promptPreview: "Build later",
+        intervalSeconds: 60,
+        durable: true,
+        status: "paused",
+        createdAt: 1,
+        expiresAt: 100,
+        nextFireAt: 60,
+      }
+      if (path.endsWith("/task"))
+        return Response.json([
+          { id: "shared", parentSessionID: scope, description: "Build", status: "running", startedAt: 2 },
+        ])
+      if (path.endsWith("/process")) return Response.json([])
+      if (path.endsWith("/schedule")) return Response.json([schedule])
+      if (path.endsWith("/cancel")) return new Response(null, { status: 204 })
+      if (path.endsWith("/resume")) {
+        owner = "first"
+        return new Response(null, { status: 204 })
+      }
+      if (path.endsWith("/schedule/shared")) return Response.json({ ...schedule, status: "active", prompt: "Build" })
+      return new Response(null, { status: 404 })
+    },
+  })
+  try {
+    const actions = taskActions(createApexoClient({ baseUrl: server.url.href, fetch }), () => owner)
+    const signal = AbortSignal.timeout(5_000)
+    const first = (await actions.list(signal)).items.find((item) => item.source === "native-task")
+    if (!first) throw new Error("Expected the first Session task")
+    owner = "second"
+    await expect(actions.cancel(first, signal)).rejects.toBeInstanceOf(TaskCancelError)
+    expect(paths.some((path) => path.startsWith("POST"))).toBe(false)
+    const second = await actions.list(signal)
+    const task = second.items.find((item) => item.source === "native-task")
+    const schedule = second.items.find((item) => item.source === "native-schedule")
+    if (!task || !schedule) throw new Error("Expected the second Session's task and schedule")
+    await actions.cancel(task, signal)
+    expect(await actions.changeSchedule(schedule, "resume", signal)).toMatchObject({
+      sessionID: "second",
+      status: "active",
+    })
+    expect(owner).toBe("first")
+    expect(paths.filter((path) => path.startsWith("POST") || path.endsWith("/schedule/shared"))).toEqual([
+      "POST /api/session/second/task/shared/cancel",
+      "POST /api/session/second/schedule/shared/resume",
+      "GET /api/session/second/schedule/shared",
+    ])
+    const reason = new Error("Session disposed")
+    const abort = new AbortController()
+    abort.abort(reason)
+    const sent = paths.length
+    await expect(actions.cancel(task, abort.signal)).rejects.toBe(reason)
+    expect(paths).toHaveLength(sent)
+  } finally {
+    await server.stop(true)
+  }
+})

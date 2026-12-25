@@ -1,3 +1,4 @@
+import { openComposerAction } from "./grok-composer-actions.mjs"
 import assert from "node:assert/strict"
 import { execFile, spawn } from "node:child_process"
 import { mkdir, readFile, writeFile } from "node:fs/promises"
@@ -154,8 +155,8 @@ try {
     )
     await command("reload")
   } else await command("open", url)
-  await command("wait", '[data-action="session-btw"]')
-  await command("click", '[data-action="session-btw"]')
+  await command("wait", '[data-action="composer-more"]')
+  await openComposerAction(command, "btw")
   await command("wait", '[data-testid="btw-panel"]')
   await command("fill", '[data-testid="btw-question"]', "SIDE_UI_QUESTION")
   await command("click", '[data-testid="btw-ask"]')
@@ -181,8 +182,8 @@ try {
   checks.push("image-upload", "image-provider-input", "image-picker-reset-after-ask")
   await command("screenshot", join(runtime.output, "side-answer.png"))
   await command("reload")
-  await command("wait", '[data-action="session-btw"]')
-  await command("click", '[data-action="session-btw"]')
+  await command("wait", '[data-action="composer-more"]')
+  await openComposerAction(command, "btw")
   await command("wait", '[data-testid="btw-answer"]')
   assert.equal((await runtime.api(endpoint)).length, 3)
   checks.push("reload-restores-answers-without-resubmission")

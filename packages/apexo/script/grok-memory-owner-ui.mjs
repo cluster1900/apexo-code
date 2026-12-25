@@ -157,7 +157,7 @@ try {
       )
       await command("reload")
     }
-    await command("wait", '[data-action="session-memory"]')
+    await command("wait", '[data-action="composer-more"]')
     await command("fill", '[contenteditable="true"]', "/flush")
     await command("press", "Enter")
     await command("wait", '[data-component="memory-work"]')

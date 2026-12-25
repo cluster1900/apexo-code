@@ -1,14 +1,12 @@
-import { CodeReviewButton, createSessionCodeReview } from "./session-code-review"
-import { McpAttachmentsButton, createSessionMcpAttachments } from "./session-mcp-attachments"
-import { appendMcpAttachments } from "./prompt-input/mcp-attachments"
-import { CommandSandboxButton, createSessionCommandSandbox } from "./session-command-sandbox"
-import { WorkflowButton, createSessionWorkflow } from "./session-workflow"
-import { SideQuestionButton, createSessionSideQuestion } from "./session-side-question"
-import { HooksButton, createSessionHooks } from "./session-hooks"
-import { FeedbackButton, createSessionFeedback } from "./session-feedback"
-import { GoalButton, createSessionGoal } from "./session-goal"
+import { SessionComposerActions } from "./session-composer-actions"
+import { createSessionMcpAttachments } from "./session-mcp-attachments"
+import { appendMcpAttachments, removeMcpPickerQuery } from "./prompt-input/mcp-attachments"
+import { createSessionCommandSandbox } from "./session-command-sandbox"
+import { createSessionWorkflow } from "./session-workflow"
+import { createSessionSideQuestion } from "./session-side-question"
+import { createSessionGoal } from "./session-goal"
 import { useGrokCommands } from "./grok-commands"
-import { MemoryButton, createSessionMemory } from "./memory-browser"
+import { createSessionMemory } from "./memory-browser"
 import { ImagePreview } from "@apexo/ui/image-preview"
 import { useDialog } from "@apexo/ui/context/dialog"
 import { ProviderIcon } from "@apexo/ui/provider-icon"
@@ -26,7 +24,7 @@ import { createPersistedPromptInputHistory } from "@/components/prompt-input/his
 import { promptDesignPlaceholder, promptPlaceholder } from "@/components/prompt-input/placeholder"
 import { createPromptSubmit } from "@/components/prompt-input/submit"
 import { createForegroundShellBackground } from "@/components/prompt-input/background"
-import { BackgroundTasksButton, createSessionTasks } from "./background-tasks"
+import { createSessionTasks } from "./background-tasks"
 import { selectionFromLines, type SelectedLineRange, useFile } from "@/context/file"
 import { useComments } from "@/context/comments"
 import { useCommand } from "@/context/command"
@@ -57,15 +55,7 @@ export type PromptInputV2ComposerController = PromptInputV2Interaction & {
   readonly model: PromptInputProps["controls"]["model"]
   readonly background: ReturnType<typeof createForegroundShellBackground>
   readonly tasks: ReturnType<typeof createSessionTasks>
-  readonly goal: ReturnType<typeof createSessionGoal>
-  readonly workflow: ReturnType<typeof createSessionWorkflow>
-  readonly codeReview: ReturnType<typeof createSessionCodeReview>
-  readonly sideQuestion: ReturnType<typeof createSessionSideQuestion>
-  readonly feedback: ReturnType<typeof createSessionFeedback>
   readonly sandbox: ReturnType<typeof createSessionCommandSandbox>
-  readonly mcpAttachments: ReturnType<typeof createSessionMcpAttachments>
-  readonly hooks: ReturnType<typeof createSessionHooks>
-  readonly memory: ReturnType<typeof createSessionMemory>
 }
 
 export function PromptInputV2Composer(props: PromptInputV2ComposerProps) {
@@ -75,6 +65,12 @@ export function PromptInputV2Composer(props: PromptInputV2ComposerProps) {
 
   return (
     <div class="flex flex-col gap-2" onKeyDown={(event) => props.controller.background.onKeyDown(event)}>
+      <div
+        data-slot="prompt-action-bar"
+        class="flex flex-wrap items-center justify-end gap-1.5 px-1 [&_[data-component=button]]:h-6 [&_[data-component=button]]:rounded-full [&_[data-component=button]]:border [&_[data-component=button]]:border-v2-border-border-muted [&_[data-component=button]]:bg-v2-background-bg-base/80 [&_[data-component=button]]:px-2.5 [&_[data-component=button]]:text-11-medium [&_[data-component=button]]:text-v2-text-text-muted [&_[data-component=button]]:transition-colors [&_[data-component=button]:hover]:border-v2-border-border-base [&_[data-component=button]:hover]:bg-v2-overlay-simple-overlay-hover [&_[data-component=button]:hover]:text-v2-text-text-base [&_[data-component=button]:focus-visible]:outline-2 [&_[data-component=button]:focus-visible]:outline-offset-2 [&_[data-component=button]:focus-visible]:outline-v2-border-border-focus [&_[data-component=button-v2]]:h-6 [&_[data-component=button-v2]]:rounded-full [&_[data-component=button-v2]]:border [&_[data-component=button-v2]]:border-v2-border-border-muted [&_[data-component=button-v2]]:bg-v2-background-bg-base/80 [&_[data-component=button-v2]]:px-2.5 [&_[data-component=button-v2]]:text-11-medium [&_[data-component=button-v2]]:text-v2-text-text-muted [&_[data-component=button-v2]]:transition-colors [&_[data-component=button-v2]:hover]:border-v2-border-border-base [&_[data-component=button-v2]:hover]:bg-v2-overlay-simple-overlay-hover [&_[data-component=button-v2]:hover]:text-v2-text-text-base [&_[data-component=button-v2]:focus-visible]:outline-2 [&_[data-component=button-v2]:focus-visible]:outline-offset-2 [&_[data-component=button-v2]:focus-visible]:outline-v2-border-border-focus"
+      >
+        <SessionComposerActions tasks={props.controller.tasks} sandbox={props.controller.sandbox} />
+      </div>
       <PromptInputV2
         controller={props.controller}
         borderUnderlay={props.borderUnderlay}
@@ -122,21 +118,6 @@ export function PromptInputV2Composer(props: PromptInputV2ComposerProps) {
           />
         }
       />
-      <div
-        data-slot="prompt-action-bar"
-        class="order-first flex flex-wrap items-center justify-end gap-1.5 px-1 [&_[data-component=button]]:h-6 [&_[data-component=button]]:rounded-full [&_[data-component=button]]:border [&_[data-component=button]]:border-v2-border-border-muted [&_[data-component=button]]:bg-v2-background-bg-base/80 [&_[data-component=button]]:px-2.5 [&_[data-component=button]]:text-11-medium [&_[data-component=button]]:text-v2-text-text-muted [&_[data-component=button]]:transition-colors [&_[data-component=button]:hover]:border-v2-border-border-base [&_[data-component=button]:hover]:bg-v2-overlay-simple-overlay-hover [&_[data-component=button]:hover]:text-v2-text-text-base [&_[data-component=button]:focus-visible]:outline-2 [&_[data-component=button]:focus-visible]:outline-offset-2 [&_[data-component=button]:focus-visible]:outline-v2-border-border-focus [&_[data-component=button-v2]]:h-6 [&_[data-component=button-v2]]:rounded-full [&_[data-component=button-v2]]:border [&_[data-component=button-v2]]:border-v2-border-border-muted [&_[data-component=button-v2]]:bg-v2-background-bg-base/80 [&_[data-component=button-v2]]:px-2.5 [&_[data-component=button-v2]]:text-11-medium [&_[data-component=button-v2]]:text-v2-text-text-muted [&_[data-component=button-v2]]:transition-colors [&_[data-component=button-v2]:hover]:border-v2-border-border-base [&_[data-component=button-v2]:hover]:bg-v2-overlay-simple-overlay-hover [&_[data-component=button-v2]:hover]:text-v2-text-text-base [&_[data-component=button-v2]:focus-visible]:outline-2 [&_[data-component=button-v2]:focus-visible]:outline-offset-2 [&_[data-component=button-v2]:focus-visible]:outline-v2-border-border-focus"
-      >
-        <GoalButton goal={props.controller.goal} />
-        <MemoryButton memory={props.controller.memory} />
-        <CodeReviewButton review={props.controller.codeReview} />
-        <SideQuestionButton sideQuestion={props.controller.sideQuestion} />
-        <WorkflowButton workflow={props.controller.workflow} />
-        <FeedbackButton feedback={props.controller.feedback} />
-        <HooksButton hooks={props.controller.hooks} />
-        <McpAttachmentsButton attachments={props.controller.mcpAttachments} />
-        <CommandSandboxButton sandbox={props.controller.sandbox} />
-        <BackgroundTasksButton tasks={props.controller.tasks} />
-      </div>
     </div>
   )
 }
@@ -155,7 +136,6 @@ export function usePromptInputV2Controller(props: PromptInputV2ControllerProps):
   const prompt = props.state ?? usePrompt()
   const background = createForegroundShellBackground(() => props.controls.session.id)
   const tasks = props.tasks ?? createSessionTasks(() => props.controls.session.id)
-  const codeReview = createSessionCodeReview(() => props.controls.session.id)
   const sideQuestion = createSessionSideQuestion(() => props.controls.session.id)
   const workflow = createSessionWorkflow(
     () => props.controls.session.id,
@@ -172,9 +152,7 @@ export function usePromptInputV2Controller(props: PromptInputV2ControllerProps):
       }
     },
   )
-  const feedback = createSessionFeedback(() => props.controls.session.id)
-  const sandbox = createSessionCommandSandbox(() => props.controls.session.id)
-  const hooks = createSessionHooks(() => props.controls.session.id)
+  const sandbox = props.sandbox ?? createSessionCommandSandbox(() => props.controls.session.id)
   const mcpAttachments = createSessionMcpAttachments(
     () => props.controls.session.id,
     (prepared) => {
@@ -388,6 +366,9 @@ export function usePromptInputV2Controller(props: PromptInputV2ControllerProps):
     })),
   )
   const context = createMemo<PromptInputV2Suggestion[]>(() => [
+    ...(mcpAttachments.available()
+      ? [{ id: "mcp:picker", kind: "resource" as const, label: language.t("mcp.resources.title") }]
+      : []),
     ...references(),
     ...props.controls.agents.available
       .filter((agent) => !agent.hidden && agent.mode !== "primary")
@@ -483,6 +464,13 @@ export function usePromptInputV2Controller(props: PromptInputV2ControllerProps):
       props.ref?.(editor)
     },
     onSuggestionSelect(item) {
+      if (item.id === "mcp:picker") {
+        return () => {
+          const next = removeMcpPickerQuery(prompt.current(), prompt.cursor() ?? promptLength(prompt.current()))
+          prompt.set(next.prompt, next.cursor)
+          void mcpAttachments.open()
+        }
+      }
       if (item.kind !== "command") return
       const selected = slashCommands().find((entry) => entry.id === item.id)
       if (!selected || selected.type === "custom") return
@@ -542,15 +530,7 @@ export function usePromptInputV2Controller(props: PromptInputV2ControllerProps):
   Object.defineProperty(controller, "model", { get: () => props.controls.model })
   Object.defineProperty(controller, "background", { value: background })
   Object.defineProperty(controller, "tasks", { value: tasks })
-  Object.defineProperty(controller, "codeReview", { value: codeReview })
-  Object.defineProperty(controller, "sideQuestion", { value: sideQuestion })
-  Object.defineProperty(controller, "workflow", { value: workflow })
-  Object.defineProperty(controller, "feedback", { value: feedback })
-  Object.defineProperty(controller, "hooks", { value: hooks })
-  Object.defineProperty(controller, "mcpAttachments", { value: mcpAttachments })
   Object.defineProperty(controller, "sandbox", { value: sandbox })
-  Object.defineProperty(controller, "memory", { value: memory })
-  Object.defineProperty(controller, "goal", { value: goal })
 
   createEffect(() => {
     if (dialog.active && controller.state.popover.type !== "closed") {

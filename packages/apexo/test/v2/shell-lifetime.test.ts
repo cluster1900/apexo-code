@@ -20,6 +20,7 @@ import { SessionProcessControl } from "@apexo/core/session/process-control"
 import { tmpdirScoped } from "../fixture/fixture"
 import { pollWithTimeout, testEffect } from "../lib/effect"
 import { reply, TestLLMServer } from "../lib/llm-server"
+import { readShellPid } from "../lib/shell-pid"
 
 const it = testEffect(Layer.mergeAll(AppNodeBuilder.build(CrossSpawnSpawner.node), TestLLMServer.layer))
 
@@ -121,16 +122,7 @@ for (const item of cases)
             expect(listed).toHaveLength(1)
             expect((yield* records.owned(parent.id, listed[0].id)).request.timeoutMs).toBe(expected)
           }
-          const readPid = Effect.promise(async () => {
-            const file = Bun.file(path.join(directory, "started"))
-            if (!(await file.exists())) return
-            // Redirection creates the file before echo writes the PID. The deadline can fall between them.
-            const text = (await file.text()).trim()
-            if (!text) return
-            const pid = Number(text)
-            if (!Number.isInteger(pid) || pid <= 0) throw new Error(`Invalid shell PID: ${text}`)
-            return pid
-          })
+          const readPid = readShellPid(directory)
           if (item.expires) {
             if (item.foreground) expect(listed).toEqual([])
             if (!item.foreground) {

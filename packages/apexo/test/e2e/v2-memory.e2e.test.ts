@@ -1,22 +1,16 @@
 import { expect } from "bun:test"
 import path from "node:path"
 import { ConfigProvider, Effect, Layer, Schema } from "effect"
-import { NodeHttpServer, NodeServices } from "@effect/platform-node"
-import { HttpClient, HttpClientResponse, HttpClientRequest, HttpRouter, HttpServer } from "effect/unstable/http"
-import { layerWebSocketConstructorGlobal } from "effect/unstable/socket/Socket"
+import { HttpClient, HttpClientResponse, HttpClientRequest } from "effect/unstable/http"
 import { SessionMessage } from "@apexo/core/session/message"
 import { NativeMemory } from "@apexo/schema/memory-native"
 import { MemoryNote } from "@apexo/schema/memory-note"
-import { createRoutes } from "@apexo/server/routes"
+import { apiServer } from "../lib/api-server"
 import { TestInstance } from "../fixture/fixture"
 import { TestLLMServer } from "../lib/llm-server"
 import { pollWithTimeout, testEffect } from "../lib/effect"
 
-const native = HttpRouter.serve(createRoutes(), { disableListenLog: true, disableLogger: true }).pipe(
-  Layer.provide(HttpServer.layerServices),
-  Layer.provide(layerWebSocketConstructorGlobal),
-  Layer.provideMerge(NodeHttpServer.layerTest),
-  Layer.provideMerge(NodeServices.layer),
+const native = apiServer.pipe(
   Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ APEXO_RUNTIME_PROFILE: "grok-build" }))),
 )
 const it = testEffect(Layer.mergeAll(native, TestLLMServer.layer))

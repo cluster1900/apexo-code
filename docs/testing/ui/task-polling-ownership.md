@@ -33,7 +33,7 @@ bun script/grok-task-polling-counts.mjs fullscreen --verify
 bun script/grok-task-polling-counts.mjs mini --verify
 ```
 
-To reproduce the baseline, place the same measurement script in a clean checkout of the base commit, build App, and omit `--verify`. This measures the real clients without applying the polling implementation.
+To reproduce the original baseline, copy the measurement script from `6facccfe` into a clean checkout of `441d05b2`, build App, and omit `--verify`. That revision uses the original always-visible Tasks button. The current script opens idle tasks through More and uses the direct button for an active session.
 
 ## Regression verification
 

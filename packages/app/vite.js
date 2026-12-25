@@ -33,14 +33,13 @@ export default [
         },
         optimizeDeps: {
           include: [
-            "@apexo/ui > @shikijs/stream",
-            "@apexo/ui > @shikijs/transformers",
-            "@apexo/ui > dompurify",
+            "@apexo/session-ui > @shikijs/stream",
+            "@apexo/session-ui > dompurify",
             "@apexo/ui > katex",
             "@apexo/ui > marked",
             "@apexo/ui > marked-shiki",
-            "@apexo/ui > morphdom",
-            "@apexo/ui > remend",
+            "@apexo/session-ui > morphdom",
+            "@apexo/session-ui > remend",
             "@apexo/ui > shiki",
           ],
         },

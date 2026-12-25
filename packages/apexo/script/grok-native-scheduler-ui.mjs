@@ -1,3 +1,4 @@
+import { openComposerAction, setComposerFixtureLocale } from "./grok-composer-actions.mjs"
 import assert from "node:assert/strict"
 import { execFile, spawn } from "node:child_process"
 import { mkdir, readFile, writeFile, rm } from "node:fs/promises"
@@ -168,11 +169,8 @@ try {
       `(async()=>{const id=await window.api.getWindowID();localStorage.setItem('apexo.desktop.window.'+id+'.last-active-url',${JSON.stringify(route)});return true})()`,
     )
     await command("reload")
-  } else {
-    await command("open", `${browserUrl}${route}`)
-    await command("eval", `localStorage.setItem("apexo.global.dat:language",JSON.stringify({locale:"en"}))`)
-    await command("reload")
-  }
+  } else await command("open", `${browserUrl}${route}`)
+  await setComposerFixtureLocale(command, kind)
   await command("wait", '[data-action="session-tasks"]')
   await command("click", '[data-action="session-tasks"]')
   if (restorationMode) {
@@ -251,6 +249,12 @@ try {
       await command("press", "Escape")
       await command("wait", '[data-slot="permission-footer-actions"]')
       await command("screenshot", join(runtime.output, `schedule-permission-${reply}-dock.png`))
+      assert.equal(Number(await command("get", "count", '[contenteditable="true"]')), 0)
+      await openComposerAction(command, "tasks")
+      await command("wait", '[data-component="background-tasks"]')
+      assert.equal((await fixture.permissions()).length, 1)
+      await command("press", "Escape")
+      await command("wait", '[data-slot="permission-footer-actions"]')
       await command(
         "click",
         `[data-slot="permission-footer-actions"] button:${reply === "reject" ? "first" : "last"}-child`,
@@ -288,7 +292,7 @@ try {
     const cancelled = har.log.entries
       .filter((item) => item.request.method === "POST" && item.request.url.endsWith("/resume"))
       .at(-1)
-    assert.equal(cancelled.response.statusText, "net::ERR_ABORTED")
+    assert.match(cancelled.response.statusText, /^net::ERR_ABORTED(?: \(canceled\))?$/)
     await writeFile(
       join(runtime.output, "resume-network.json"),
       await command("network", "requests", "--filter", "/resume", "--json"),

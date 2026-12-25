@@ -65,6 +65,11 @@ import { useTabs } from "@/context/tabs"
 import { TerminalProvider, useTerminal } from "@/context/terminal"
 import { PromptInput } from "@/components/prompt-input"
 import { createSessionTasks } from "@/components/background-tasks"
+import { SessionComposerActions } from "@/components/session-composer-actions"
+import { createSessionCommandSandbox } from "@/components/session-command-sandbox"
+import { CodeReviewButton, createSessionCodeReview } from "@/components/session-code-review"
+import { createSessionFeedback } from "@/components/session-feedback"
+import { createSessionHooks } from "@/components/session-hooks"
 import { PromptInputV2Composer, usePromptInputV2Controller } from "@/components/prompt-input-v2"
 import { useSettingsCommand } from "@/components/settings-dialog"
 import { setCursorPosition } from "@/components/prompt-input/editor-dom"
@@ -406,6 +411,10 @@ export default function Page() {
 
   const composer = createSessionComposerController()
   const tasks = createSessionTasks(() => params.id)
+  const sandbox = createSessionCommandSandbox(() => params.id)
+  const codeReview = createSessionCodeReview(() => params.id)
+  createSessionFeedback(() => params.id)
+  createSessionHooks(() => params.id)
   const inputController = createPromptInputController({
     sessionKey,
     sessionID: () => params.id,
@@ -1307,28 +1316,37 @@ export default function Page() {
     emptyClass: string
   }) => (
     <Show when={!store.deferRender}>
-      <SessionReviewTab
-        title={changesTitle()}
-        empty={reviewEmpty(input)}
-        diffs={reviewDiffs}
-        view={view}
-        diffStyle={input.diffStyle}
-        onDiffStyleChange={input.onDiffStyleChange}
-        onScrollRef={(el) => setTree("reviewScroll", el)}
-        focusedFile={activeReviewFile()}
-        onLineComment={(comment) => addCommentToContext({ ...comment, origin: "review" })}
-        onLineCommentUpdate={updateCommentInContext}
-        onLineCommentDelete={removeCommentFromContext}
-        lineCommentActions={reviewCommentActions()}
-        commentMentions={{
-          items: file.searchFilesAndDirectories,
-        }}
-        comments={comments.all()}
-        focusedComment={comments.focus()}
-        onFocusedCommentChange={comments.setFocus}
-        onViewFile={openReviewFile}
-        classes={input.classes}
-      />
+      <div class="flex h-full min-h-0 flex-col">
+        <Show when={codeReview.available()}>
+          <div class="flex shrink-0 justify-end px-4 pb-1">
+            <CodeReviewButton review={codeReview} />
+          </div>
+        </Show>
+        <div class="flex-1 min-h-0 overflow-hidden">
+          <SessionReviewTab
+            title={changesTitle()}
+            empty={reviewEmpty(input)}
+            diffs={reviewDiffs}
+            view={view}
+            diffStyle={input.diffStyle}
+            onDiffStyleChange={input.onDiffStyleChange}
+            onScrollRef={(el) => setTree("reviewScroll", el)}
+            focusedFile={activeReviewFile()}
+            onLineComment={(comment) => addCommentToContext({ ...comment, origin: "review" })}
+            onLineCommentUpdate={updateCommentInContext}
+            onLineCommentDelete={removeCommentFromContext}
+            lineCommentActions={reviewCommentActions()}
+            commentMentions={{
+              items: file.searchFilesAndDirectories,
+            }}
+            comments={comments.all()}
+            focusedComment={comments.focus()}
+            onFocusedCommentChange={comments.setFocus}
+            onViewFile={openReviewFile}
+            classes={input.classes}
+          />
+        </div>
+      </div>
     </Show>
   )
 
@@ -1390,8 +1408,15 @@ export default function Page() {
 
   const reviewPanelV2 = () => (
     <div class="flex flex-col h-full overflow-hidden bg-v2-background-bg-base contain-strict">
+      <Show when={codeReview.available()}>
+        <div class="flex shrink-0 justify-end px-3 py-1">
+          <CodeReviewButton review={codeReview} />
+        </div>
+      </Show>
       <Show when={reviewPanelV2Rendered()}>
-        <ReviewPanelV2 {...reviewPanelV2Props()} />
+        <div class="flex-1 min-h-0 overflow-hidden">
+          <ReviewPanelV2 {...reviewPanelV2Props()} />
+        </div>
       </Show>
     </div>
   )
@@ -1977,7 +2002,9 @@ export default function Page() {
     try {
       await halt(sessionID)
       await sdk().api.session.revert.stage({ sessionID, messageID: input.messageID })
-      await sdk().api.session.revert.commit({ sessionID }).catch(() => undefined)
+      await sdk()
+        .api.session.revert.commit({ sessionID })
+        .catch(() => undefined)
       roll(sessionID, undefined, target)
       await target.session.sync(sessionID, { force: true }).catch(() => undefined)
     } catch (error) {
@@ -1992,9 +2019,7 @@ export default function Page() {
       <Dialog title={language.t("common.delete")} fit>
         <div class="flex flex-col gap-4 pl-6 pr-2.5 pb-3">
           <div class="flex flex-col gap-1">
-            <span class="text-14-regular text-text-strong">
-              {line(input.messageID)}
-            </span>
+            <span class="text-14-regular text-text-strong">{line(input.messageID)}</span>
           </div>
           <div class="flex justify-end gap-2">
             <Button variant="ghost" size="large" onClick={() => dialog.close()}>
@@ -2023,8 +2048,7 @@ export default function Page() {
     const target = sync()
     const userMsg = userMessages().find((item) => item.id === input.messageID)
     const promptDraft = draft(input.messageID)
-    const savedModel =
-      userMsg?.model?.providerID && userMsg?.model?.modelID ? userMsg.model : undefined
+    const savedModel = userMsg?.model?.providerID && userMsg?.model?.modelID ? userMsg.model : undefined
     const model =
       savedModel ??
       (local.model.current()
@@ -2043,7 +2067,9 @@ export default function Page() {
     try {
       await halt(sessionID)
       await sdk().api.session.revert.stage({ sessionID, messageID: input.messageID })
-      await sdk().api.session.revert.commit({ sessionID }).catch(() => undefined)
+      await sdk()
+        .api.session.revert.commit({ sessionID })
+        .catch(() => undefined)
       roll(sessionID, undefined, target)
       await sendFollowupDraft({
         api: sdk().api.session,
@@ -2353,6 +2379,11 @@ export default function Page() {
           return (
             <SessionComposerRegion
               controller={controller}
+              blockedActions={
+                <div class="flex flex-wrap items-center justify-end gap-1.5 py-1">
+                  <SessionComposerActions tasks={tasks} sandbox={sandbox} />
+                </div>
+              }
               childMessage={
                 <Show
                   when={
@@ -2371,6 +2402,7 @@ export default function Page() {
                   fallback={
                     <PromptInput
                       tasks={tasks}
+                      sandbox={sandbox}
                       controls={inputController()}
                       ref={(el) => {
                         inputRef = el
@@ -2401,6 +2433,7 @@ export default function Page() {
                   {(_) => {
                     const controller = usePromptInputV2Controller({
                       tasks,
+                      sandbox,
                       get controls() {
                         return inputController()
                       },
