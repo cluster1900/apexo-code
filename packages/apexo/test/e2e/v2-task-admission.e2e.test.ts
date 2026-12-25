@@ -1,10 +1,8 @@
 import { expect } from "bun:test"
 import { Config, Effect, Layer, Schema } from "effect"
-import { NodeHttpServer, NodeServices } from "@effect/platform-node"
-import { HttpClient, HttpClientRequest, HttpRouter, HttpServer } from "effect/unstable/http"
-import { layerWebSocketConstructorGlobal } from "effect/unstable/socket/Socket"
+import { HttpClient, HttpClientRequest } from "effect/unstable/http"
 import { SessionMessage } from "@apexo/core/session/message"
-import { createRoutes } from "@apexo/server/routes"
+import { apiServer } from "../lib/api-server"
 import { AppNodeBuilder } from "@apexo/core/effect/app-node-builder"
 import { Database } from "@apexo/core/database/database"
 import { SessionInputTable } from "@apexo/core/session/sql"
@@ -15,19 +13,7 @@ import { reply, TestLLMServer } from "../lib/llm-server"
 import { pollWithTimeout, testEffect } from "../lib/effect"
 import path from "node:path"
 
-const served = HttpRouter.serve(createRoutes(), { disableListenLog: true, disableLogger: true })
-const it = testEffect(
-  Layer.mergeAll(
-    served.pipe(
-      Layer.provide(HttpServer.layerServices),
-      Layer.provide(layerWebSocketConstructorGlobal),
-      Layer.provideMerge(NodeHttpServer.layerTest),
-      Layer.provideMerge(NodeServices.layer),
-    ),
-    TestLLMServer.layer,
-    AppNodeBuilder.build(Database.node),
-  ),
-)
+const it = testEffect(Layer.mergeAll(apiServer, TestLLMServer.layer, AppNodeBuilder.build(Database.node)))
 const SessionResponse = Schema.Struct({ data: Schema.Struct({ id: Schema.String }) })
 const MessagesResponse = Schema.Struct({ data: Schema.Array(SessionMessage.Message) })
 const post = (url: string, body: unknown) =>

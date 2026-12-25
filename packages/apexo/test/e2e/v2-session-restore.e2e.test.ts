@@ -1,21 +1,15 @@
 import { expect } from "bun:test"
 import { ConfigProvider, Effect, Layer, Schema } from "effect"
-import { NodeHttpServer, NodeServices } from "@effect/platform-node"
-import { HttpClient, HttpClientRequest, HttpRouter, HttpServer } from "effect/unstable/http"
-import { layerWebSocketConstructorGlobal } from "effect/unstable/socket/Socket"
+import { HttpClient, HttpClientRequest } from "effect/unstable/http"
 import { SessionSchedule } from "@apexo/schema/session-schedule"
 import { SessionID } from "@apexo/schema/session-id"
 import { AbsolutePath } from "@apexo/schema/schema"
-import { createRoutes } from "@apexo/server/routes"
+import { apiServer } from "../lib/api-server"
 import { TestInstance } from "../fixture/fixture"
 import { TestLLMServer } from "../lib/llm-server"
 import { testEffect } from "../lib/effect"
 
-const host = HttpRouter.serve(createRoutes(), { disableListenLog: true, disableLogger: true }).pipe(
-  Layer.provide(HttpServer.layerServices),
-  Layer.provide(layerWebSocketConstructorGlobal),
-  Layer.provideMerge(NodeHttpServer.layerTest),
-  Layer.provideMerge(NodeServices.layer),
+const host = apiServer.pipe(
   Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ APEXO_RUNTIME_PROFILE: "grok-build" }))),
 )
 

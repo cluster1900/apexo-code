@@ -1,25 +1,13 @@
 import { describe, expect } from "bun:test"
 import { Effect, Layer, Schema } from "effect"
-import { NodeHttpServer, NodeServices } from "@effect/platform-node"
-import { HttpClient, HttpClientRequest, HttpRouter, HttpServer } from "effect/unstable/http"
-import { layerWebSocketConstructorGlobal } from "effect/unstable/socket/Socket"
+import { HttpClient, HttpClientRequest } from "effect/unstable/http"
 import { Session } from "@apexo/schema/session"
-import { createRoutes } from "@apexo/server/routes"
+import { apiServer } from "../lib/api-server"
 import { TestInstance } from "../fixture/fixture"
 import { TestLLMServer } from "../lib/llm-server"
 import { testEffect } from "../lib/effect"
 
-const it = testEffect(
-  Layer.mergeAll(
-    HttpRouter.serve(createRoutes(), { disableListenLog: true, disableLogger: true }).pipe(
-      Layer.provide(HttpServer.layerServices),
-      Layer.provide(layerWebSocketConstructorGlobal),
-      Layer.provideMerge(NodeHttpServer.layerTest),
-      Layer.provideMerge(NodeServices.layer),
-    ),
-    TestLLMServer.layer,
-  ),
-)
+const it = testEffect(Layer.mergeAll(apiServer, TestLLMServer.layer))
 
 describe("Native Session deletion HTTP", () => {
   it.instance("deletes and reuses an accepted custom Session ID without Goal reports", () =>

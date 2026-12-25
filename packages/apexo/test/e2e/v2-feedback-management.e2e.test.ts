@@ -1,21 +1,12 @@
 import { expect } from "bun:test"
-import { Effect, Layer, Schema } from "effect"
-import { NodeHttpServer, NodeServices } from "@effect/platform-node"
-import { HttpClient, HttpClientRequest, HttpRouter, HttpServer } from "effect/unstable/http"
-import { layerWebSocketConstructorGlobal } from "effect/unstable/socket/Socket"
+import { Effect, Schema } from "effect"
+import { HttpClient, HttpClientRequest } from "effect/unstable/http"
 import { Feedback } from "@apexo/schema/feedback"
-import { createRoutes } from "@apexo/server/routes"
+import { apiServer } from "../lib/api-server"
 import { TestInstance } from "../fixture/fixture"
 import { testEffect } from "../lib/effect"
 
-const it = testEffect(
-  HttpRouter.serve(createRoutes(), { disableListenLog: true, disableLogger: true }).pipe(
-    Layer.provide(HttpServer.layerServices),
-    Layer.provide(layerWebSocketConstructorGlobal),
-    Layer.provideMerge(NodeHttpServer.layerTest),
-    Layer.provideMerge(NodeServices.layer),
-  ),
-)
+const it = testEffect(apiServer)
 const post = (url: string, body: unknown) =>
   HttpClientRequest.post(url).pipe(HttpClientRequest.bodyJson(body), Effect.flatMap(HttpClient.execute))
 const SessionResponse = Schema.Struct({ data: Schema.Struct({ id: Schema.String }) })
