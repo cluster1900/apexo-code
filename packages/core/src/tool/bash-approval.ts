@@ -14,7 +14,7 @@ import { ShellParser } from "./shell-parser"
  * - Each segment is checked on its own after peeling wrappers (`timeout`, `nice`,
  *   `env`, leading `NAME=value`). Setup commands (`cd`, `export`, `sleep`, ...) need no
  *   grant, like Grok Build's `is_setup_command`.
- * - "Always allow" saves a reusable command prefix per segment, chosen by BashArity
+ * - "Always allow" saves a reusable command prefix per segment
  *   (`git status *`, `npm run dev *`). Dangerous verbs (`rm`, `chmod`, `kill`, `git push`,
  *   ...) and exec vehicles (`python`, `bash`, `sudo`, `npx`, `docker`, ...) are pinned to
  *   the exact command, and `gh` is scoped to group + action, as in Grok Build.

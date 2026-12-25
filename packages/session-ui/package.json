@@ -31,7 +31,6 @@
   "devDependencies": {
     "@tsconfig/node22": "catalog:",
     "@types/bun": "catalog:",
-    "@types/luxon": "catalog:",
     "@typescript/native-preview": "catalog:",
     "typescript": "catalog:",
     "vite": "catalog:"
@@ -44,24 +43,17 @@
     "@apexo/ui": "workspace:*",
     "@pierre/diffs": "catalog:",
     "@shikijs/stream": "catalog:",
-    "@shikijs/transformers": "3.9.2",
-    "@solid-primitives/bounds": "0.1.3",
     "@solid-primitives/event-listener": "2.4.5",
     "@solid-primitives/media": "2.3.3",
     "@solid-primitives/resize-observer": "2.1.3",
-    "@solidjs/meta": "catalog:",
     "diff": "catalog:",
     "dompurify": "3.3.1",
-    "fuzzysort": "catalog:",
-    "luxon": "catalog:",
     "marked": "catalog:",
     "morphdom": "2.7.8",
     "motion": "12.34.5",
-    "remeda": "catalog:",
     "remend": "catalog:",
     "shiki": "catalog:",
     "solid-js": "catalog:",
-    "solid-list": "catalog:",
     "strip-ansi": "7.1.2"
   }
 }

@@ -107,7 +107,7 @@ const isTimeout = (error: AppProcess.AppProcessError) =>
  * Minimal V2 core shell boundary. Keep parity debt visible without pulling the
  * legacy shell runtime into core.
  */
-// Parser-based approval reduction and BashArity prefix grants live in ./bash-approval.
+// Parser-based approval reduction and prefix grants live in ./bash-approval.
 // PowerShell runs with an explicit non-interactive -Command argv; cmd keeps Node's /d /s /c shell handling.
 // TODO: Replace token-based command-argument external-directory advisories with parser-based detection.
 // cmd/PowerShell/MSYS path translation for external-directory advisories lives in ./shell-path.

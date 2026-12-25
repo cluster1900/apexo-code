@@ -1,27 +1,20 @@
 import { expect } from "bun:test"
 import path from "node:path"
 import { ConfigProvider, Effect, Fiber, Layer, Schema } from "effect"
-import { NodeHttpServer, NodeServices } from "@effect/platform-node"
-import { HttpClient, HttpClientRequest, HttpRouter, HttpServer } from "effect/unstable/http"
-import { layerWebSocketConstructorGlobal } from "effect/unstable/socket/Socket"
+import { HttpClient, HttpClientRequest } from "effect/unstable/http"
 import { Permission } from "@apexo/schema/permission"
 import { SessionSchedule } from "@apexo/schema/session-schedule"
-import { createRoutes } from "@apexo/server/routes"
+import { apiServer } from "../lib/api-server"
 import { TestInstance } from "../fixture/fixture"
 import { TestLLMServer } from "../lib/llm-server"
 import { pollWithTimeout, testEffect } from "../lib/effect"
 
-const native = HttpRouter.serve(createRoutes(), { disableListenLog: true, disableLogger: true })
 const sessionResponse = Schema.Struct({ data: Schema.Struct({ id: Schema.String }) })
 const request = (url: string, body: unknown) =>
   HttpClientRequest.post(url).pipe(HttpClientRequest.bodyJson(body), Effect.flatMap(HttpClient.execute))
 
 {
-  const host = native.pipe(
-    Layer.provide(HttpServer.layerServices),
-    Layer.provide(layerWebSocketConstructorGlobal),
-    Layer.provideMerge(NodeHttpServer.layerTest),
-    Layer.provideMerge(NodeServices.layer),
+  const host = apiServer.pipe(
     Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ APEXO_RUNTIME_PROFILE: "grok-build" }))),
   )
   testEffect(Layer.mergeAll(host, TestLLMServer.layer)).instance(

@@ -161,6 +161,10 @@ const initialLocale =
         () => "en" as const,
       )
 
+export async function rootNotFoundMessage() {
+  return (dicts.get(await initialLocale) ?? base)["error.dev.rootNotFound"]
+}
+
 export function loadInitialLocale() {
   return initialLocale
 }

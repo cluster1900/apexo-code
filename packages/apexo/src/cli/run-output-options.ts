@@ -48,24 +48,6 @@ export interface ParsedRunGuardrails {
   readonly permissionRules?: Array<{ action: string; resource: string; effect: "allow" | "deny" | "ask" }>
 }
 
-export function hasRunGuardrailFlags(input: {
-  readonly "max-turns"?: number
-  readonly "max-tokens"?: number
-  readonly "max-budget-usd"?: number
-  readonly "fallback-model"?: string
-  readonly tools?: readonly string[]
-  readonly "disallowed-tools"?: readonly string[]
-}) {
-  return (
-    input["max-turns"] !== undefined ||
-    input["max-tokens"] !== undefined ||
-    input["max-budget-usd"] !== undefined ||
-    input["fallback-model"] !== undefined ||
-    input.tools !== undefined ||
-    input["disallowed-tools"] !== undefined
-  )
-}
-
 export function parseRunGuardrails(input: {
   readonly interactive?: boolean
   readonly command?: string

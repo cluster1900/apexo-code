@@ -9,9 +9,6 @@ import {
 } from "./session-data"
 import type { FooterSubagentState, FooterSubagentTab, StreamCommit } from "./types"
 
-export const SUBAGENT_BOOTSTRAP_LIMIT = 200
-export const SUBAGENT_CALL_BOOTSTRAP_LIMIT = 80
-
 const SUBAGENT_COMMIT_LIMIT = 80
 const SUBAGENT_CALL_LIMIT = 32
 const SUBAGENT_ROLE_LIMIT = 32
@@ -695,15 +692,6 @@ export function snapshotSubagentData(data: SubagentData): FooterSubagentState {
     data,
     Object.fromEntries([...data.details.entries()].map(([sessionID, detail]) => [sessionID, snapshotDetail(detail)])),
   )
-}
-
-export function snapshotSelectedSubagentData(
-  data: SubagentData,
-  selectedSessionID: string | undefined,
-): FooterSubagentState {
-  const detail = selectedSessionID ? data.details.get(selectedSessionID) : undefined
-
-  return snapshotState(data, detail ? { [detail.sessionID]: snapshotDetail(detail) } : {})
 }
 
 export function bootstrapSubagentData(input: BootstrapSubagentInput) {

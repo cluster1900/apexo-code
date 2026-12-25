@@ -88,10 +88,6 @@ export function setBackgroundColor(color: string) {
   })
 }
 
-export function getBackgroundColor(): string | undefined {
-  return backgroundColor
-}
-
 function iconsDir() {
   return app.isPackaged ? join(process.resourcesPath, "icons") : join(root, "../../resources/icons")
 }

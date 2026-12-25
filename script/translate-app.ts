@@ -80,7 +80,6 @@ type Dictionary = Record<string, string>
 type Drift = ReturnType<typeof findDrift>
 type Domain = { name: string; source: string; target: string; drift: Drift }
 
-const desktopLocales = new Set<Locale>(locales)
 const root = path.resolve(import.meta.dir, "..")
 
 export function parseTranslationArgs(args: string[]) {
@@ -115,11 +114,7 @@ export function parseTranslationArgs(args: string[]) {
 }
 
 export function targetFiles(locale: Locale) {
-  return [
-    `packages/app/src/i18n/${locale}.ts`,
-    `packages/ui/src/i18n/${locale}.ts`,
-    ...(desktopLocales.has(locale) ? [`packages/desktop/src/renderer/i18n/${locale}.ts`] : []),
-  ]
+  return [`packages/app/src/i18n/${locale}.ts`, `packages/ui/src/i18n/${locale}.ts`]
 }
 
 export function glossaryFile(locale: Locale) {
@@ -250,7 +245,7 @@ async function main() {
     console.log(`
 Usage: bun run translate:app -- <locale|all> [options]
 
-Synchronizes product app translations with the English app, UI, and desktop dictionaries.
+Synchronizes product app translations with the English app and UI dictionaries.
 
 Options:
   -c, --concurrency <count>  Maximum parallel Apexo runs for 'all' (default: 4)
@@ -365,7 +360,7 @@ async function inspect(locale: Locale) {
       const source = target.replace(`/${locale}.ts`, "/en.ts")
       const dictionaries = await Promise.all([dictionary(source), dictionary(target)])
       return {
-        name: target.includes("packages/app/") ? "app" : target.includes("packages/ui/") ? "ui" : "desktop",
+        name: target.includes("packages/app/") ? "app" : "ui",
         source,
         target,
         drift: findDrift(dictionaries[0], dictionaries[1], locale),

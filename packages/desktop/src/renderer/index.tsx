@@ -6,6 +6,7 @@ import {
   AppInterface,
   loadLocaleDict,
   normalizeLocale,
+  rootNotFoundMessage,
   type Locale,
   type Platform,
   PlatformProvider,
@@ -21,19 +22,17 @@ import { createMemoryHistory, MemoryRouter, type BaseRouterProps } from "@solidj
 import { createEffect, createMemo, createResource, onCleanup, Show } from "solid-js"
 import { render } from "solid-js/web"
 import pkg from "../../package.json"
-import { t } from "./i18n"
 import { initializationData } from "./initialization"
 import { DesktopFirstLaunchOnboarding } from "./onboarding"
 import { resetZoom, setPinchZoomEnabled, webviewZoom, zoomIn, zoomOut } from "./webview-zoom"
 import { windowFullscreen } from "./window-fullscreen"
 import { availableStartupServer, readyWslConnections } from "./wsl/connections"
-import "./styles.css"
 import { Splash } from "@apexo/ui/logo"
 import { useTheme } from "@apexo/ui/theme/context"
 
 const root = document.getElementById("root")
 if (import.meta.env.DEV && !(root instanceof HTMLElement)) {
-  throw new Error(t("desktop.error.dev.rootNotFound"))
+  throw new Error(await rootNotFoundMessage())
 }
 
 if (import.meta.env.VITE_SENTRY_DSN) {

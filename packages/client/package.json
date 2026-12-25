@@ -27,9 +27,7 @@
   },
   "devDependencies": {
     "@effect/platform-node": "catalog:",
-    "@apexo/core": "workspace:*",
     "@apexo/httpapi-codegen": "workspace:*",
-    "@apexo/server": "workspace:*",
     "@tsconfig/bun": "catalog:",
     "@types/bun": "catalog:",
     "@typescript/native-preview": "catalog:",

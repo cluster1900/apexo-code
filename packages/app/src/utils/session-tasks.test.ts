@@ -434,3 +434,47 @@ test("disposing a schedule action owner aborts its held request without reading 
     await child.exited
   }
 })
+
+test("a stale row cannot cancel a same-ID task in another Session, and disposed actions do not send requests", async () => {
+  const paths: string[] = []
+  const server = createServer((request, response) => {
+    paths.push(request.url!)
+    response.writeHead(204).end()
+  })
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve))
+  const address = server.address()
+  if (!address || typeof address === "string") throw new Error("Missing fixture address")
+  try {
+    const client = createApexoClient({
+      baseUrl: `http://127.0.0.1:${address.port}`,
+      fetch: nativeFetch,
+      throwOnError: true,
+    })
+    const actions = taskActions(client, "second")
+    const stale = taskItem({
+      id: "shared",
+      parentSessionID: "first",
+      description: "Build",
+      status: "running",
+      startedAt: 1,
+    })
+    const error = await actions.cancel(stale, AbortSignal.timeout(5_000)).then(
+      () => undefined,
+      (error: unknown) => error,
+    )
+    expect(error).toBeInstanceOf(TaskCancelError)
+    if (!(error instanceof TaskCancelError)) throw new Error("Expected stale task error")
+    expect(error.code).toBe("missing")
+    expect(paths).toEqual([])
+    const current = { ...stale, sessionID: "second" }
+    const abort = new AbortController()
+    abort.abort()
+    await expect(actions.cancel(current, abort.signal)).rejects.toBe(abort.signal.reason)
+    expect(paths).toEqual([])
+    await actions.cancel(current, AbortSignal.timeout(5_000))
+    expect(paths).toEqual(["/api/session/second/task/shared/cancel"])
+  } finally {
+    server.closeAllConnections()
+    await new Promise<void>((resolve) => server.close(() => resolve()))
+  }
+})
