@@ -1,6 +1,6 @@
 import { createMemo, createSignal } from "solid-js"
 import { useLocal } from "../context/local"
-import { Order } from "effect"
+import { map, pipe, flatMap, entries, filter, sortBy, take } from "remeda"
 import { DialogSelect } from "../ui/dialog-select"
 import { useDialog } from "../ui/dialog"
 import { createDialogProviderOptions, DialogProvider } from "./dialog-provider"
@@ -56,38 +56,57 @@ export function DialogModel(props: { providerID?: string }) {
       "Recent",
     )
 
-    const providerOptions = sync.data.provider
-      .toSorted((a, b) => Order.String(a.name, b.name))
-      .flatMap((provider) => {
-        const options = Object.entries(provider.models)
-          .filter(
-            ([, info]) => info.status !== "deprecated" && (!props.providerID || info.providerID === props.providerID),
-          )
-          .flatMap(([model, info]) => {
-            const matches = (item: (typeof favorites)[number]) =>
-              item.providerID === provider.id && item.modelID === model
-            const favorite = favorites.some(matches)
-            if (showSections && (favorite || recents.some(matches))) return []
-            return [
-              {
-                value: { providerID: provider.id, modelID: model },
-                title: info.name ?? model,
-                releaseDate: info.release_date,
-                description: favorite ? "(Favorite)" : undefined,
-                category: connected() ? provider.name : undefined,
-                onSelect() {
-                  onSelect(provider.id, model)
-                },
-              },
-            ]
-          })
-        return sortModelOptions(options, props.providerID !== undefined)
-      })
+    const providerOptions = pipe(
+      sync.data.provider,
+      sortBy((provider) => provider.name),
+      flatMap((provider) =>
+        pipe(
+          provider.models,
+          entries(),
+          filter(([_, info]) => info.status !== "deprecated"),
+          filter(([_, info]) => (props.providerID ? info.providerID === props.providerID : true)),
+          map(([model, info]) => ({
+            value: { providerID: provider.id, modelID: model },
+            title: info.name ?? model,
+            releaseDate: info.release_date,
+            description: favorites.some((item) => item.providerID === provider.id && item.modelID === model)
+              ? "(Favorite)"
+              : undefined,
+            category: connected() ? provider.name : undefined,
+            onSelect() {
+              onSelect(provider.id, model)
+            },
+          })),
+          filter((option) => {
+            if (!showSections) return true
+            if (
+              favorites.some(
+                (item) => item.providerID === option.value.providerID && item.modelID === option.value.modelID,
+              )
+            )
+              return false
+            if (
+              recents.some(
+                (item) => item.providerID === option.value.providerID && item.modelID === option.value.modelID,
+              )
+            )
+              return false
+            return true
+          }),
+          (options) => sortModelOptions(options, props.providerID !== undefined),
+        ),
+      ),
+    )
 
     const popularProviders = !connected()
-      ? providers()
-          .slice(0, 6)
-          .map((option) => ({ ...option, category: "Popular providers" }))
+      ? pipe(
+          providers(),
+          map((option) => ({
+            ...option,
+            category: "Popular providers",
+          })),
+          take(6),
+        )
       : []
 
     if (needle) {
@@ -161,10 +180,11 @@ export function sortModelOptions<T extends { footer?: string; releaseDate: strin
   options: T[],
   newestFirst: boolean,
 ) {
-  return options.toSorted((a, b) => {
-    if (!newestFirst && (a.footer === "Free") !== (b.footer === "Free")) return a.footer === "Free" ? -1 : 1
-    if (a.releaseDate > b.releaseDate) return -1
-    if (a.releaseDate < b.releaseDate) return 1
-    return Order.String(a.title, b.title)
-  })
+  if (newestFirst) return sortBy(options, [(option) => option.releaseDate, "desc"], (option) => option.title)
+  return sortBy(
+    options,
+    (option) => option.footer !== "Free",
+    [(option) => option.releaseDate, "desc"],
+    (option) => option.title,
+  )
 }

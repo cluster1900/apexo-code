@@ -35,8 +35,8 @@
     "typescript": "catalog:"
   },
   "dependencies": {
-    "@agentclientprotocol/sdk": "0.21.0",
     "@apexo/core": "workspace:*",
+    "@agentclientprotocol/sdk": "0.21.0",
     "@apexo/llm": "workspace:*",
     "@apexo/plugin": "workspace:*",
     "@apexo/protocol": "workspace:*",
@@ -58,10 +58,13 @@
     "drizzle-orm": "catalog:",
     "effect": "catalog:",
     "fuzzysort": "3.1.0",
+    "gray-matter": "4.0.3",
     "jsonc-parser": "3.3.1",
     "npm-package-arg": "13.0.2",
+    "remeda": "catalog:",
     "semver": "^7.6.3",
     "solid-js": "catalog:",
+    "strip-ansi": "7.1.2",
     "vscode-jsonrpc": "8.2.1",
     "yargs": "18.0.0"
   },

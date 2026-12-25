@@ -14,14 +14,6 @@ export function userAgent(client = "cli") {
 
 export const USER_AGENT = userAgent()
 
-export function isPreview() {
-  return InstallationChannel !== "latest"
-}
-
-export function isLocal() {
-  return InstallationChannel === "local"
-}
-
 // Upstream update checks and self-upgrade were removed; only install-method detection remains (used by `uninstall`).
 export interface Interface {
   readonly method: () => Effect.Effect<Method>

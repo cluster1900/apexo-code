@@ -1,5 +1,6 @@
 import path from "path"
 import { type ParseError as JsoncParseError, applyEdits, modify, parse as parseJsonc } from "jsonc-parser"
+import { unique } from "remeda"
 import { Option, Schema } from "effect"
 import { TuiConfig } from "@apexo/tui/config"
 import { Flag } from "@apexo/core/flag/flag"
@@ -118,13 +119,13 @@ async function apexoFiles(input: { directories: string[]; cwd: string }) {
       rootFirst: true,
     })),
   ]
-  for (const dir of new Set(input.directories)) {
+  for (const dir of unique(input.directories)) {
     files.push(...[...ConfigPaths.CONFIG_NAMES].reverse().flatMap((name) => ConfigPaths.fileInDirectory(dir, name)))
   }
   if (Flag.APEXO_CONFIG) files.push(Flag.APEXO_CONFIG)
 
   const existing = await Promise.all(
-    [...new Set(files)].map(async (file) => {
+    unique(files).map(async (file) => {
       const ok = await Filesystem.exists(file)
       return ok ? file : undefined
     }),

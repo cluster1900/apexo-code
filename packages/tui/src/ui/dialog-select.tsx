@@ -8,11 +8,12 @@ import {
 } from "@opentui/core"
 import type { Binding } from "@opentui/keymap"
 import { useTheme, selectedForeground } from "../context/theme"
+import { entries, filter, flatMap, groupBy, pipe } from "remeda"
 import { batch, createEffect, createMemo, createSignal, For, Show, type JSX, on, onCleanup } from "solid-js"
 import { createStore } from "solid-js/store"
 import { useTerminalDimensions } from "@opentui/solid"
 import * as fuzzysort from "fuzzysort"
-import { isDeepStrictEqual } from "node:util"
+import { isDeepEqual } from "remeda"
 import { useDialog, type DialogContext } from "./dialog"
 import { Locale } from "../util/locale"
 import { getScrollAcceleration } from "../util/scroll"
@@ -104,7 +105,7 @@ export function DialogSelect<T>(props: DialogSelectProps<T>) {
       () => props.current,
       (current) => {
         if (current) {
-          const currentIndex = flat().findIndex((opt) => isDeepStrictEqual(opt.value, current))
+          const currentIndex = flat().findIndex((opt) => isDeepEqual(opt.value, current))
           if (currentIndex >= 0) {
             setStore("selected", currentIndex)
             selection = flat()[currentIndex]
@@ -155,7 +156,10 @@ export function DialogSelect<T>(props: DialogSelectProps<T>) {
   const filtered = createMemo(() => {
     if (props.skipFilter || props.renderFilter === false) return props.options.filter((x) => x.disabled !== true)
     const needle = store.filter.toLowerCase()
-    const options = props.options.filter((x) => x.disabled !== true)
+    const options = pipe(
+      props.options,
+      filter((x) => x.disabled !== true),
+    )
     if (!needle) return options
 
     // prioritize title matches (weight: 2) over category matches (weight: 1).
@@ -183,10 +187,21 @@ export function DialogSelect<T>(props: DialogSelectProps<T>) {
 
   const grouped = createMemo<[string, DialogSelectOption<T>[]][]>(() => {
     if (flatten()) return [["", filtered()]]
-    return [...Map.groupBy(filtered(), (option) => option.category ?? "")]
+    const result = pipe(
+      filtered(),
+      groupBy((x) => x.category ?? ""),
+      // mapValues((x) => x.sort((a, b) => a.title.localeCompare(b.title))),
+      entries(),
+    )
+    return result
   })
 
-  const flat = createMemo(() => grouped().flatMap(([, options]) => options))
+  const flat = createMemo(() => {
+    return pipe(
+      grouped(),
+      flatMap(([_, options]) => options),
+    )
+  })
 
   const rows = createMemo(() => {
     const headers = grouped().reduce((acc, [category], i) => {
@@ -215,7 +230,7 @@ export function DialogSelect<T>(props: DialogSelectProps<T>) {
         }
         if (!selection) {
           if (props.current !== undefined) {
-            const index = flat().findIndex((option) => isDeepStrictEqual(option.value, props.current))
+            const index = flat().findIndex((option) => isDeepEqual(option.value, props.current))
             if (index >= 0) {
               setStore("selected", index)
               selection = flat()[index]
@@ -228,7 +243,7 @@ export function DialogSelect<T>(props: DialogSelectProps<T>) {
           return
         }
         const previous = selection
-        const index = flat().findIndex((option) => isDeepStrictEqual(option.value, previous.value))
+        const index = flat().findIndex((option) => isDeepEqual(option.value, previous.value))
         if (index >= 0) {
           const option = flat()[index]
           const moved = index !== store.selected || option.category !== previous.category
@@ -241,7 +256,7 @@ export function DialogSelect<T>(props: DialogSelectProps<T>) {
             requestAnimationFrame(() => {
               if (generation !== visibilityGeneration) return
               if (!props.preserveSelection || store.filter.length > 0) return
-              if (!isDeepStrictEqual(selected()?.value, value)) return
+              if (!isDeepEqual(selected()?.value, value)) return
               scrollToSelection(false)
             })
           })
@@ -265,7 +280,7 @@ export function DialogSelect<T>(props: DialogSelectProps<T>) {
         if (filter.length > 0) {
           moveTo(0, true, false)
         } else if (current) {
-          const currentIndex = flat().findIndex((opt) => isDeepStrictEqual(opt.value, current))
+          const currentIndex = flat().findIndex((opt) => isDeepEqual(opt.value, current))
           if (currentIndex >= 0) {
             moveTo(currentIndex, true)
           }
@@ -321,7 +336,7 @@ export function DialogSelect<T>(props: DialogSelectProps<T>) {
       }
       if (y < 0) {
         scroll.scrollBy(y)
-        if (isDeepStrictEqual(flat()[0].value, selected()?.value)) {
+        if (isDeepEqual(flat()[0].value, selected()?.value)) {
           scroll.scrollTo(0)
         }
       }
@@ -478,7 +493,7 @@ export function DialogSelect<T>(props: DialogSelectProps<T>) {
       return filtered()
     },
     moveTo(value) {
-      const index = flat().findIndex((option) => isDeepStrictEqual(option.value, value))
+      const index = flat().findIndex((option) => isDeepEqual(option.value, value))
       if (index >= 0) moveTo(index, true)
     },
   }
@@ -623,10 +638,8 @@ export function DialogSelect<T>(props: DialogSelectProps<T>) {
                   </Show>
                   <For each={options}>
                     {(option) => {
-                      const active = createMemo(
-                        () => !props.locked && isDeepStrictEqual(option.value, selected()?.value),
-                      )
-                      const current = createMemo(() => isDeepStrictEqual(option.value, props.current))
+                      const active = createMemo(() => !props.locked && isDeepEqual(option.value, selected()?.value))
+                      const current = createMemo(() => isDeepEqual(option.value, props.current))
                       return (
                         <box
                           flexDirection="column"
@@ -644,13 +657,13 @@ export function DialogSelect<T>(props: DialogSelectProps<T>) {
                           onMouseOver={() => {
                             if (props.locked) return
                             if (store.input !== "mouse") return
-                            const index = flat().findIndex((x) => isDeepStrictEqual(x.value, option.value))
+                            const index = flat().findIndex((x) => isDeepEqual(x.value, option.value))
                             if (index === -1) return
                             moveTo(index)
                           }}
                           onMouseDown={() => {
                             if (props.locked) return
-                            const index = flat().findIndex((x) => isDeepStrictEqual(x.value, option.value))
+                            const index = flat().findIndex((x) => isDeepEqual(x.value, option.value))
                             if (index === -1) return
                             moveTo(index)
                           }}

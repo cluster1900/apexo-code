@@ -1,5 +1,6 @@
 import path from "path"
 import fs from "fs/promises"
+import { xdgData, xdgCache, xdgConfig, xdgState } from "xdg-basedir"
 import os from "os"
 import { Context, Effect, Layer } from "effect"
 import { Flock } from "./util/flock"
@@ -14,15 +15,10 @@ export function resolveAppDir(base: string, forced = process.env.APEXO_APP_DIR_N
   return path.join(base, forced || APP_DIR_NAME)
 }
 
-const home = os.homedir()
-const xdgData = process.env.XDG_DATA_HOME || path.join(home, ".local", "share")
-const xdgCache = process.env.XDG_CACHE_HOME || path.join(home, ".cache")
-const xdgConfig = process.env.XDG_CONFIG_HOME || path.join(home, ".config")
-const xdgState = process.env.XDG_STATE_HOME || path.join(home, ".local", "state")
 const forced = process.env.APEXO_APP_DIR_NAME
 const directories = new Map(
   await Promise.all(
-    [...new Set([xdgData, xdgCache, xdgConfig, xdgState])].map(async (base) => {
+    [...new Set([xdgData!, xdgCache!, xdgConfig!, xdgState!])].map(async (base) => {
       const directory = forced
         ? resolveAppDir(base, forced)
         : await migrateAppDirectory(base, APP_DIR_NAME, LEGACY_APP_DIR_NAME)
@@ -31,10 +27,10 @@ const directories = new Map(
   ),
 )
 
-const data = directories.get(xdgData)!
-const cache = directories.get(xdgCache)!
-const config = directories.get(xdgConfig)!
-const state = directories.get(xdgState)!
+const data = directories.get(xdgData!)!
+const cache = directories.get(xdgCache!)!
+const config = directories.get(xdgConfig!)!
+const state = directories.get(xdgState!)!
 const tmp = path.join(os.tmpdir(), forced || APP_DIR_NAME)
 
 const paths = {

@@ -1,5 +1,5 @@
 import type { MemoryCaptureActivity } from "@apexo/sdk/v2"
-import { stripVTControlCharacters } from "node:util"
+import stripAnsi from "strip-ansi"
 
 export function memoryCaptureText(info: MemoryCaptureActivity["data"]) {
   const labels = {
@@ -10,7 +10,7 @@ export function memoryCaptureText(info: MemoryCaptureActivity["data"]) {
     retry: "retrying",
     failed: "failed",
   }
-  return stripVTControlCharacters(
+  return stripAnsi(
     [
       `Memory capture: ${labels[info.activity]} · turns ${info.fromTurn}–${info.throughTurn} · attempt ${info.attempt}`,
       ...(info.memories ?? []).flatMap((entry) => [entry.statement, ...(entry.body ? [entry.body] : []), entry.path]),

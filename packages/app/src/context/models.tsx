@@ -1,6 +1,7 @@
 import { type Accessor, createMemo, createResource } from "solid-js"
 import { createStore } from "solid-js/store"
 import { DateTime } from "luxon"
+import { filter, firstBy, flat, groupBy, mapValues, pipe, uniqueBy, values } from "remeda"
 import { createSimpleContext } from "@apexo/ui/context"
 import { useProviders } from "@/hooks/use-providers"
 import { Persist, persisted } from "@/utils/persist"
@@ -55,19 +56,36 @@ export const { use: useModels, provider: ModelsProvider } = createSimpleContext(
         ),
     )
 
-    const latestSet = createMemo(() => {
-      const latest = new Map<string, ReturnType<typeof available>[number]>()
-      for (const model of available()) {
-        const date = release().get(modelKey({ providerID: model.provider.id, modelID: model.id }))
-        if (!date?.isValid || Math.abs(date.diffNow().as("months")) >= 6 || model.family === undefined) continue
-        const key = JSON.stringify([model.provider.id, model.family])
-        const current = latest.get(key)
-        if (!current || model.release_date > current.release_date) latest.set(key, model)
-      }
-      return new Set(
-        [...latest.values()].map((model) => modelKey({ providerID: model.provider.id, modelID: model.id })),
-      )
-    })
+    const latest = createMemo(() =>
+      pipe(
+        available(),
+        filter(
+          (x) =>
+            Math.abs(
+              (release().get(modelKey({ providerID: x.provider.id, modelID: x.id })) ?? DateTime.invalid("invalid"))
+                .diffNow()
+                .as("months"),
+            ) < 6,
+        ),
+        groupBy((x) => x.provider.id),
+        mapValues((models) =>
+          pipe(
+            models,
+            groupBy((x) => x.family),
+            values(),
+            (groups) =>
+              groups.flatMap((g) => {
+                const first = firstBy(g, [(x) => x.release_date, "desc"])
+                return first ? [{ modelID: first.id, providerID: first.provider.id }] : []
+              }),
+          ),
+        ),
+        values(),
+        flat(),
+      ),
+    )
+
+    const latestSet = createMemo(() => new Set(latest().map((x) => modelKey(x))))
 
     const visibility = createMemo(() => {
       const map = new Map<string, Visibility>()
@@ -111,13 +129,9 @@ export const { use: useModels, provider: ModelsProvider } = createSimpleContext(
     }
 
     const push = (model: ModelKey) => {
-      const recent = [model, ...store.recent]
-      setStore(
-        "recent",
-        recent
-          .filter((item, index) => recent.findIndex((x) => modelKey(x) === modelKey(item)) === index)
-          .slice(0, RECENT_LIMIT),
-      )
+      const uniq = uniqueBy([model, ...store.recent], (x) => `${x.providerID}:${x.modelID}`)
+      if (uniq.length > RECENT_LIMIT) uniq.pop()
+      setStore("recent", uniq)
     }
 
     const variantKey = (model: ModelKey) => `${model.providerID}/${model.modelID}`

@@ -82,10 +82,13 @@
     "@opentui/core": "catalog:",
     "@opentui/keymap": "catalog:",
     "@opentui/solid": "catalog:",
+    "clipboardy": "4.0.0",
     "diff": "catalog:",
     "effect": "catalog:",
     "fuzzysort": "catalog:",
     "opentui-spinner": "catalog:",
+    "remeda": "catalog:",
+    "strip-ansi": "7.1.2",
     "solid-js": "catalog:",
     "@apexo/schema": "workspace:*"
   },

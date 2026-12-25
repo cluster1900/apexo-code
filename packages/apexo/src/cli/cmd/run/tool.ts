@@ -14,7 +14,7 @@
 // Tools not in TOOL_RULES get fallback formatting.
 import os from "os"
 import path from "path"
-import { stripVTControlCharacters } from "node:util"
+import stripAnsi from "strip-ansi"
 import type { ToolPart } from "@apexo/sdk/v2"
 import { LANGUAGE_EXTENSIONS } from "@/util/language"
 import { Locale } from "@/util/locale"
@@ -654,7 +654,7 @@ function scrollBashStart(p: ToolProps<ToolDefs["bash"]>): string {
 }
 
 function scrollBashProgress(p: ToolProps<ToolDefs["bash"]>): string {
-  const out = stripVTControlCharacters(p.frame.raw)
+  const out = stripAnsi(p.frame.raw)
   const cmd = bashCommand(p.input).trim()
   const fmt = (text: string) => {
     const body = text.replace(/^\n+/, "").replace(/\n+$/, "")
@@ -1474,7 +1474,7 @@ function structuredBody(commit: StreamCommit, raw: string): RunEntryBody | undef
 }
 
 function shellOutput(command: string, raw: string): string | undefined {
-  const body = stripVTControlCharacters(raw).replace(/^\n+/, "").replace(/\n+$/, "")
+  const body = stripAnsi(raw).replace(/^\n+/, "").replace(/\n+$/, "")
   if (!body) {
     return undefined
   }

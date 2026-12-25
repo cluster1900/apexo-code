@@ -9,8 +9,6 @@ Each record must include: a stable ID, affected scope, observed vs. expected beh
 | Test fixtures | [Child placement HTTP listener](test-fixtures/child-placement-loopback.md) | Reproduced address ambiguity and bound the exact loopback address. All five cases passed | 1 |
 | Test stability | [Scheduler and doctor subprocess deadlines](test-stability/cli-and-scheduler-deadlines.md) | Investigating. Both passed in isolation with unchanged deadlines | 1 observation each |
 | Build | [Node tracing peer](build/node-tracing-peer.md) | Fixed. Fresh CLI build and tracing load passed | 1 |
-| Types | [Markdown front matter](types/markdown-front-matter.md) | Fixed. All 21 typecheck tasks passed | 1 |
-| Test fixtures | [Filtered list readiness](test-fixtures/filtered-list-readiness.md) | Fixed. All 140 app tests passed | 1 |
 | Persistence | [Legacy transcripts and archive collisions](persistence/legacy-transcripts.md) | Fixed. Old-version upgrade, repeated export and conflicting imports passed | 1 per defect |
 | Runtime | [Git worktree target validation](runtime/worktree-targets.md) | Fixed. Unsafe paths, locked removal and valid linked operations passed | 1 |
 | Runtime | [V2 config round trips and MCP persistence](runtime/v2-config-and-headless-parity.md#bug-20261217-006-config-edits-exposed-credentials-and-replaced-malformed-files) | Fixed. HTTP, CLI and browser regressions passed | 1 per defect |

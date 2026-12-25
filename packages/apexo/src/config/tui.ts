@@ -1,6 +1,7 @@
 export * as TuiConfig from "./tui"
 
 import path from "path"
+import { mergeDeep, unique } from "remeda"
 import { AppNodeBuilder } from "@apexo/core/effect/app-node-builder"
 import { LayerNode } from "@apexo/core/effect/layer-node"
 import { Cause, Context, Effect, Fiber, Layer } from "effect"
@@ -49,18 +50,7 @@ export class Service extends Context.Service<Service, Interface>()("@apexo/TuiCo
 
 function pluginScope(file: string, ctx: { directory: string }): ConfigPlugin.Scope {
   if (Filesystem.contains(ctx.directory, file)) return "local"
-  // if (ctx.worktree !== "/" && Filesystem.contains(ctx.worktree, file)) return "local"
   return "global"
-}
-
-// Later files replace arrays (including plugin tuples) and merge nested settings by key.
-function mergeDeep(base: Record<string, unknown>, patch: Record<string, unknown>): Record<string, unknown> {
-  const result = { ...base, ...patch }
-  for (const [key, value] of Object.entries(patch)) {
-    const previous = base[key]
-    if (isRecord(previous) && isRecord(value)) result[key] = mergeDeep(previous, value)
-  }
-  return result
 }
 
 function normalize(raw: Record<string, unknown>) {
@@ -233,7 +223,7 @@ const loadState = Effect.fn("TuiConfig.loadState")(function* (ctx: { directory: 
   // 4. `.apexo` directories (and APEXO_CONFIG_DIR) discovered while
   // walking up the tree. Also returned below so callers can install plugin
   // dependencies from each location.
-  const dirs = [...new Set(directories)].filter((dir) => ConfigPaths.isConfigDir(dir) || dir === Flag.APEXO_CONFIG_DIR)
+  const dirs = unique(directories).filter((dir) => ConfigPaths.isConfigDir(dir) || dir === Flag.APEXO_CONFIG_DIR)
 
   for (const dir of dirs) {
     if (!ConfigPaths.isConfigDir(dir) && dir !== Flag.APEXO_CONFIG_DIR) continue

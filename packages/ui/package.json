@@ -81,7 +81,9 @@
     "marked": "catalog:",
     "marked-shiki": "catalog:",
     "motion": "12.34.5",
+    "remeda": "catalog:",
     "shiki": "catalog:",
+    "solid-list": "catalog:",
     "solid-sonner": "catalog:"
   },
   "peerDependencies": {

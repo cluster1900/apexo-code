@@ -12,7 +12,7 @@ import type {
 } from "@apexo/plugin/tui"
 import { AttentionSoundName, type TuiConfig } from "./config"
 import { Schema } from "effect"
-import { stripVTControlCharacters } from "node:util"
+import stripAnsi from "strip-ansi"
 import * as TuiAudio from "./audio"
 import defaultSoundPath from "@apexo/ui/audio/bip-bop-01.mp3" with { type: "file" }
 import questionSoundPath from "@apexo/ui/audio/bip-bop-03.mp3" with { type: "file" }
@@ -67,7 +67,7 @@ function skipped(reason: TuiAttentionNotifySkipReason): TuiAttentionNotifyResult
 }
 
 function normalizeText(input: string | undefined, fallback: string, limit: number) {
-  const text = stripVTControlCharacters(input ?? "")
+  const text = stripAnsi(input ?? "")
     .replace(/[ \t]*[\r\n]+[ \t]*/g, " ")
     .replace(/[\u0000-\u0009\u000B\u000C\u000E-\u001F\u007F-\u009F]/g, "")
     .trim()

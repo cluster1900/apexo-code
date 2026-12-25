@@ -5,7 +5,6 @@ import path from "node:path"
 import { promisify } from "node:util"
 
 const exec = promisify(execFile)
-const wsl = platform() === "linux" && /microsoft|wsl/i.test(release())
 
 function command(command: string, args: string[] = [], input?: string) {
   return new Promise<Buffer>((resolve, reject) => {
@@ -59,7 +58,7 @@ export async function read() {
     }
   }
 
-  if (platform() === "win32" || wsl) {
+  if (platform() === "win32" || release().includes("WSL")) {
     const script =
       "Add-Type -AssemblyName System.Windows.Forms; $img = [System.Windows.Forms.Clipboard]::GetImage(); if ($img) { $ms = New-Object System.IO.MemoryStream; $img.Save($ms, [System.Drawing.Imaging.ImageFormat]::Png); [System.Convert]::ToBase64String($ms.ToArray()) }"
     const image = await command("powershell.exe", ["-NonInteractive", "-NoProfile", "-command", script]).catch(() =>
@@ -77,43 +76,22 @@ export async function read() {
     if (x11.length) return { data: x11.toString("base64"), mime: "image/png" }
   }
 
-  const { which } = await import("@apexo/core/util/which")
-  const native = pasteCommand(platform(), Boolean(process.env.WAYLAND_DISPLAY), (name) => Boolean(which(name)), wsl)
-  if (!native) return
-  const text = await command(native[0], native.slice(1)).catch(() => undefined)
-  if (text?.length) return { data: text.toString(), mime: "text/plain" }
-}
-
-export function pasteCommand(os: NodeJS.Platform, wayland: boolean, has: (name: string) => boolean, wsl = false) {
-  if (os === "darwin" && has("pbpaste")) return ["pbpaste"]
-  if (os === "android" && has("termux-clipboard-get")) return ["termux-clipboard-get"]
-  if (os === "linux" && wayland && has("wl-paste")) return ["wl-paste", "--no-newline", "--type", "text"]
-  if (os === "linux" && has("xclip")) return ["xclip", "-selection", "clipboard", "-o"]
-  if (os === "linux" && has("xsel")) return ["xsel", "--clipboard", "--output"]
-  if ((os === "win32" || wsl) && has("powershell.exe")) {
-    return [
-      "powershell.exe",
-      "-NonInteractive",
-      "-NoProfile",
-      "-Command",
-      "[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); [Console]::Write((Get-Clipboard -Raw))",
-    ]
-  }
+  const { default: clipboardy } = await import("clipboardy")
+  const text = await clipboardy.read().catch(() => undefined)
+  if (text) return { data: text, mime: "text/plain" }
 }
 
 export function copyCommand(
   os: NodeJS.Platform,
   wayland: boolean,
   has: (name: string) => boolean,
-  wsl = false,
 ): string[] | undefined {
-  if (os === "android" && has("termux-clipboard-set")) return ["termux-clipboard-set"]
   if (os === "darwin" && has("pbcopy")) return ["pbcopy"]
   if (os === "darwin" && has("osascript")) return ["osascript"]
   if (os === "linux" && wayland && has("wl-copy")) return ["wl-copy"]
   if (os === "linux" && has("xclip")) return ["xclip", "-selection", "clipboard"]
   if (os === "linux" && has("xsel")) return ["xsel", "--clipboard", "--input"]
-  if ((os === "win32" || wsl) && has("powershell.exe")) {
+  if (os === "win32" && has("powershell.exe")) {
     return [
       "powershell.exe",
       "-NonInteractive",
@@ -126,7 +104,7 @@ export function copyCommand(
 
 async function getCopyMethod() {
   const { which } = await import("@apexo/core/util/which")
-  const native = copyCommand(platform(), Boolean(process.env.WAYLAND_DISPLAY), (name) => Boolean(which(name)), wsl)
+  const native = copyCommand(platform(), Boolean(process.env.WAYLAND_DISPLAY), (name) => Boolean(which(name)))
   if (native?.[0] === "osascript") {
     return async (text: string) => {
       const escaped = text.replace(/\\/g, "\\\\").replace(/"/g, '\\"')
@@ -138,7 +116,12 @@ async function getCopyMethod() {
       await command(native[0], native.slice(1), text)
     }
   }
-  throw new Error("No clipboard utility found (install xclip, xsel, wl-copy, or pbcopy)")
+  return async (text: string) => {
+    const { default: clipboardy } = await import("clipboardy")
+    await clipboardy.write(text).catch(() => {
+      throw new Error("No clipboard utility found (install xclip, xsel, wl-copy, or pbcopy)")
+    })
+  }
 }
 
 export async function write(text: string) {
