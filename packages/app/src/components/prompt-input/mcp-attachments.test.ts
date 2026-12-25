@@ -2,6 +2,15 @@ import { expect, test } from "bun:test"
 import type { Prompt } from "@/context/prompt"
 import { removeMcpPickerQuery } from "./mcp-attachments"
 
+test("the Add context menu appends a bare @ directly to an existing draft", () => {
+  const content = "Compare mail@example.com"
+  const cursor = content.length + 1
+  expect(removeMcpPickerQuery([{ type: "text", content: content + "@", start: 0, end: cursor }], cursor)).toEqual({
+    prompt: [{ type: "text", content, start: 0, end: content.length }],
+    cursor: content.length,
+  })
+})
+
 test("opening the MCP picker removes only the current @ query and retains earlier mentions and subsequent draft text", () => {
   const prompt: Prompt = [
     { type: "file", path: "/file.ts", content: "@file.ts", start: 0, end: 8 },
