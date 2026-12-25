@@ -1,4 +1,4 @@
-import { sortBy, pipe } from "remeda"
+import { Order } from "effect"
 
 export function match(str: string, pattern: string) {
   if (str) str = str.replaceAll("\\", "/")
@@ -18,8 +18,12 @@ export function match(str: string, pattern: string) {
   return new RegExp("^" + escaped + "$", flags).test(str)
 }
 
+function bySpecificity([a]: [string, unknown], [b]: [string, unknown]) {
+  return a.length - b.length || Order.String(a, b)
+}
+
 export function all(input: string, patterns: Record<string, any>) {
-  const sorted = pipe(patterns, Object.entries, sortBy([([key]) => key.length, "asc"], [([key]) => key, "asc"]))
+  const sorted = Object.entries(patterns).sort(bySpecificity)
   let result = undefined
   for (const [pattern, value] of sorted) {
     if (match(input, pattern)) {
@@ -31,7 +35,7 @@ export function all(input: string, patterns: Record<string, any>) {
 }
 
 export function allStructured(input: { head: string; tail: string[] }, patterns: Record<string, any>) {
-  const sorted = pipe(patterns, Object.entries, sortBy([([key]) => key.length, "asc"], [([key]) => key, "asc"]))
+  const sorted = Object.entries(patterns).sort(bySpecificity)
   let result = undefined
   for (const [pattern, value] of sorted) {
     const parts = pattern.split(/\s+/)

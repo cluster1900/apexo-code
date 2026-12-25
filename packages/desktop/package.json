@@ -29,11 +29,10 @@
     "effect": "catalog:",
     "electron-context-menu": "4.1.2",
     "electron-log": "^5",
-    "electron-store": "11.0.2",
-    "electron-window-state": "^5.0.3",
     "drizzle-orm": "catalog:"
   },
   "devDependencies": {
+    "@apexo/script": "workspace:*",
     "@lydell/node-pty": "catalog:",
     "@apexo/app": "workspace:*",
     "@apexo/core": "workspace:*",
@@ -42,20 +41,16 @@
     "@sentry/vite-plugin": "catalog:",
     "@solid-primitives/i18n": "2.2.1",
     "@solid-primitives/storage": "catalog:",
-    "@solidjs/meta": "catalog:",
     "@solidjs/router": "0.15.4",
     "@types/bun": "catalog:",
     "@types/node": "catalog:",
     "@typescript/native-preview": "catalog:",
-    "@valibot/to-json-schema": "1.6.0",
     "electron": "42.3.3",
     "electron-builder": "26.15.2",
     "electron-vite": "^5",
     "solid-js": "catalog:",
-    "sury": "11.0.0-alpha.4",
     "typescript": "~5.6.2",
-    "vite": "catalog:",
-    "zod-openapi": "5.4.6"
+    "vite": "catalog:"
   },
   "optionalDependencies": {
     "@lydell/node-pty-darwin-arm64": "1.2.0-beta.12",

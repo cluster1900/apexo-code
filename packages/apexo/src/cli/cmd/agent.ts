@@ -11,7 +11,7 @@ import { ProviderV2 } from "@apexo/core/provider"
 import path from "path"
 import fs from "fs/promises"
 import { Filesystem } from "@/util/filesystem"
-import matter from "gray-matter"
+import { ConfigMarkdown } from "@apexo/core/config/markdown"
 import { EOL } from "os"
 import type { Argv } from "yargs"
 import { Effect, Schema } from "effect"
@@ -110,7 +110,9 @@ const AgentCreateCommand = effectCmd({
         ? yield* catalog.model.get(requested.providerID, requested.modelID)
         : yield* catalog.model.default()
       if (!model) {
-        return yield* Effect.fail(new Error(args.model ? `Model not found: ${args.model}` : "No default model available"))
+        return yield* Effect.fail(
+          new Error(args.model ? `Model not found: ${args.model}` : "No default model available"),
+        )
       }
       return yield* aisdk.language(model)
     })
@@ -265,7 +267,7 @@ const AgentCreateCommand = effectCmd({
         frontmatter.permission = permissions
       }
 
-      const content = matter.stringify(generated.systemPrompt, frontmatter)
+      const content = ConfigMarkdown.format(generated.systemPrompt, frontmatter)
       const filePath = path.join(targetPath, `${generated.identifier}.md`)
 
       await fs.mkdir(targetPath, { recursive: true })

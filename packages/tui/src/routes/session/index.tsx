@@ -72,7 +72,7 @@ import { useVimMode } from "../../context/vim-mode"
 import { space, useCompactMode } from "../../context/compact-mode"
 import { vimScrollAction, type VimScrollAction } from "@apexo/sdk/v2/grok-commands"
 import { useKeyboard } from "@opentui/solid"
-import stripAnsi from "strip-ansi"
+import { stripVTControlCharacters } from "node:util"
 import { usePromptRef } from "../../context/prompt"
 import { useEpilogue } from "../../context/epilogue"
 import { normalizePath } from "../../util/path"
@@ -2212,7 +2212,7 @@ function Shell(props: ToolProps) {
       stringValue(props.metadata.command) ??
       stringValue(props.metadata.cmd),
   )
-  const output = createMemo(() => stripAnsi(stringValue(props.metadata.output)?.trim() ?? ""))
+  const output = createMemo(() => stripVTControlCharacters(stringValue(props.metadata.output)?.trim() ?? ""))
   const [expanded, setExpanded] = createSignal(false)
   const maxLines = 10
   const maxChars = createMemo(() => maxLines * Math.max(20, ctx.width - 6))
@@ -2510,7 +2510,7 @@ function Execute(props: ToolProps) {
   const { theme } = useTheme()
   const isLoading = createMemo(() => props.part.state.status === "pending" || props.part.state.status === "running")
   const calls = createMemo(() => executeCalls(props.metadata.toolCalls))
-  const output = createMemo(() => stripAnsi(props.output?.trim() ?? ""))
+  const output = createMemo(() => stripVTControlCharacters(props.output?.trim() ?? ""))
   const hasRuntimeError = createMemo(() => props.metadata.error === true)
   const outputPreview = createMemo(() => collapseToolOutput(output(), 4, 4 * Math.max(20, ctx.width - 6)).output)
   const showOutput = createMemo(() => output() && hasRuntimeError())

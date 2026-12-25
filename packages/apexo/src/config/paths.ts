@@ -4,7 +4,6 @@ import path from "path"
 import { Flag } from "@apexo/core/flag/flag"
 import { Global } from "@apexo/core/global"
 import { LEGACY_CONFIG_DIR, LEGACY_CONFIG_NAME } from "@apexo/core/legacy-compat"
-import { unique } from "remeda"
 import * as Effect from "effect/Effect"
 import { FSUtil } from "@apexo/core/fs-util"
 
@@ -42,22 +41,24 @@ export const files = Effect.fn("ConfigPaths.projectFiles")(function* (
 
 export const directories = Effect.fn("ConfigPaths.directories")(function* (directory: string, worktree?: string) {
   const afs = yield* FSUtil.Service
-  return unique([
-    Global.Path.config,
-    ...(!Flag.APEXO_DISABLE_PROJECT_CONFIG
-      ? yield* afs.up({
-          targets: [...CONFIG_DIRS],
-          start: directory,
-          stop: worktree,
-        })
-      : []),
-    ...(yield* afs.up({
-      targets: [...CONFIG_DIRS],
-      start: Global.Path.home,
-      stop: Global.Path.home,
-    })),
-    ...(Flag.APEXO_CONFIG_DIR ? [Flag.APEXO_CONFIG_DIR] : []),
-  ])
+  return [
+    ...new Set([
+      Global.Path.config,
+      ...(!Flag.APEXO_DISABLE_PROJECT_CONFIG
+        ? yield* afs.up({
+            targets: [...CONFIG_DIRS],
+            start: directory,
+            stop: worktree,
+          })
+        : []),
+      ...(yield* afs.up({
+        targets: [...CONFIG_DIRS],
+        start: Global.Path.home,
+        stop: Global.Path.home,
+      })),
+      ...(Flag.APEXO_CONFIG_DIR ? [Flag.APEXO_CONFIG_DIR] : []),
+    ]),
+  ]
 })
 
 export function fileInDirectory(dir: string, name: string) {

@@ -4,13 +4,13 @@ import {
   desktopRendererScheme,
   legacyDesktopRendererScheme,
 } from "@apexo/core/desktop-origin"
-import windowState from "electron-window-state"
+import { JsonStore } from "./json-store"
 import { resolveThemeVariant } from "@apexo/ui/theme/resolve"
 import type { DesktopTheme } from "@apexo/ui/theme/types"
 import groveThemeJson from "../../../ui/src/theme/themes/grove.json"
 import { randomUUID } from "node:crypto"
 import { rmSync } from "node:fs"
-import { app, BrowserWindow, dialog, net, nativeImage, nativeTheme, protocol, shell } from "electron"
+import { app, BrowserWindow, dialog, net, nativeImage, nativeTheme, protocol, screen, shell } from "electron"
 import { dirname, isAbsolute, join, relative, resolve } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
 import type { TitlebarTheme } from "../preload/types"
@@ -20,7 +20,7 @@ import { PINCH_ZOOM_ENABLED_KEY, WINDOW_IDS_KEY } from "./store-keys"
 import { createUnresponsiveSampler } from "./unresponsive"
 import { nativeT } from "./native-translations"
 import { createWindowRegistry } from "./window-registry"
-import { safeWindowURL } from "./window-state"
+import { restoreWindowState, safeWindowURL } from "./window-state"
 import { resolveExternalURL, resolveLocalFilePath } from "./external-url"
 import { rendererStoragePage } from "./renderer-storage"
 
@@ -173,11 +173,11 @@ export function setDockIcon() {
 }
 
 export function createMainWindow(id: string = randomUUID()) {
-  const state = windowState({
-    file: windowStateFile(id),
-    defaultWidth: 1280,
-    defaultHeight: 800,
-  })
+  const geometry = new JsonStore(join(app.getPath("userData"), windowStateFile(id)))
+  const state = restoreWindowState(
+    geometry,
+    screen.getAllDisplays().map((display) => display.bounds),
+  )
 
   const mode = tone()
   const win = new BrowserWindow({
@@ -227,7 +227,23 @@ export function createMainWindow(id: string = randomUUID()) {
     callback({ responseHeaders })
   })
 
-  state.manage(win)
+  if (state.isMaximized) win.maximize()
+  if (state.isFullScreen) win.setFullScreen(true)
+  // Capture the unmaximized bounds while the window still exists, before registry cleanup.
+  const saveGeometry = () => {
+    try {
+      geometry.write({
+        ...win.getNormalBounds(),
+        isMaximized: win.isMaximized(),
+        isFullScreen: win.isFullScreen(),
+        displayBounds: screen.getDisplayMatching(win.getBounds()).bounds,
+      })
+    } catch (error) {
+      writeLog("window", "could not save window position", { error: String(error) }, "warn")
+    }
+  }
+  win.on("close", saveGeometry)
+  win.on("session-end", saveGeometry)
   registerWindow(win, id)
   wireFullscreen(win)
   loadWindow(win, "index.html")

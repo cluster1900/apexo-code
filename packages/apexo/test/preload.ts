@@ -1,5 +1,5 @@
 // IMPORTANT: Set env vars BEFORE any imports from src/ directory
-// xdg-basedir reads env vars at import time, so we must set these first
+// Core resolves XDG directories from env vars at import time, so we must set these first
 import os from "os"
 import path from "path"
 import fs from "fs/promises"
