@@ -1,7 +1,8 @@
 import { TaskMessage } from "@apexo/tui/component/task-message"
-import type { ScrollBoxRenderable } from "@opentui/core"
+import { createTaskPoller } from "@apexo/sdk/v2/task-polling"
+import { CliRenderEvents, type ScrollBoxRenderable } from "@opentui/core"
 /** @jsxImportSource @opentui/solid */
-import { useKeyboard } from "@opentui/solid"
+import { useKeyboard, useRenderer } from "@opentui/solid"
 import { createEffect, createSignal, createMemo, For, onCleanup, Show, untrack } from "solid-js"
 import { createStore, reconcile } from "solid-js/store"
 import {
@@ -25,6 +26,8 @@ export function RunTasksBody(props: {
   onClose: () => void
 }) {
   const [messaging, setMessaging] = createSignal(false)
+  const renderer = useRenderer()
+  let focused = true
   const menu = createFooterMenuState({
     count: () => props.tasks().length,
     limit: 6,
@@ -54,8 +57,7 @@ export function RunTasksBody(props: {
     if (!id || !target || !actions) return
     const abort = new AbortController()
     cancelSignal = abort.signal
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const refresh = async () => {
+    const poll = async () => {
       await actions
         .get(target, AbortSignal.any([abort.signal, AbortSignal.timeout(10_000)]))
         .then((detail) => {
@@ -67,14 +69,24 @@ export function RunTasksBody(props: {
         .catch((error: unknown) => {
           if (!abort.signal.aborted) setState("error", error instanceof Error ? error.message : String(error))
         })
-        .finally(() => {
-          if (!abort.signal.aborted) timer = setTimeout(refresh, 2_000)
-        })
     }
-    void untrack(refresh)
+    const poller = createTaskPoller({ poll, delay: () => (focused ? 2_000 : undefined) })
+    const focus = () => {
+      focused = true
+      void poller.refresh(true)
+    }
+    const blur = () => {
+      focused = false
+      poller.reschedule()
+    }
+    renderer.on(CliRenderEvents.FOCUS, focus)
+    renderer.on(CliRenderEvents.BLUR, blur)
+    void untrack(() => poller.refresh())
     onCleanup(() => {
       abort.abort()
-      clearTimeout(timer)
+      poller.close()
+      renderer.off(CliRenderEvents.FOCUS, focus)
+      renderer.off(CliRenderEvents.BLUR, blur)
     })
   })
   useKeyboard((key) => {

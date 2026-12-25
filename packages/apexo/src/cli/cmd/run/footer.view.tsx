@@ -21,7 +21,8 @@ import { StatusLine } from "@apexo/schema/status-line"
 // All state comes from the parent RunFooter through SolidJS signals.
 // The view itself is stateless except for derived memos.
 /** @jsxImportSource @opentui/solid */
-import { useTerminalDimensions } from "@opentui/solid"
+import { useRenderer, useTerminalDimensions } from "@opentui/solid"
+import { CliRenderEvents } from "@opentui/core"
 import { MemoryReview } from "@apexo/tui/component/memory-review"
 import { MemoryOperations } from "@apexo/tui/component/memory-operations"
 import { MemoryWork } from "@apexo/tui/component/memory-work"
@@ -313,6 +314,16 @@ export function RunFooterView(props: RunFooterViewProps) {
       ) ?? "",
   )
   const busy = createMemo(() => props.state().phase === "running")
+  const renderer = useRenderer()
+  createEffect(() => props.taskActions?.activity?.(busy(), selectingTasks()))
+  const taskFocus = () => props.taskActions?.focus?.(true)
+  const taskBlur = () => props.taskActions?.focus?.(false)
+  renderer.on(CliRenderEvents.FOCUS, taskFocus)
+  renderer.on(CliRenderEvents.BLUR, taskBlur)
+  onCleanup(() => {
+    renderer.off(CliRenderEvents.FOCUS, taskFocus)
+    renderer.off(CliRenderEvents.BLUR, taskBlur)
+  })
   const armed = createMemo(() => props.state().interrupt > 0)
   const exiting = createMemo(() => props.state().exit > 0)
   const queue = createMemo(() => props.state().queue)

@@ -1,5 +1,6 @@
-import { createEffect, For, onCleanup, Show, untrack } from "solid-js"
+import { createEffect, For, on, onCleanup, Show, untrack } from "solid-js"
 import { createStore, reconcile } from "solid-js/store"
+import { createTaskPoller, taskPollDelay } from "@apexo/sdk/v2/task-polling"
 import {
   taskActions,
   taskKey,
@@ -18,11 +19,13 @@ import { Tooltip } from "@apexo/ui/tooltip"
 import { useDialog } from "@apexo/ui/context/dialog"
 import { useLanguage } from "@/context/language"
 import { useSDK } from "@/context/sdk"
+import { useSync } from "@/context/sync"
 import { useCommand } from "@/context/command"
 import { restoreSession, restorationMessage, SessionRestorationError } from "@/utils/session-restore"
 
 export function createSessionTasks(sessionID: () => string | undefined) {
   const sdk = useSDK()
+  const sync = useSync()
   const language = useLanguage()
   const dialog = useDialog()
   const [state, setState] = createStore({
@@ -34,11 +37,13 @@ export function createSessionTasks(sessionID: () => string | undefined) {
     actionError: "",
     restorationNotice: "",
     loaded: false,
+    opened: false,
     native: false,
     issues: [] as ("tasks" | "processes" | "schedules")[],
     waitResult: undefined as "waiting" | "timedOut" | "settled" | undefined,
   })
-  let refresh = async () => {}
+  let refresh = async (_afterCurrent = false) => {}
+  let reschedule = () => {}
   let cancel = async (_target: TaskTarget) => {}
   let wait = async (_target: TaskTarget) => {}
   let changeSchedule = async (_target: TaskTarget, _action: "pause" | "resume" | "delete") => {}
@@ -63,15 +68,9 @@ export function createSessionTasks(sessionID: () => string | undefined) {
     if (!id) return
     const abort = new AbortController()
     const actions = taskActions(scope.client, id, scope.protocol)
-    let timer: ReturnType<typeof setTimeout> | undefined
     let revision = 0
     let failures = 0
-    const scheduleRefresh = () => {
-      if (abort.signal.aborted) return
-      if (typeof document !== "undefined" && document.hidden) return
-      const delay = failures === 0 ? 2_000 : Math.min(15_000, 2_000 * 2 ** Math.min(failures, 3))
-      timer = setTimeout(refresh, delay)
-    }
+    const working = () => sync().data.session_working(id)
     const errorText = (error: unknown) =>
       error instanceof SessionRestorationError
         ? language.t("session.restore.failed")
@@ -84,9 +83,8 @@ export function createSessionTasks(sessionID: () => string | undefined) {
               : error instanceof Error
                 ? error.message
                 : String(error)
-    refresh = async () => {
-      const current = ++revision
-      clearTimeout(timer)
+    const poll = async () => {
+      const current = revision
       const signal = AbortSignal.any([abort.signal, AbortSignal.timeout(10_000)])
       await actions
         .list(signal)
@@ -114,17 +112,35 @@ export function createSessionTasks(sessionID: () => string | undefined) {
           failures += 1
           setState("error", errorText(error))
         })
-        .finally(() => {
-          if (!abort.signal.aborted && current === revision) scheduleRefresh()
-        })
     }
+    const poller = createTaskPoller({
+      poll,
+      delay: () =>
+        abort.signal.aborted || (typeof document !== "undefined" && document.hidden)
+          ? undefined
+          : taskPollDelay({ items: state.items, working: working(), opened: state.opened, failures }),
+    })
+    refresh = (afterCurrent = false) => {
+      if (afterCurrent) revision += 1
+      return poller.refresh(afterCurrent)
+    }
+    reschedule = poller.reschedule
+    createEffect(
+      on(
+        working,
+        () => {
+          if (typeof document === "undefined" || !document.hidden) void refresh(true)
+        },
+        { defer: true },
+      ),
+    )
     cancel = async (target) => {
       if (abort.signal.aborted || state.pending) return
       setState({ pending: taskKey(target), actionError: "" })
       await actions
         .cancel(target, abort.signal)
         .then(() => {
-          if (!abort.signal.aborted) return refresh()
+          if (!abort.signal.aborted) return refresh(true)
         })
         .catch((error: unknown) => {
           if (!abort.signal.aborted) setState("actionError", errorText(error))
@@ -147,7 +163,7 @@ export function createSessionTasks(sessionID: () => string | undefined) {
             setState("detail", reconcile(result.detail))
             setState("waitResult", result.timedOut ? "timedOut" : "settled")
           }
-          await refresh()
+          await refresh(true)
         })
         .catch((error: unknown) => {
           if (!abort.signal.aborted && !waiting.signal.aborted)
@@ -165,7 +181,7 @@ export function createSessionTasks(sessionID: () => string | undefined) {
         .then(async (detail) => {
           if (abort.signal.aborted) return
           setState("detail", reconcile(detail))
-          await refresh()
+          await refresh(true)
         })
         .catch((error: unknown) => {
           if (!abort.signal.aborted) setState("actionError", errorText(error))
@@ -182,7 +198,7 @@ export function createSessionTasks(sessionID: () => string | undefined) {
           if (abort.signal.aborted) return
           const key = restorationMessage(result)
           if (result) setState("restorationNotice", language.t(key ?? "session.restore.done"))
-          await refresh()
+          await refresh(true)
         })
         .catch((error: unknown) => {
           if (!abort.signal.aborted) setState("actionError", errorText(error))
@@ -194,19 +210,20 @@ export function createSessionTasks(sessionID: () => string | undefined) {
     const onVisibility = () => {
       if (typeof document === "undefined") return
       if (document.hidden) {
-        clearTimeout(timer)
+        reschedule()
         return
       }
       failures = 0
-      void refresh()
+      void refresh(true)
     }
     if (typeof document !== "undefined") document.addEventListener("visibilitychange", onVisibility)
-    void untrack(refresh)
+    void untrack(() => refresh())
     onCleanup(() => {
       if (typeof document !== "undefined") document.removeEventListener("visibilitychange", onVisibility)
       abort.abort()
-      clearTimeout(timer)
+      poller.close()
       refresh = async () => {}
+      reschedule = () => {}
       cancel = async () => {}
       wait = async () => {}
       changeSchedule = async () => {}
@@ -222,13 +239,22 @@ export function createSessionTasks(sessionID: () => string | undefined) {
     needsAttention: () => taskListNeedsAttention(state),
     open() {
       if (!sessionID()) return
-      if (state.error || state.issues.length) void refresh()
       dialog.show(() => <BackgroundTasksDialog tasks={tasks} />)
+    },
+    setOpened(opened: boolean) {
+      setState("opened", opened)
+      if (opened) {
+        void refresh()
+        return
+      }
+      stopWaiting()
+      setState({ selected: undefined, detail: undefined, waitResult: undefined })
+      reschedule()
     },
     select(target?: TaskTarget) {
       stopWaiting()
       setState({ selected: target ? taskKey(target) : undefined, detail: undefined, waitResult: undefined })
-      void refresh()
+      void refresh(true)
     },
     cancel: (target: TaskTarget) => cancel(target),
     wait: (target: TaskTarget) => wait(target),
@@ -320,7 +346,8 @@ function BackgroundTasksDialog(props: { tasks: ReturnType<typeof createSessionTa
     scheduler: "tasks.scheduler",
     task: "tasks.subagent",
   } as const
-  onCleanup(() => props.tasks.select())
+  props.tasks.setOpened(true)
+  onCleanup(() => props.tasks.setOpened(false))
   return (
     <Dialog
       title={language.t("tasks.title")}

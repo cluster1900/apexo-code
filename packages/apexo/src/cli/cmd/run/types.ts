@@ -134,6 +134,8 @@ export type RunModeActions = {
 }
 
 export type RunTaskActions = {
+  activity?: (working: boolean, opened: boolean) => void
+  focus?: (focused: boolean) => void
   messageDraft?: (
     target: import("@apexo/tui/util/session-tasks").TaskItem,
   ) => ReturnType<typeof import("@apexo/sdk/v2/task-message").taskMessageDraft>

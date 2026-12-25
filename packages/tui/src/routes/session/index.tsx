@@ -58,7 +58,7 @@ import { DialogConfirm } from "../../ui/dialog-confirm"
 import { DialogTimeline } from "./dialog-timeline"
 import { DialogForkFromTimeline } from "./dialog-fork-from-timeline"
 import { DialogSessionRename } from "../../component/dialog-session-rename"
-import { DialogTasks, TaskStatus } from "../../component/dialog-tasks"
+import { createSessionTasks, DialogTasks, TaskStatus } from "../../component/dialog-tasks"
 import { MemoryCaptureNotifications } from "../../component/memory-capture-notifications"
 import { Sidebar } from "./sidebar"
 import { SubagentFooter } from "./subagent-footer.tsx"
@@ -169,6 +169,10 @@ export function Session() {
   const route = useRouteData("session")
   const { navigate } = useRoute()
   const sync = useSync()
+  const tasks = createSessionTasks(
+    () => route.sessionID,
+    () => (sync.data.session_status[route.sessionID]?.type ?? "idle") !== "idle",
+  )
   const event = useEvent()
   const project = useProject()
   const paths = useTuiPaths()
@@ -606,7 +610,7 @@ export function Session() {
       value: "session.tasks",
       category: "Session",
       slash: { name: "tasks" },
-      run: () => dialog.replace(() => <DialogTasks sessionID={route.sessionID} />),
+      run: () => dialog.replace(() => <DialogTasks sessionID={route.sessionID} tasks={tasks} />),
     },
     {
       title: "Rename session",
@@ -1410,7 +1414,7 @@ export function Session() {
                 </For>
               </scrollbox>
               <box flexShrink={0}>
-                <TaskStatus sessionID={() => route.sessionID} />
+                <TaskStatus sessionID={() => route.sessionID} tasks={tasks} />
                 <MemoryCaptureNotifications sessionID={() => route.sessionID} />
                 <Show when={elicitation()} keyed>
                   {(request) => (

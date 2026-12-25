@@ -5,3 +5,7 @@
 **Cause and fix.** The compact composer only shows a direct Tasks button when work needs attention. The fixture now opens Tasks through the shared More menu helper on navigation and sets the fixture locale for its English assertions. The running-task check still exercises reopening from the direct button.
 
 **Verification.** After the change, `bun script/grok-task-message-ui.mjs browser --completed` and `bun script/grok-task-message-ui.mjs browser` both passed. Each verified steer, queue and interject delivery. The running case also verified cancellation and navigation to an empty session.
+
+## Polling benchmark with the compact composer
+
+The browser benchmark also waited for the direct Tasks button on a newly created empty session. It now opens the idle manager through More and still uses the direct button after switching to a session with running work. With both changes present, `bun script/grok-task-polling-counts.mjs browser --verify` in `packages/apexo` recorded 0, 12 and 0 list requests in consecutive eight-second windows with the idle manager closed, open and closed again. It observed 12 requests after switching to an active session and zero while hidden. `bun script/grok-native-task-ui.mjs browser` passed eight checks and `bun script/grok-native-scheduler-ui.mjs browser --restoration` passed four.

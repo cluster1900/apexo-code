@@ -1,8 +1,9 @@
 import { taskMessageDraft } from "@apexo/sdk/v2/task-message"
+import { createTaskPoller, taskPollDelay } from "@apexo/sdk/v2/task-polling"
 import { TaskMessage } from "./task-message"
-import type { ScrollBoxRenderable } from "@opentui/core"
+import { CliRenderEvents, type ScrollBoxRenderable } from "@opentui/core"
 import { useBindings } from "../keymap"
-import { createEffect, createSignal, For, onCleanup, Show, untrack } from "solid-js"
+import { createEffect, createSignal, For, on, onCleanup, Show, untrack } from "solid-js"
 import { createStore, reconcile } from "solid-js/store"
 import {
   taskActions,
@@ -13,14 +14,15 @@ import {
   processLines,
   scheduleLines,
 } from "../util/session-tasks"
-import { useTerminalDimensions } from "@opentui/solid"
+import { useRenderer, useTerminalDimensions } from "@opentui/solid"
 import { useSDK } from "../context/sdk"
 import { useTheme } from "../context/theme"
 import { DialogSelect, type DialogSelectProps } from "../ui/dialog-select"
 import { useDialog } from "../ui/dialog"
 
-function createTasks(sessionID: () => string | undefined) {
+export function createSessionTasks(sessionID: () => string | undefined, working: () => boolean = () => false) {
   const sdk = useSDK()
+  const renderer = useRenderer()
   const [state, setState] = createStore({
     items: [] as TaskItem[],
     selected: undefined as string | undefined,
@@ -30,10 +32,14 @@ function createTasks(sessionID: () => string | undefined) {
     pending: false,
     native: false,
     loaded: false,
+    opened: false,
     issues: [] as ("tasks" | "processes" | "schedules")[],
     waitResult: "",
   })
-  let refresh = async () => {}
+  let refresh = async (_afterCurrent = false) => {}
+  let reschedule = () => {}
+  let focused = true
+  let panel: AbortController | undefined
   let cancel = async (_target: TaskTarget) => {}
   let wait = async (_target: TaskTarget) => {}
   let changeSchedule = async (_target: TaskTarget, _action: "pause" | "resume" | "delete") => {}
@@ -59,11 +65,9 @@ function createTasks(sessionID: () => string | undefined) {
       () => id,
       async () => (await sdk.transport()).kind,
     )
-    let timer: ReturnType<typeof setTimeout> | undefined
     let revision = 0
-    refresh = async () => {
-      const current = ++revision
-      clearTimeout(timer)
+    const poll = async () => {
+      const current = revision
       const signal = AbortSignal.any([abort.signal, AbortSignal.timeout(10_000)])
       await actions
         .list(signal)
@@ -79,38 +83,82 @@ function createTasks(sessionID: () => string | undefined) {
             setState({ selected: undefined, detail: undefined })
             return
           }
-          const detail = await actions.get(target, signal)
-          if (!abort.signal.aborted && current === revision && state.selected === selected)
+          const lifetime = panel
+          if (!lifetime || lifetime.signal.aborted) return
+          const detail = await actions
+            .get(target, AbortSignal.any([signal, lifetime.signal]))
+            .catch((error: unknown) => {
+              if (!lifetime.signal.aborted) throw error
+            })
+          if (
+            detail &&
+            !abort.signal.aborted &&
+            !lifetime.signal.aborted &&
+            current === revision &&
+            state.selected === selected
+          )
             setState("detail", reconcile(detail))
         })
         .catch((error: unknown) => {
           if (!abort.signal.aborted && current === revision)
             setState("error", error instanceof Error ? error.message : String(error))
         })
-        .finally(() => {
-          if (!abort.signal.aborted && current === revision) timer = setTimeout(refresh, 2_000)
-        })
     }
+    const poller = createTaskPoller({
+      poll,
+      delay: () =>
+        abort.signal.aborted || !focused
+          ? undefined
+          : taskPollDelay({
+              items: state.items,
+              working: working() || !!state.error || state.issues.some((issue) => issue !== "schedules"),
+              opened: state.opened,
+            }),
+    })
+    refresh = (afterCurrent = false) => {
+      if (afterCurrent) revision += 1
+      return poller.refresh(afterCurrent)
+    }
+    reschedule = poller.reschedule
+    createEffect(
+      on(
+        working,
+        () => {
+          if (focused) void refresh(true)
+        },
+        { defer: true },
+      ),
+    )
     cancel = async (target) => {
-      if (abort.signal.aborted || state.pending) return
+      const lifetime = panel
+      if (abort.signal.aborted || !lifetime || lifetime.signal.aborted || state.pending) return
+      const signal = AbortSignal.any([abort.signal, lifetime.signal])
       setState({ pending: true, actionError: "" })
       await actions
-        .cancel(target, abort.signal)
+        .cancel(target, signal)
         .then(() => {
-          if (!abort.signal.aborted) return refresh()
+          if (!signal.aborted) return refresh(true)
         })
         .catch((error: unknown) => {
-          if (!abort.signal.aborted) setState("actionError", error instanceof Error ? error.message : String(error))
+          if (!signal.aborted) setState("actionError", error instanceof Error ? error.message : String(error))
         })
         .finally(() => {
-          if (!abort.signal.aborted) setState("pending", false)
+          if (!signal.aborted) setState("pending", false)
         })
     }
     wait = async (target) => {
-      if (abort.signal.aborted || state.pending || target.source !== "native-process") return
+      const lifetime = panel
+      if (
+        abort.signal.aborted ||
+        !lifetime ||
+        lifetime.signal.aborted ||
+        state.pending ||
+        target.source !== "native-process"
+      )
+        return
       const waiting = new AbortController()
       stopWaiting = () => waiting.abort()
-      const signal = AbortSignal.any([abort.signal, waiting.signal, AbortSignal.timeout(15_000)])
+      const signal = AbortSignal.any([abort.signal, lifetime.signal, waiting.signal, AbortSignal.timeout(15_000)])
       setState({ pending: true, actionError: "", waitResult: "Waiting up to 10 seconds…" })
       await actions
         .wait(target, signal)
@@ -123,7 +171,7 @@ function createTasks(sessionID: () => string | undefined) {
                 ? "The wait ended; the process is still running."
                 : "The process has finished.",
             })
-          await refresh()
+          await refresh(true)
         })
         .catch((error: unknown) => {
           if (!signal.aborted)
@@ -133,46 +181,87 @@ function createTasks(sessionID: () => string | undefined) {
             })
         })
         .finally(() => {
-          if (!abort.signal.aborted) setState("pending", false)
+          if (!abort.signal.aborted && !lifetime.signal.aborted) setState("pending", false)
         })
     }
     changeSchedule = async (target, action) => {
-      if (abort.signal.aborted || state.pending) return
+      const lifetime = panel
+      if (abort.signal.aborted || !lifetime || lifetime.signal.aborted || state.pending) return
+      const signal = AbortSignal.any([abort.signal, lifetime.signal])
       setState({ pending: true, actionError: "" })
       await actions
-        .changeSchedule(target, action, abort.signal)
+        .changeSchedule(target, action, signal)
         .then(async (detail) => {
-          if (!abort.signal.aborted) {
+          if (!signal.aborted) {
             setState("detail", reconcile(detail))
-            await refresh()
+            await refresh(true)
           }
         })
         .catch((error: unknown) => {
-          if (!abort.signal.aborted)
+          if (!signal.aborted)
             setState("actionError", error instanceof Error ? error.message : "The schedule request failed")
         })
         .finally(() => {
-          if (!abort.signal.aborted) setState("pending", false)
+          if (!signal.aborted) setState("pending", false)
         })
     }
-    void untrack(refresh)
+    void untrack(() => refresh())
     onCleanup(() => {
       abort.abort()
-      clearTimeout(timer)
+      poller.close()
       refresh = async () => {}
+      reschedule = () => {}
       cancel = async () => {}
       wait = async () => {}
       changeSchedule = async () => {}
       stopWaiting()
     })
   })
+  const focus = () => {
+    focused = true
+    void refresh(true)
+  }
+  const blur = () => {
+    focused = false
+    reschedule()
+  }
+  renderer.on(CliRenderEvents.FOCUS, focus)
+  renderer.on(CliRenderEvents.BLUR, blur)
+  onCleanup(() => {
+    renderer.off(CliRenderEvents.FOCUS, focus)
+    renderer.off(CliRenderEvents.BLUR, blur)
+    panel?.abort()
+  })
   return {
     state,
+    openDialog() {
+      // The list belongs to the Session. Pending dialog actions still belong to the dialog.
+      panel?.abort()
+      const lifetime = new AbortController()
+      panel = lifetime
+      setState("opened", true)
+      void refresh()
+      return () => {
+        lifetime.abort()
+        if (panel !== lifetime) return
+        panel = undefined
+        stopWaiting()
+        setState({
+          opened: false,
+          selected: undefined,
+          detail: undefined,
+          pending: false,
+          actionError: "",
+          waitResult: "",
+        })
+        reschedule()
+      }
+    },
     select(id: string) {
       if (id === state.selected) return
       stopWaiting()
       setState({ selected: id, detail: undefined, waitResult: "" })
-      void refresh()
+      void refresh(true)
     },
     cancel: (key: string) => {
       const target = state.items.find((item) => item.key === key)
@@ -190,14 +279,20 @@ function createTasks(sessionID: () => string | undefined) {
   }
 }
 
-export function TaskStatus(props: { sessionID: () => string | undefined }) {
-  const tasks = createTasks(props.sessionID)
+export function TaskStatus(props: {
+  sessionID: () => string | undefined
+  tasks?: ReturnType<typeof createSessionTasks>
+}) {
+  const tasks = props.tasks ?? createSessionTasks(props.sessionID)
   const theme = useTheme()
   const dialog = useDialog()
   return (
     <Show when={props.sessionID()}>
       {(id) => (
-        <text fg={theme.theme.textMuted} onMouseUp={() => dialog.replace(() => <DialogTasks sessionID={id()} />)}>
+        <text
+          fg={theme.theme.textMuted}
+          onMouseUp={() => dialog.replace(() => <DialogTasks sessionID={id()} tasks={tasks} />)}
+        >
           /tasks{" "}
           {tasks.state.error || tasks.state.issues.some((issue) => issue !== "schedules")
             ? "?"
@@ -212,10 +307,11 @@ export function TaskStatus(props: { sessionID: () => string | undefined }) {
   )
 }
 
-export function DialogTasks(props: { sessionID: string }) {
+export function DialogTasks(props: { sessionID: string; tasks?: ReturnType<typeof createSessionTasks> }) {
   const sdk = useSDK()
   const [messaging, setMessaging] = createSignal(false)
-  const tasks = createTasks(() => props.sessionID)
+  const tasks = props.tasks ?? createSessionTasks(() => props.sessionID)
+  onCleanup(tasks.openDialog())
   createEffect(() => {
     props.sessionID
     tasks.state.detail?.id
