@@ -1,3 +1,4 @@
+import { openComposerAction } from "./grok-composer-actions.mjs"
 // Actual Electron window, preload and sidecar with isolated settings.
 import assert from "node:assert/strict"
 import { mkdir, readFile, writeFile } from "node:fs/promises"
@@ -130,8 +131,8 @@ try {
     ),
   )
   await command("reload")
-  await command("wait", '[data-action="session-goal"]')
-  await click('[data-action="session-goal"]')
+  await command("wait", '[data-action="composer-more"]')
+  await openComposerAction(command, "goal")
   await command("wait", '[data-field="goal-objective"]')
   assert.equal(control.calls.length, 0)
   await command("fill", '[data-field="goal-objective"]', "NATIVE_GOAL verify all requirements")
@@ -143,7 +144,7 @@ try {
   await poll(async () => (await text()).includes("Active"), "native goal active")
   checks.push("native-window-empty-session-start")
   await command("press", "Escape")
-  await click('[data-action="session-goal"]')
+  await openComposerAction(command, "goal")
   await click('[data-action="goal-pause"]')
   await poll(async () => (await text()).includes("Paused by you"), "native paused")
   control.hold.resolve()
@@ -154,8 +155,8 @@ try {
   await command("press", "Escape")
   await command("eval", 'localStorage.setItem("apexo.global.dat:language",JSON.stringify({locale:"zh"}))')
   await command("reload")
-  await command("wait", '[data-action="session-goal"]')
-  await click('[data-action="session-goal"]')
+  await command("wait", '[data-action="composer-more"]')
+  await openComposerAction(command, "goal")
   await poll(async () => (await text()).includes("已验证完成"), "native Chinese status")
   assert.match(await command("get", "text", '[data-component="goal-verification"]'), /3\/3/)
   if (!process.argv.includes("--report-diagnostic")) {

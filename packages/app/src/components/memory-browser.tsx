@@ -93,17 +93,6 @@ export function createSessionMemory(sessionID: () => string | undefined) {
   return { available, open, review, work, command: memoryCommand, native: () => true }
 }
 
-export function MemoryButton(props: { memory: ReturnType<typeof createSessionMemory> }) {
-  const language = useLanguage()
-  return (
-    <Show when={props.memory.available()}>
-      <Button data-action="session-memory" size="small" variant="ghost" onClick={props.memory.open}>
-        {language.t("memory.title")}
-      </Button>
-    </Show>
-  )
-}
-
 function MemoryBrowser(props: { sessionID: string; active?: () => boolean }) {
   const dialog = useDialog()
   const sdk = useSDK()

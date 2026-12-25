@@ -6,6 +6,8 @@ Each record must include: a stable ID, affected scope, observed vs. expected beh
 
 | Category       | Record                                                                                          | Status                        | Verified Occurrences |
 | -------------- | ----------------------------------------------------------------------------------------------- | ----------------------------- | -------------------- |
+| UI | [MCP picker trigger](ui/mcp-picker-trigger.md) | Fixed. App unit and browser attachment checks passed | 1 |
+| Test fixtures | [Idle task menu](test-fixtures/idle-task-menu.md) | Fixed. Completed and running task message checks passed | 1 |
 | UI | [Desktop menu key order](ui/desktop-key-order.md) | Fixed. Native placeholders checked across 62 locales | 1 |
 | Test fixtures | [Media object reads](test-fixtures/media-object-reads.md) | Fixed false download counts. Original extra request unidentified | 1 |
 | Test fixtures | [V2 HTTP listener](test-fixtures/child-placement-loopback.md) | Loopback ambiguity fixed. Media responder unknown. All 19 focused cases passed | 1 per observation |

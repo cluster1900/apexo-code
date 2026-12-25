@@ -7,6 +7,7 @@ import { pathToFileURL } from "node:url"
 import { promisify } from "node:util"
 import { poll, deadline } from "./grok-shell-fixture.mjs"
 import { startTaskMessageUiFixture } from "./grok-task-message-ui-fixture.mjs"
+import { openComposerAction, setComposerFixtureLocale } from "./grok-composer-actions.mjs"
 const kind = process.argv[2] ?? "browser"
 const completed = process.argv.includes("--completed")
 const fixture = await startTaskMessageUiFixture({ completed })
@@ -164,8 +165,8 @@ try {
       )
       await command("reload")
     } else await command("open", `${browserUrl}${route}`)
-    await command("wait", '[data-action="session-tasks"]')
-    await command("click", '[data-action="session-tasks"]')
+    await setComposerFixtureLocale(command, kind)
+    await openComposerAction(command, "tasks")
   }
   for (const delivery of ["steer", "queue", "interject"]) {
     const run = await fixture.launch(delivery)

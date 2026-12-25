@@ -1,3 +1,4 @@
+import { openComposerAction } from "./grok-composer-actions.mjs"
 import assert from "node:assert/strict"
 import { execFile } from "node:child_process"
 import { readFile, writeFile } from "node:fs/promises"
@@ -101,8 +102,8 @@ const waitText = (value) => poll(async () => (await text()).includes(value), val
 const url = `http://127.0.0.1:${server.address().port}/${Buffer.from(runtime.directory).toString("base64url")}/session/${session.id}`
 try {
   await command("open", url)
-  await command("wait", '[data-action="session-goal"]')
-  await command("click", '[data-action="session-goal"]')
+  await command("wait", '[data-action="composer-more"]')
+  await openComposerAction(command, "goal")
   await command("wait", '[data-field="goal-objective"]')
   assert.equal(control.calls.length, 0)
   assert.equal(await runtime.api(root), null)
@@ -122,7 +123,7 @@ try {
   checks.push("budget-validation-and-empty-session-start")
   await command("press", "Escape")
   assert.equal((await runtime.api(root)).status, "active")
-  await command("click", '[data-action="session-goal"]')
+  await openComposerAction(command, "goal")
   await waitText("Active")
   checks.push("closing-and-reopening-does-not-pause-or-duplicate-goal")
   await command("press", "Escape")
@@ -221,8 +222,8 @@ try {
   await command("press", "Escape")
   await command("eval", 'localStorage.setItem("apexo.global.dat:language",JSON.stringify({locale:"zh"}))')
   await command("reload")
-  await command("wait", '[data-action="session-goal"]')
-  await command("click", '[data-action="session-goal"]')
+  await command("wait", '[data-action="composer-more"]')
+  await openComposerAction(command, "goal")
   await waitText("Token 预算已耗尽")
   assert.match(await text(), /已用 Token：240/)
   await command("click", '[data-action="goal-reports-open"]')

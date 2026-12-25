@@ -36,17 +36,6 @@ export function createSessionGoal(sessionID: () => string | undefined, selection
   return { available: () => !!sessionID(), open, show }
 }
 
-export function GoalButton(props: { goal: ReturnType<typeof createSessionGoal> }) {
-  const language = useLanguage()
-  return (
-    <Show when={props.goal.available()}>
-      <Button data-action="session-goal" size="small" variant="ghost" onClick={props.goal.open}>
-        {language.t("goal.title")}
-      </Button>
-    </Show>
-  )
-}
-
 export function SessionGoalDialog(props: { sessionID: string; objective?: string; selection?: GoalStart }) {
   const sdk = useSDK()()
   const api = Promise.resolve(sdk.client.v2.goal)
@@ -167,7 +156,10 @@ export function SessionGoalDialog(props: { sessionID: string; objective?: string
   }
   return (
     <Dialog title={language.t("goal.title")} size="large" fit>
-      <div data-component="session-goal" class="flex flex-1 flex-col gap-4 px-6 pt-2 pb-6 min-h-0 max-h-[75vh] overflow-y-auto">
+      <div
+        data-component="session-goal"
+        class="flex flex-1 flex-col gap-4 px-6 pt-2 pb-6 min-h-0 max-h-[75vh] overflow-y-auto"
+      >
         <Show when={state.error}>
           <p role="alert" class="text-text-critical-base">
             {language.t("goal.error")}

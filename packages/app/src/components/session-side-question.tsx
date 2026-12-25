@@ -1,8 +1,6 @@
 import type { ImageAttachmentPart } from "@/context/prompt"
 import type { SideQuestionInput } from "@apexo/sdk/v2/client"
 import { blobDataUrl } from "@/utils/draft-store"
-import { Show } from "solid-js"
-import { Button } from "@apexo/ui/button"
 import { useDialog } from "@apexo/ui/context/dialog"
 import { useCommand } from "@/context/command"
 import { useLanguage } from "@/context/language"
@@ -36,14 +34,4 @@ export function createSessionSideQuestion(sessionID: () => string | undefined) {
     },
   ])
   return { available: () => !!sessionID(), open }
-}
-export function SideQuestionButton(props: { sideQuestion: ReturnType<typeof createSessionSideQuestion> }) {
-  const language = useLanguage()
-  return (
-    <Show when={props.sideQuestion.available()}>
-      <Button data-action="session-btw" size="small" variant="ghost" onClick={() => void props.sideQuestion.open()}>
-        {language.t("btw.title")}
-      </Button>
-    </Show>
-  )
 }

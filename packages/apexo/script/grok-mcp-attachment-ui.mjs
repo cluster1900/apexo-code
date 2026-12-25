@@ -1,3 +1,4 @@
+import { openComposerAction, setComposerFixtureLocale } from "./grok-composer-actions.mjs"
 import assert from "node:assert/strict"
 import { execFile, spawn } from "node:child_process"
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises"
@@ -159,12 +160,16 @@ try {
     )
     await command("reload")
   } else await command("open", url)
-  await command("wait", '[data-action="mcp-resources"]')
-  assert.equal((await fixture.events()).filter((row) => ["list", "read", "templates"].includes(row.event)).length, 0)
+  await setComposerFixtureLocale(command, kind)
+  await command("wait", '[data-action="composer-more"]')
+  // The directory-level @ catalog already lists resources during session bootstrap.
+  // Opening the session picker is still explicit; reads and template enumeration are passive until then.
+  assert.equal((await fixture.events()).filter((row) => ["read", "templates"].includes(row.event)).length, 0)
+  assert.ok(!(await fixture.records()).some((row) => row.path.includes("/mcp/attachment")))
   assert.equal(runtime.calls.length, 0)
-  checks.push("passive-composer-zero-catalog-read-model-work")
+  checks.push("passive-composer-no-resource-read-template-or-model-work")
   const picker = '[data-component="mcp-resource-picker"]'
-  await command("click", '[data-action="mcp-resources"]')
+  await openComposerAction(command, "mcpResources")
   await command("wait", `${picker} [data-action="mcp-resource-attach"]`)
   await command("wait", "--fn", `!document.querySelector('${picker} [data-action="mcp-resources-refresh"]').disabled`)
   assert.ok((await command("get", "text", picker)).includes("Named note"))
@@ -207,7 +212,11 @@ try {
   assert.equal(runtime.calls.length, 0)
   checks.push("explicit-cancel-joins-local-owner-no-model-work")
   await command("press", "Escape")
-  await command("wait", "--fn", "!!document.querySelector('[data-action=\"prompt-submit\"]') && !document.querySelector('[data-action=\"prompt-submit\"]').disabled")
+  await command(
+    "wait",
+    "--fn",
+    "!!document.querySelector('[data-action=\"prompt-submit\"]') && !document.querySelector('[data-action=\"prompt-submit\"]').disabled",
+  )
   await command("click", '[data-action="prompt-submit"]')
   await poll(
     () =>

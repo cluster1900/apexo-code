@@ -1224,7 +1224,10 @@ export default function LegacyLayout(props: ParentProps) {
     const run = ++dialogRun
     void import("@/components/dialog-help-v2").then((module) => {
       if (dialogDead || dialogRun !== run) return
-      dialog.show(() => <module.DialogHelpV2 />)
+      const feedback = command.options.some((option) => option.id === "session.feedback" && !option.disabled)
+      dialog.show(() => (
+        <module.DialogHelpV2 feedback={feedback ? () => command.trigger("session.feedback") : undefined} />
+      ))
     })
   }
 
@@ -1494,6 +1497,15 @@ export default function LegacyLayout(props: ParentProps) {
       if (dialogDead || dialogRun !== run) return
       dialog.show(() => <x.DialogEditProject server={conn} project={project} />)
     })
+  }
+
+  const projectHooksAvailable = (project: LocalProject) =>
+    !!params.id &&
+    pathKey(currentProject()?.worktree ?? "") === pathKey(project.worktree) &&
+    command.options.some((option) => option.id === "session.hooks" && !option.disabled)
+
+  const openProjectHooks = (project: LocalProject) => {
+    if (projectHooksAvailable(project)) command.trigger("session.hooks")
   }
 
   function chooseProject() {
@@ -2043,6 +2055,8 @@ export default function LegacyLayout(props: ParentProps) {
     openSidebar: () => layout.sidebar.open(),
     closeProject,
     showEditProjectDialog: (proj) => showEditProjectDialog(server.current!, proj),
+    projectHooksAvailable,
+    openProjectHooks,
     toggleProjectWorkspaces,
     workspacesEnabled: (project) => project.vcs === "git" && layout.sidebar.workspaces(project.worktree)(),
     workspaceIds,
@@ -2194,6 +2208,11 @@ export default function LegacyLayout(props: ParentProps) {
                         >
                           <DropdownMenu.ItemLabel>{language.t("common.edit")}</DropdownMenu.ItemLabel>
                         </DropdownMenu.Item>
+                        <Show when={projectHooksAvailable(project)}>
+                          <DropdownMenu.Item data-action="project-hooks" onSelect={() => openProjectHooks(project)}>
+                            <DropdownMenu.ItemLabel>{language.t("hooks.title")}</DropdownMenu.ItemLabel>
+                          </DropdownMenu.Item>
+                        </Show>
                         <DropdownMenu.Item
                           data-action="project-workspaces-toggle"
                           data-project={slug()}

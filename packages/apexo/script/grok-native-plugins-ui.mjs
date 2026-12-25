@@ -253,7 +253,7 @@ try {
     )
     await command("reload")
   } else await command("open", url)
-  await command("wait", '[data-action="session-hooks"]')
+  await command("wait", '[data-action="composer-more"]')
   await command("press", `${mod}+,`)
   await command("find", "role", "tab", "click", "--name", "Plugins", "--exact")
   await command("wait", '[data-component="plugins-runtime-generation"]')
@@ -392,7 +392,7 @@ try {
       `localStorage.setItem("apexo.global.dat:language", JSON.stringify({locale:${JSON.stringify(locale)}}))`,
     )
     await command("reload")
-    await command("wait", '[data-action="session-hooks"]')
+    await command("wait", '[data-action="composer-more"]')
     await command("press", `${mod}+,`)
     await command("find", "role", "tab", "click", "--name", phrase("title"), "--exact")
     await command("wait", '[data-component="plugins-runtime-failure"]')

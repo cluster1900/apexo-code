@@ -50,6 +50,7 @@ export function CommandSandboxButton(props: { sandbox: ReturnType<typeof createS
   const language = useLanguage()
   return (
     <Button
+      type="button"
       data-action="session-command-sandbox"
       size="small"
       variant="ghost"

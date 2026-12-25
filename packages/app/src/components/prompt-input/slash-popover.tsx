@@ -7,6 +7,7 @@ import { getDirectory, getFilename } from "@apexo/core/util/path"
 
 export type AtOption =
   | { type: "agent"; name: string; display: string }
+  | { type: "resourcePicker"; display: string }
   | {
       type: "resource"
       name: string
@@ -88,6 +89,21 @@ export const PromptPopover: Component<PromptPopoverProps> = (props) => {
               <For each={props.atFlat.slice(0, 10)}>
                 {(item) => {
                   const key = props.atKey(item)
+
+                  if (item.type === "resourcePicker") {
+                    return (
+                      <button
+                        type="button"
+                        data-suggestion-id="mcp:picker"
+                        class="w-full flex items-center gap-x-2 px-2 py-0.5 rounded-md text-14-regular text-text-strong"
+                        classList={{ "bg-surface-raised-base-hover": props.atActive === key }}
+                        onClick={() => props.onAtSelect(item)}
+                        onPointerMove={() => props.setAtActive(key)}
+                      >
+                        {item.display}
+                      </button>
+                    )
+                  }
 
                   if (item.type === "agent") {
                     return (

@@ -3,6 +3,7 @@ import type { Prompt, usePrompt } from "@/context/prompt"
 import type { PromptInputHistory } from "./history-store"
 import type { FollowupDraft } from "./submit"
 import type { createSessionTasks } from "../background-tasks"
+import type { createSessionCommandSandbox } from "../session-command-sandbox"
 
 export type PromptInputState = ReturnType<typeof usePrompt>
 
@@ -47,6 +48,7 @@ export interface PromptInputProps {
   submission?: PromptInputSubmission
   controls: PromptInputControls
   tasks?: ReturnType<typeof createSessionTasks>
+  sandbox?: ReturnType<typeof createSessionCommandSandbox>
   ref?: (el: HTMLDivElement) => void
   newSessionWorktree?: string
   onNewSessionWorktreeReset?: () => void
