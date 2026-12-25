@@ -1,10 +1,11 @@
 import { expect } from "bun:test"
 import { mkdir, realpath, readFile, rm } from "node:fs/promises"
+import { createServer } from "node:http"
 import { Task } from "@apexo/schema/task"
 import { Workflow } from "@apexo/schema/workflow"
 import { Effect, Layer, Schema } from "effect"
 import { NodeHttpServer, NodeServices } from "@effect/platform-node"
-import { HttpClient, HttpClientRequest, HttpRouter, HttpServer } from "effect/unstable/http"
+import { FetchHttpClient, HttpClient, HttpClientRequest, HttpRouter, HttpServer } from "effect/unstable/http"
 import { layerWebSocketConstructorGlobal } from "effect/unstable/socket/Socket"
 import { SessionMessage } from "@apexo/core/session/message"
 import { createRoutes } from "@apexo/server/routes"
@@ -14,12 +15,22 @@ import { pollWithTimeout, testEffect } from "../lib/effect"
 import path from "node:path"
 
 const served = HttpRouter.serve(createRoutes(), { disableListenLog: true, disableLogger: true })
+// macOS can assign a wildcard listener a port already in use on IPv4 loopback.
+// Bind the exact address that the test client will contact.
+const localServer = HttpServer.layerTestClient.pipe(
+  Layer.provide(
+    Layer.fresh(FetchHttpClient.layer).pipe(
+      Layer.provide(Layer.succeed(FetchHttpClient.RequestInit)({ keepalive: false })),
+    ),
+  ),
+  Layer.provideMerge(NodeHttpServer.layer(createServer, { host: "127.0.0.1", port: 0 })),
+)
 const it = testEffect(
   Layer.mergeAll(
     served.pipe(
       Layer.provide(HttpServer.layerServices),
       Layer.provide(layerWebSocketConstructorGlobal),
-      Layer.provideMerge(NodeHttpServer.layerTest),
+      Layer.provideMerge(localServer),
       Layer.provideMerge(NodeServices.layer),
     ),
     TestLLMServer.layer,
@@ -564,7 +575,8 @@ it.instance(
           source: {
             type: "script",
             name: "placed-source",
-            script: 'let first=agent("WORKFLOW_PLACED_SOURCE",#{agent_type:"helper",isolation_worktree:true}); complete(first);',
+            script:
+              'let first=agent("WORKFLOW_PLACED_SOURCE",#{agent_type:"helper",isolation_worktree:true}); complete(first);',
           },
         })).json,
       )
@@ -646,4 +658,3 @@ it.instance(
   { git: true },
   30000,
 )
-
