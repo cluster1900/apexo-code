@@ -14,8 +14,6 @@ export type DashboardReply = {
 const [queue, setQueue] = createSignal<DashboardReply[]>([])
 const sending = new Set<string>()
 
-export const dashboardReplies = queue
-
 export function enqueueDashboardReply(reply: DashboardReply) {
   setQueue((items) => [...items, reply])
 }
