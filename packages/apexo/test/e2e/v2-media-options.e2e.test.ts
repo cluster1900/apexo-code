@@ -140,8 +140,8 @@ it.instance(
       const instance = yield* TestInstance
       const llm = yield* TestLLMServer
       const objects = new Map<string, ArrayBuffer>()
-      const reads: Array<{ url: string; authorization: string | null; custom: string | null }> = []
-      const puts: string[] = []
+      const reads: Array<{ url: URL; authorization: string | null; custom: string | null }> = []
+      const puts: URL[] = []
       const storage = yield* Effect.acquireRelease(
         Effect.sync(() =>
           Bun.serve({
@@ -150,18 +150,20 @@ it.instance(
             async fetch(request) {
               const url = new URL(request.url)
               if (request.method === "PUT") {
-                puts.push(request.url)
+                puts.push(url)
                 objects.set(url.pathname, await request.arrayBuffer())
                 return new Response(null, { status: 200 })
               }
+              const object = objects.get(url.pathname)
+              if (request.method !== "GET" || !object) return new Response(null, { status: 404 })
               reads.push({
-                url: request.url,
+                url,
                 authorization: request.headers.get("authorization"),
                 custom: request.headers.get("x-provider-private"),
               })
               process.env.APEXO_MEDIA_OPTIONS_RO_ID = secrets.APEXO_MEDIA_OPTIONS_RO_ID
               process.env.APEXO_MEDIA_OPTIONS_RO_SECRET = secrets.APEXO_MEDIA_OPTIONS_RO_SECRET
-              return new Response(objects.get(url.pathname), { headers: { "content-type": "video/mp4" } })
+              return new Response(object, { headers: { "content-type": "video/mp4" } })
             },
           }),
         ),
@@ -244,11 +246,9 @@ it.instance(
         "grok-imagine-video-1.5",
       ])
       expect(puts).toHaveLength(2)
-      expect(reads).toHaveLength(2)
-      expect(puts.every((url) => new URL(url).searchParams.get("X-Amz-Credential")?.startsWith("writer/"))).toBe(true)
-      expect(reads.every((read) => new URL(read.url).searchParams.get("X-Amz-Credential")?.startsWith("reader/"))).toBe(
-        true,
-      )
+      expect(reads.map((read) => read.url.pathname)).toEqual(puts.map((url) => url.pathname))
+      expect(puts.every((url) => url.searchParams.get("X-Amz-Credential")?.startsWith("writer/"))).toBe(true)
+      expect(reads.every((read) => read.url.searchParams.get("X-Amz-Credential")?.startsWith("reader/"))).toBe(true)
       expect(reads.every((read) => read.authorization === null && read.custom === null)).toBe(true)
       expect([...objects.keys()].every((key) => key.startsWith("/videos/session%20clips/"))).toBe(true)
       expect(yield* llm.calls).toBe(8)
